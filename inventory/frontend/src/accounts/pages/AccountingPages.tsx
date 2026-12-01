@@ -1,3 +1,4 @@
+import { purchaseInvoiceTotals } from "@accounts-shared";
 import { useMemo, useState } from "react";
 import {
   BookOpenCheck,
@@ -366,11 +367,8 @@ type EditablePurchaseInvoice = {
   invoiceDate: string; dueDate: string; taxMode: "intra" | "inter" | "none"; notes: string; lines: EditablePurchaseLine[];
 };
 
-function purchaseTotals(lines: EditablePurchaseLine[], taxMode: "intra" | "inter" | "none") {
-  const taxable = lines.reduce((s, l) => s + (l.quantity || 0) * (l.rate || 0), 0);
-  const gst = lines.reduce((s, l) => s + ((l.quantity || 0) * (l.rate || 0) * (l.gstRate || 0)) / 100, 0);
-  return { taxable, cgst: taxMode === "intra" ? gst / 2 : 0, sgst: taxMode === "intra" ? gst / 2 : 0, igst: taxMode === "inter" ? gst : 0, gst: taxMode === "none" ? 0 : gst, total: taxable + (taxMode === "none" ? 0 : gst) };
-}
+// same math as the server's posting engine
+const purchaseTotals = purchaseInvoiceTotals;
 
 export function PurchaseInvoicePage() {
   const { companyId } = useAccounting();
