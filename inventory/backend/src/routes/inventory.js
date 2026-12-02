@@ -1248,7 +1248,11 @@ router.post('/outward', async (req, res) => {
     if (productName !== undefined) asset.productName = String(productName || '').trim() || asset.productName;
     if (productSerialNumber !== undefined) asset.productSerialNumber = String(productSerialNumber || '').trim() || asset.productSerialNumber;
     if (productModel !== undefined) asset.productModel = String(productModel || '').trim() || asset.productModel;
-    // NOTE: productDescription is NOT modified here to preserve the master asset description
+    if (productDescription !== undefined) {
+      const description = String(productDescription ?? '').trim();
+      asset.productDescription = description;
+      asset.description = description;
+    }
 
     if (String(outwardType) === 'Rent') {
       asset.status = 'rented';
@@ -1261,7 +1265,6 @@ router.post('/outward', async (req, res) => {
       asset.documentNumber = String(documentNumber || asset.documentNumber || '').trim();
       asset.rentStartDate = String(rentStartDate || asset.rentStartDate || '').trim();
       asset.rentEndDate = String(rentEndDate || asset.rentEndDate || '').trim();
-      // Keep the original productDescription - do NOT overwrite it with rental-specific description
     } else {
       const remainingQuantity = currentQuantity - outwardQuantity;
       asset.quantity = remainingQuantity;
@@ -1289,9 +1292,9 @@ router.post('/outward', async (req, res) => {
       productModel: asset.productModel || '',
       vendorName: asset.vendorName || '',
       productName: asset.productName || asset.name || '',
-      // Store the rental-specific description in the movement record
-      // This is separate from the master asset description
-      productDescription: String(productDescription || asset.productDescription || asset.description || '').trim(),
+      productDescription: String(productDescription !== undefined
+        ? productDescription
+        : asset.productDescription || asset.description || '').trim(),
       price: Number(price) || asset.price || 0,
       documentNumber: String(documentNumber || ''),
       rentStartDate: String(rentStartDate || ''),

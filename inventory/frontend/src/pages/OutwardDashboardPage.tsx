@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   Autocomplete,
@@ -17,7 +17,13 @@ import {
 } from '@mui/material'
 import { DataGrid, type GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid'
 import { useNavigate } from 'react-router-dom'
-import { createOutward, type Asset, useAssets } from '@/hooks/useAssets'
+import {
+  createOutward,
+  fetchInventoryCustomers,
+  type Asset,
+  type InventoryCustomerOption,
+  useAssets,
+} from '@/hooks/useAssets'
 
 const today = () => new Date().toISOString().split('T')[0]
 
@@ -34,11 +40,16 @@ export default function OutwardDashboardPage() {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [requiresAssetSelection, setRequiresAssetSelection] = useState(false)
   const [customerName, setCustomerName] = useState('')
+  const [customerId, setCustomerId] = useState('')
+  const [customers, setCustomers] = useState<InventoryCustomerOption[]>([])
+  const [customersLoading, setCustomersLoading] = useState(false)
+  const [customersError, setCustomersError] = useState('')
   const [documentNumber, setDocumentNumber] = useState('')
   const [invoiceNumber, setInvoiceNumber] = useState('')
   const [rentStartDate, setRentStartDate] = useState(today())
   const [rentEndDate, setRentEndDate] = useState('')
   const [remarks, setRemarks] = useState('')
+  const [productDescriptions, setProductDescriptions] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -47,6 +58,43 @@ export default function OutwardDashboardPage() {
     () => assets.filter((asset) => selection.ids.has(asset.id)),
     [assets, selection]
   )
+  useEffect(() => {
+    setProductDescriptions((current) => {
+      const next = { ...current }
+      selectedAssets.forEach((asset) => {
+        if (!(asset.id in next)) {
+          next[asset.id] = asset.productDescription || asset.description || ''
+        }
+      })
+      return next
+    })
+  }, [selectedAssets])
+
+  useEffect(() => {
+    if (!detailsOpen) return
+
+    let cancelled = false
+    setCustomersLoading(true)
+    setCustomersError('')
+
+    fetchInventoryCustomers()
+      .then((options) => {
+        if (!cancelled) setCustomers(options)
+      })
+      .catch((fetchError) => {
+        if (!cancelled) {
+          setCustomersError(fetchError instanceof Error ? fetchError.message : 'Unable to load customer names.')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCustomersLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [detailsOpen])
+
   const modelOptions = useMemo(() => Array.from(new Set(assets.map((asset) => asset.productModel).filter(Boolean))).sort(), [assets])
   const inwardOptions = useMemo(() => Array.from(new Set(assets.map((asset) => asset.inwardType).filter(Boolean))).sort(), [assets])
   const rows = useMemo(
@@ -102,7 +150,7 @@ export default function OutwardDashboardPage() {
 
   const submitMovement = async () => {
     if (!movementType || !selectedAssets.length) return
-    if (!customerName.trim()) return setError('Customer Name is required.')
+    if (!customerId || !customerName.trim()) return setError('Customer Name is required.')
     if (!documentNumber.trim()) return setError('Document Number is required.')
     if (movementType === 'Rent' && !rentStartDate) return setError('Rent Start Date is required.')
     if (movementType === 'Sell' && !invoiceNumber.trim()) return setError('Invoice Number is required for Sell.')
@@ -112,6 +160,7 @@ export default function OutwardDashboardPage() {
       await Promise.all(selectedAssets.map((asset) => createOutward({
         assetId: asset.id,
         assetName: asset.productName || asset.name,
+        customerId,
         customerName: customerName.trim(),
         outwardType: movementType,
         quantity: 1,
@@ -122,7 +171,7 @@ export default function OutwardDashboardPage() {
         rentStartDate: movementType === 'Rent' ? rentStartDate : undefined,
         rentEndDate: movementType === 'Rent' ? rentEndDate || undefined : undefined,
         productName: asset.productName || asset.name,
-        productDescription: asset.productDescription || asset.description,
+        productDescription: productDescriptions[asset.id] ?? asset.productDescription ?? asset.description ?? '',
         productModel: asset.productModel,
         productSerialNumber: asset.productSerialNumber || asset.serialNumber,
         price: asset.price,
@@ -165,7 +214,6 @@ export default function OutwardDashboardPage() {
     asset,
   }))
 
-  const selectedDescriptions = Array.from(new Set(selectedAssets.map((asset) => asset.productDescription || asset.description).filter(Boolean))).join(', ')
   const selectedModels = Array.from(new Set(selectedAssets.map((asset) => asset.productModel).filter(Boolean))).join(', ')
 
   return (
@@ -212,9 +260,47 @@ export default function OutwardDashboardPage() {
                   renderInput={(params) => <TextField {...params} label="Select Product Serial Numbers / Assets" placeholder="Select available assets" />}
                 />
               )}
-              <TextField label="Customer Name" required value={customerName} onChange={(event) => setCustomerName(event.target.value)} />
+              <Autocomplete
+                options={customers}
+                value={customers.find((customer) => customer.id === customerId) || null}
+                onChange={(_, customer) => {
+                  setCustomerId(customer?.id || '')
+                  setCustomerName(customer?.companyName || '')
+                }}
+                getOptionLabel={(customer) => customer.companyName || ''}
+                isOptionEqualToValue={(option, value) => option.id === value.id}
+                loading={customersLoading}
+                loadingText="Loading customers..."
+                noOptionsText={customersError ? 'Unable to load customers' : 'No customers available'}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Customer Name"
+                    required
+                    placeholder={customersLoading ? 'Loading customers...' : 'Select a customer'}
+                    error={Boolean(customersError)}
+                    helperText={
+                      customersError ||
+                      (!customersLoading && customers.length === 0 ? 'No customers are saved in Sales yet.' : '')
+                    }
+                  />
+                )}
+              />
               <TextField label="Document Number" required value={documentNumber} onChange={(event) => setDocumentNumber(event.target.value)} />
-              <TextField label="Product Description" value={selectedDescriptions || '-'} slotProps={{ input: { readOnly: true } }} />
+              {selectedAssets.map((asset) => {
+                const serialNumber = asset.productSerialNumber || asset.serialNumber || asset.assetId
+                return (
+                  <TextField
+                    key={asset.id}
+                    label={`Product Description (${serialNumber})`}
+                    value={productDescriptions[asset.id] ?? asset.productDescription ?? asset.description ?? ''}
+                    onChange={(event) => setProductDescriptions((current) => ({
+                      ...current,
+                      [asset.id]: event.target.value,
+                    }))}
+                  />
+                )
+              })}
               <TextField label="Product Model" value={selectedModels || '-'} slotProps={{ input: { readOnly: true } }} />
               {movementType === 'Rent' && (
                 <>
