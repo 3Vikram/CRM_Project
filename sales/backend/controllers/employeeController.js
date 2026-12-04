@@ -2,7 +2,6 @@ const bcrypt = require('bcryptjs');
 const Employee = require('../models/Employee');
 const Counter = require('../models/Counter');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch, escapeRegex } = require('../utils/queryUtils');
-const { creatorFields, resolveCreatorNames } = require('../utils/accessScope');
 
 const permissionModules = [
   'customers', 'contacts', 'leads', 'activities', 'mailCampaign', 'suppliers',
@@ -86,7 +85,6 @@ const normaliseEmployeePayload = (body = {}) => {
     address: payload.address ? String(payload.address).trim() : '',
     notes: payload.notes ? String(payload.notes).trim() : '',
     createdBy: payload.createdBy ? String(payload.createdBy).trim() : 'Admin',
-    createdById: payload.createdById ? String(payload.createdById).trim() : '',
     permissions: normalizePermissionBlock(payload.permissions || defaultPermissions()),
   };
 
@@ -133,14 +131,9 @@ const serializeEmployee = (employee) => {
     joiningDate: source.joiningDate || null,
     dateOfJoin: source.dateOfJoin || null,
     dateOfBirth: source.dateOfBirth || null,
-    employeeType: source.employeeType || '',
-    reportingTo: source.reportingTo || '',
-    orderApprovalTo: source.orderApprovalTo || '',
-    branchCode: source.branchCode || '',
     address: source.address || '',
     notes: source.notes || '',
     createdBy: source.createdBy || 'Admin',
-    createdById: source.createdById || '',
     crudOption: Array.isArray(source.crudOption) ? source.crudOption : [],
     modulesOption: Array.isArray(source.modulesOption) ? source.modulesOption : [],
     permissions: normalizePermissionBlock(source.permissions || defaultPermissions()),
@@ -188,7 +181,7 @@ exports.getEmployees = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      data: await resolveCreatorNames(employees.map(serializeEmployee)),
+      data: employees.map(serializeEmployee),
       pagination: {
         total,
         page: pageNum,
@@ -208,7 +201,7 @@ exports.getEmployeeById = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Employee not found.' });
     }
 
-    res.status(200).json({ success: true, data: await resolveCreatorNames(serializeEmployee(employee)) });
+    res.status(200).json({ success: true, data: serializeEmployee(employee) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message || 'Unable to load employee.' });
   }
@@ -216,11 +209,7 @@ exports.getEmployeeById = async (req, res) => {
 
 exports.createEmployee = async (req, res) => {
   try {
-    const employeeInput = req.user?.role === 'admin'
-      ? req.body
-      : { ...req.body, crudOption: [], modulesOption: [], permissions: defaultPermissions() };
-    const payload = normaliseEmployeePayload(employeeInput);
-    Object.assign(payload, creatorFields(req));
+    const payload = normaliseEmployeePayload(req.body);
     if (!payload.employeeName || !payload.email) {
       return res.status(400).json({ success: false, message: 'Employee name and email are required.' });
     }
@@ -252,28 +241,7 @@ exports.createEmployee = async (req, res) => {
 
 exports.updateEmployee = async (req, res) => {
   try {
-    let employeeInput = req.body;
-    if (req.user?.role !== 'admin') {
-      const currentEmployee = await Employee.findById(req.params.id)
-        .select('crudOption modulesOption permissions role status')
-        .lean();
-      if (!currentEmployee) {
-        return res.status(404).json({ success: false, message: 'Employee not found.' });
-      }
-
-      employeeInput = {
-        ...req.body,
-        crudOption: currentEmployee.crudOption,
-        modulesOption: currentEmployee.modulesOption,
-        permissions: currentEmployee.permissions,
-        role: currentEmployee.role,
-        status: currentEmployee.status,
-      };
-    }
-
-    const payload = normaliseEmployeePayload(employeeInput);
-    delete payload.createdBy;
-    delete payload.createdById;
+    const payload = normaliseEmployeePayload(req.body);
     if (!payload.employeeName || !payload.email) {
       return res.status(400).json({ success: false, message: 'Employee name and email are required.' });
     }

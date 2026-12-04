@@ -29,41 +29,9 @@ export interface CustomerApiRecord {
     country?: string;
     pincode?: string;
   };
-  shipToAddress?: {
-    addressLine1?: string;
-    city?: string;
-    state?: string;
-    area?: string;
-    country?: string;
-    pincode?: string;
-  };
-  shipToSameAsBilling?: boolean;
-  industry?: string;
-  website?: string;
-  assignedEmployees?: Array<{ employeeId?: string; employeeName?: string }>;
-  assignmentHistory?: Array<{
-    previousEmployees?: Array<{ employeeId?: string; employeeName?: string }>;
-    assignedEmployees?: Array<{ employeeId?: string; employeeName?: string }>;
-    assignedBy?: string;
-    assignedAt?: string;
-  }>;
-  documents?: Array<{
-    fileName?: string;
-    filePath?: string;
-    documentType?: string;
-    uploadDate?: string;
-  }>;
   state?: string;
   gstNumber?: string;
   createdBy?: string;
-  createdById?: string;
-}
-
-export interface CustomerDuplicateCheckResponse {
-  success: boolean;
-  duplicate: boolean;
-  message?: string;
-  customer: CustomerApiRecord | null;
 }
 
 export interface CustomerListResponse {
@@ -77,90 +45,15 @@ export interface CustomerListResponse {
   };
 }
 
-export interface CustomerDetailActivity {
-  _id: string;
-  activityId?: string;
-  activityType?: string;
-  customerName?: string;
-  company?: string;
-  contactPerson?: string;
-  activityDate?: string;
-  status?: string;
-  assignedUser?: string;
-  customerRequirements?: string;
-  customerRemarks?: string;
-  response?: string;
-}
-
-export interface CustomerDetailLead {
-  _id: string;
-  leadId?: string;
-  quotationId?: string;
-  companyName?: string;
-  leadStatus?: string;
-  assignedTo?: string;
-  createdDate?: string;
-  quotationType?: string;
-  quotationDetails?: { value?: string | number; revenue?: string | number; stage?: string };
-  notes?: Array<{ message?: string; createdBy?: string; createdAt?: string }>;
-}
-
-export interface CustomerDetailOPF {
-  _id: string;
-  opfNo?: string;
-  quotationNumber?: string;
-  createdDate?: string;
-  createdAt?: string;
-  approvalStatus?: string;
-  customerName?: string;
-  product?: string;
-  revenue?: number;
-  margin?: number;
-  quantity?: number;
-  unitPrice?: number;
-  vendorPrice?: number;
-  serviceCost?: number;
-  freightCost?: number;
-}
-
-export interface CustomerDetailsResponse {
-  success: boolean;
-  data: {
-    customer: CustomerApiRecord;
-    activities: CustomerDetailActivity[];
-    funnels: CustomerDetailLead[];
-    quotations: CustomerDetailLead[];
-    opfs: CustomerDetailOPF[];
-    notes: Array<{ message?: string; createdBy?: string; createdAt?: string; source?: string }>;
-    topProducts: Array<{ product: string; deals: number }>;
-    permissions: { activities: boolean; funnels: boolean; quotations: boolean; opf: boolean };
-    statistics: {
-      activities: number;
-      funnels: number;
-      quotations: number;
-      opfs: number;
-      revenue: number;
-      margin: number;
-      marginAmount: number;
-      lastContact: string | null;
-      lastDeal: string | null;
-      topProduct: string;
-      closedDeals: number;
-      dealConversion: number;
-    };
-  };
-}
-
 export interface CustomerPayload {
   companyName: string;
   customerName: string;
-  gstNumber?: string;
   state?: string;
   email: string;
   phone: string;
   status: 'Active' | 'Inactive';
   notes: string;
-  createdBy?: string;
+  createdBy: string;
   accountType: string;
   contacts: Array<{
     contactType: string;
@@ -193,26 +86,6 @@ export interface CustomerPayload {
     mimeType?: string;
     size?: number;
   }>;
-}
-
-export async function checkCustomerDuplicate(payload: CustomerPayload): Promise<CustomerDuplicateCheckResponse> {
-  const response = await fetch(`${API_BASE_URL}/customers/check-duplicate`, {
-    method: 'PUT',
-    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      companyName: payload.companyName,
-      customerName: payload.customerName,
-      gstNumber: payload.gstNumber,
-      email: payload.email,
-      phone: payload.phone,
-      contacts: payload.contacts,
-    }),
-  });
-  if (!response.ok) {
-    const errorPayload = await response.json().catch(() => ({}));
-    throw new Error(errorPayload.message || 'Unable to validate this customer.');
-  }
-  return response.json() as Promise<CustomerDuplicateCheckResponse>;
 }
 
 export async function fetchCustomers(params: { search?: string; page?: number; limit?: number; status?: string; createdBy?: string; accountType?: string; createdDate?: string; fresh?: boolean } = {}) {
@@ -260,76 +133,6 @@ export async function fetchCustomerById(id: string) {
   return response.json();
 }
 
-export async function fetchCustomerDetails(id: string): Promise<CustomerDetailsResponse> {
-  const response = await fetch(`${API_BASE_URL}/customers/${encodeURIComponent(id)}/details`, {
-    headers: getAuthHeaders(),
-  });
-  if (!response.ok) {
-    const errorPayload = await response.json().catch(() => ({}));
-    throw new Error(errorPayload.message || 'Failed to load customer details');
-  }
-  return response.json() as Promise<CustomerDetailsResponse>;
-}
-
-export async function updateCustomerNotes(id: string, notes: string) {
-  const response = await fetch(`${API_BASE_URL}/customers/${encodeURIComponent(id)}/notes`, {
-    method: 'PATCH',
-    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ notes }),
-  });
-  if (!response.ok) {
-    const errorPayload = await response.json().catch(() => ({}));
-    throw new Error(errorPayload.message || 'Failed to update customer notes');
-  }
-  return response.json() as Promise<{ success: boolean; data: { notes: string } }>;
-}
-
-export interface AssignableEmployee {
-  id: string;
-  name: string;
-  email?: string;
-}
-
-export async function fetchAssignableEmployees(): Promise<AssignableEmployee[]> {
-  const response = await fetch(`${API_BASE_URL}/customer-mapping/employees`, {
-    headers: getAuthHeaders(),
-  });
-  if (!response.ok) {
-    const errorPayload = await response.json().catch(() => ({}));
-    throw new Error(errorPayload.message || 'Failed to load employees');
-  }
-  const result = await response.json() as { data?: AssignableEmployee[] };
-  return result.data || [];
-}
-
-export async function assignCustomer(id: string, employeeIds: string[]) {
-  const response = await fetch(`${API_BASE_URL}/customer-mapping/assign`, {
-    method: 'PUT',
-    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ customerIds: [id], employeeIds }),
-  });
-  if (!response.ok) {
-    const errorPayload = await response.json().catch(() => ({}));
-    throw new Error(errorPayload.message || 'Failed to assign customer');
-  }
-  return response.json();
-}
-
-export async function uploadCustomerDocuments(id: string, files: File[]) {
-  const formData = new FormData();
-  files.forEach((file) => formData.append('documents', file));
-  const response = await fetch(`${API_BASE_URL}/customers/${encodeURIComponent(id)}/documents`, {
-    method: 'POST',
-    headers: getAuthHeaders(),
-    body: formData,
-  });
-  if (!response.ok) {
-    const errorPayload = await response.json().catch(() => ({}));
-    throw new Error(errorPayload.message || 'Failed to upload customer documents');
-  }
-  return response.json();
-}
-
 export async function createCustomer(payload: CustomerPayload, files: File[] = []) {
   const formData = new FormData();
   Object.entries(payload).forEach(([key, value]) => {
@@ -354,9 +157,7 @@ export async function createCustomer(payload: CustomerPayload, files: File[] = [
   });
   if (!response.ok) {
     const errorPayload = await response.json().catch(() => ({}));
-    const error = new Error(errorPayload.message || 'Failed to create customer');
-    Object.assign(error, { duplicateCustomer: errorPayload.duplicateCustomer });
-    throw error;
+    throw new Error(errorPayload.message || 'Failed to create customer');
   }
   return response.json();
 }

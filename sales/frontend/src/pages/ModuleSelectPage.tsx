@@ -2,13 +2,14 @@
 
 import { Link } from 'react-router-dom'
 import { ShoppingCart, Package, Calculator, ArrowRight } from 'lucide-react'
+import synovLogo from '../assets.png'
 
 const modules = [
   {
     key: 'sales',
     label: 'Sales',
     description:
-      'Manage customers, leads, rentals, purchase orders, DC tracking and bills — all in one workspace.',
+      'Manage customers, leads, quotations, and sales activities.',
     icon: ShoppingCart,
     iconBg: 'bg-emerald-100',
     iconColor: 'text-emerald-700',
@@ -19,41 +20,37 @@ const modules = [
     key: 'inventory',
     label: 'Inventory',
     description:
-      'Track your fleet, stock levels, utilisation and movements across warehouses.',
+      'Track stock, assets, and warehouse movements.',
     icon: Package,
     iconBg: 'bg-amber-100',
     iconColor: 'text-amber-700',
-    to: 'http://192.168.0.22:3002',
+    to: '/inventory',
     accent: 'ring-amber-200 hover:ring-amber-300',
   },
   {
     key: 'accounts',
     label: 'Accounts',
     description:
-      'Invoices, payments, outstanding balances and financial reporting.',
+      'Manage invoices, payments, and financial records.',
     icon: Calculator,
     iconBg: 'bg-rose-100',
     iconColor: 'text-rose-700',
-    to: 'http://192.168.0.22:3001',
+    to: '/accounts',
     accent: 'ring-rose-200 hover:ring-rose-300',
   },
 ]
 
 export default function ModuleSelectPage() {
-  const inventoryUrl = `${window.location.protocol}//${window.location.hostname}:3000`
-
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6 py-16">
       {/* Brand */}
       <div className="flex flex-col items-center mb-12">
-        <div className="w-12 h-12 bg-gray-900 rounded-full flex items-center justify-center mb-4">
-          <span className="text-white font-bold text-base">S</span>
-        </div>
+        <img src={synovLogo} alt="Synov IT Services logo" className="w-30 h-30 object-contain mb-4" />
         <h1 className="crm-page-heading">
-          SYNOV IT SERVICES
+           SYNOV IT SERVICES
         </h1>
         <p className="text-gray-600 max-w-xl text-center">
-          Choose a workspace to begin. Each module keeps its tools where you need them.
+          {/* Choose a workspace to begin. Each module keeps its tools where you need them. */}
         </p>
       </div>
 
@@ -61,9 +58,12 @@ export default function ModuleSelectPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl w-full">
         {modules.map((m) => {
           const Icon = m.icon
-          const className = `group bg-white rounded-2xl border border-[#EFECE5] shadow-sm p-8 ring-1 ring-transparent transition-all hover:shadow-md ${m.accent}`
-          const content = (
-            <>
+          return (
+            <Link
+              key={m.key}
+              to={m.to}
+              className={`group bg-white rounded-2xl border border-[#EFECE5] shadow-sm p-8 ring-1 ring-transparent transition-all hover:shadow-md ${m.accent}`}
+            >
               <div
                 className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-6 ${m.iconBg}`}
               >
@@ -79,17 +79,7 @@ export default function ModuleSelectPage() {
                 Open module
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
               </div>
-            </>
-          )
-
-          return m.key === 'sales' ? (
-            <Link key={m.key} to={m.to} className={className}>
-              {content}
             </Link>
-          ) : (
-            <a key={m.key} href={m.key === 'inventory' ? inventoryUrl : m.to} className={className}>
-              {content}
-            </a>
           )
         })}
       </div>

@@ -1,13 +1,8 @@
 const mongoose = require('mongoose');
 const Lead = require('../models/Lead');
+const CompanyProfile = require('../models/CompanyProfile');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch, escapeRegex } = require('../utils/queryUtils');
 const { sendQuotationEmail } = require('../services/emailService');
-const { createQuotationId } = require('../services/quotationIdService');
-const { ownerScope, creatorFields, resolveCreatorNames } = require('../utils/accessScope');
-const { LEAD_ASSIGNMENT_REQUIRED_MESSAGE, isLeadAssigned } = require('../utils/leadAssignment');
-const { customerDuplicateConditions, customerIdentityKeys } = require('../utils/customerDuplicates');
-
-const EXPECTED_CLOSURE_REQUIRED_MESSAGE = 'Please select the Expected Closure date.';
 
 const PRIORITY_BY_SCORE = (score) => {
   if (score > 80) return 'High';
@@ -32,6 +27,63 @@ const createLeadId = async () => {
     return Number.isSafeInteger(sequence) ? Math.max(highest, sequence) : highest;
   }, 0);
   return `LD-${highestExistingId + 1}`;
+};
+
+// Calculate Indian financial year (April 1 - March 31)
+const calculateFinancialYear = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1; // getMonth() returns 0-11
+
+  if (month >= 4) {
+    // April onwards: current year to next year
+    return `${year}-${(year + 1).toString().slice(-2)}`;
+  } else {
+    // January to March: previous year to current year
+    return `${year - 1}-${year.toString().slice(-2)}`;
+  }
+};
+
+// Generate quotation ID based on Company Profile format and financial year
+const createQuotationId = async () => {
+  try {
+    // Fetch the first company profile to get quotation format
+    const companyProfile = await CompanyProfile.findOne({}).lean();
+    if (!companyProfile || !companyProfile.quotationFormat) {
+      throw new Error('Company Profile or Quotation Format not configured');
+    }
+
+    const quotationFormat = companyProfile.quotationFormat.trim();
+    const financialYear = calculateFinancialYear();
+
+    // Build the prefix pattern to search for quotations
+    // e.g., if format is "SIS/Q/" and year is "2026-27", we're looking for "SIS/Q/2026-27/"
+    const prefixPattern = `${quotationFormat}${financialYear}/`;
+
+    // Find all quotations that start with this prefix
+    const latestQuotation = await Lead.findOne(
+      { quotationId: new RegExp(`^${prefixPattern.replace(/\//g, '\\/')}`) },
+      { quotationId: 1 }
+    )
+      .sort({ createdDate: -1 })
+      .lean();
+
+    let sequenceNumber = 1;
+
+    if (latestQuotation && latestQuotation.quotationId) {
+      // Extract the last number from the quotation ID
+      const match = latestQuotation.quotationId.match(/(\d{3})$/);
+      if (match) {
+        sequenceNumber = parseInt(match[1], 10) + 1;
+      }
+    }
+
+    const newQuotationId = `${prefixPattern}${String(sequenceNumber).padStart(3, '0')}`;
+    return newQuotationId;
+  } catch (error) {
+    // Fallback in case of error
+    console.error('Error generating quotation ID:', error.message);
+    throw error;
+  }
 };
 
 const normalizeLeadPayload = (body = {}) => {
@@ -81,12 +133,6 @@ const setLeadMetadata = (lead) => {
   return lead;
 };
 
-const hasValidExpectedClosure = (value) => {
-  if (value instanceof Date) return !Number.isNaN(value.getTime());
-  if (typeof value !== 'string' || !value.trim()) return false;
-  return !Number.isNaN(new Date(value).getTime());
-};
-
 exports.getLeads = async (req, res) => {
   try {
     const {
@@ -116,22 +162,12 @@ exports.getLeads = async (req, res) => {
     }
     if (status) query.leadStatus = status;
     if (priority) query.priority = priority;
-    if (source) {
-      const sourceFilter = { $or: [{ source }, { sourceOfLead: source }] };
-      if (query.$or) {
-        query.$and = [{ $or: query.$or }, sourceFilter];
-        delete query.$or;
-      } else {
-        query.$or = sourceFilter.$or;
-      }
-    }
+    if (source) query.$or = [{ source: source }, { sourceOfLead: source }];
     if (assignedTo) query.assignedTo = assignedTo;
     if (campaign) query.campaignName = new RegExp(`^${escapeRegex(campaign)}$`, 'i');
     if (quotationType && ['rent', 'sold'].includes(String(quotationType).toLowerCase())) {
       query.quotationType = String(quotationType).toLowerCase();
     }
-    const scope = ownerScope(req);
-    const finalQuery = Object.keys(scope).length ? { $and: [query, scope] } : query;
 
     const { page: pageNum, limit: limitNum, skip } = parsePagination({ page, limit });
     const projection = {
@@ -151,14 +187,10 @@ exports.getLeads = async (req, res) => {
       priority: 1,
       leadStatus: 1,
       assignedTo: 1,
-      assignedToId: 1,
       createdBy: 1,
-      createdById: 1,
       createdDate: 1,
       followUpDate: 1,
       followUpTime: 1,
-      customerRequirements: 1,
-      remarks: 1,
       isConverted: 1,
       isScrapped: 1,
       reason: 1,
@@ -171,13 +203,13 @@ exports.getLeads = async (req, res) => {
     const sortOptions = normalizeSort(sortBy, sortOrder, ['createdDate', 'companyName', 'leadStatus', 'priority', 'assignedTo', 'leadScore']);
 
     const [leads, total] = await Promise.all([
-      Lead.find(finalQuery, projection).sort(sortOptions).skip(skip).limit(limitNum).lean(),
-      Lead.countDocuments(finalQuery),
+      Lead.find(query, projection).sort(sortOptions).skip(skip).limit(limitNum).lean(),
+      Lead.countDocuments(query),
     ]);
 
     res.status(200).json({
       success: true,
-      data: await resolveCreatorNames(leads),
+      data: leads,
       pagination: {
         total,
         page: pageNum,
@@ -192,9 +224,9 @@ exports.getLeads = async (req, res) => {
 
 exports.getLeadById = async (req, res) => {
   try {
-    const lead = await Lead.findOne({ $and: [{ _id: req.params.id }, ownerScope(req)] }).select({ __v: 0 }).lean();
+    const lead = await Lead.findById(req.params.id).select({ __v: 0 }).lean();
     if (!lead) return res.status(404).json({ success: false, message: 'Lead not found' });
-    res.status(200).json({ success: true, data: await resolveCreatorNames(lead) });
+    res.status(200).json({ success: true, data: lead });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -203,20 +235,13 @@ exports.getLeadById = async (req, res) => {
 exports.createLead = async (req, res) => {
   try {
     const payload = normalizeLeadPayload(req.body);
-    if (
-      payload.leadStatus === 'Proposal Sent'
-      && !hasValidExpectedClosure(payload.quotationDetails?.expectedClosure)
-    ) {
-      return res.status(400).json({ success: false, message: EXPECTED_CLOSURE_REQUIRED_MESSAGE });
-    }
-    Object.assign(payload, creatorFields(req));
-    const leadPayload = setLeadMetadata(payload);
+    const leadPayload = setLeadMetadata({ ...payload, createdBy: payload.createdBy || 'System' });
     let lead;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         const candidate = { ...leadPayload, leadId: await createLeadId() };
         if (payload.leadStatus === 'Proposal Sent' && !candidate.quotationId) {
-          candidate.quotationId = await createQuotationId(candidate.quotationType);
+          candidate.quotationId = await createQuotationId();
         }
         candidate.timeline = [buildTimeline('Lead created', `${candidate.companyName} entered the pipeline`, 'info')];
         lead = await Lead.create(candidate);
@@ -238,43 +263,20 @@ exports.createLead = async (req, res) => {
 exports.updateLead = async (req, res) => {
   try {
     const payload = normalizeLeadPayload(req.body);
-    delete payload.createdBy;
-    delete payload.createdById;
-    const existing = await Lead.findOne({ $and: [{ _id: req.params.id }, ownerScope(req)] });
+    const existing = await Lead.findById(req.params.id);
     if (!existing) return res.status(404).json({ success: false, message: 'Lead not found' });
     const updated = setLeadMetadata({ ...existing.toObject(), ...payload });
     updated.timeline = existing.timeline || [];
-    const isQuotationUpdate = Boolean(
-      existing.quotationId
-      || existing.leadStatus === 'Proposal Sent'
-      || payload.leadStatus === 'Proposal Sent'
-    );
-    if (
-      isQuotationUpdate
-      && (payload.leadStatus === 'Proposal Sent' || payload.quotationDetails !== undefined)
-      && !hasValidExpectedClosure(updated.quotationDetails?.expectedClosure)
-    ) {
-      return res.status(400).json({ success: false, message: EXPECTED_CLOSURE_REQUIRED_MESSAGE });
-    }
     if (payload.leadStatus && payload.leadStatus !== existing.leadStatus) {
       updated.timeline.unshift(buildTimeline('Status updated', `Moved to ${payload.leadStatus}`, 'info'));
-    } else if (
-      payload.quotationDetails?.stage
-      && payload.quotationDetails.stage !== (existing.quotationDetails?.stage || existing.leadStatus)
-    ) {
-      updated.timeline.unshift(buildTimeline('Status updated', `Moved to ${payload.quotationDetails.stage}`, 'info'));
     }
     
     // Generate quotation ID if status changed to Proposal Sent
     if (payload.leadStatus === 'Proposal Sent' && !existing.quotationId && !updated.quotationId) {
-      updated.quotationId = await createQuotationId(updated.quotationType);
+      updated.quotationId = await createQuotationId();
     }
     
-    const lead = await Lead.findOneAndUpdate(
-      { $and: [{ _id: req.params.id }, ownerScope(req)] },
-      updated,
-      { new: true, runValidators: true }
-    );
+    const lead = await Lead.findByIdAndUpdate(req.params.id, updated, { new: true, runValidators: true });
     res.status(200).json({ success: true, message: 'Lead updated successfully', data: lead });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -288,7 +290,7 @@ exports.deleteLead = async (req, res) => {
       ? { $or: [{ _id: identifier }, { leadId: identifier }] }
       : { leadId: identifier };
     console.log('DELETE LEAD REQUEST:', { identifier, query });
-    const lead = await Lead.findOneAndDelete({ $and: [query, ownerScope(req)] });
+    const lead = await Lead.findOneAndDelete(query);
     if (!lead) {
       console.error('DELETE LEAD NOT FOUND:', { identifier });
       return res.status(404).json({ success: false, message: `Lead not found for identifier: ${identifier}` });
@@ -398,11 +400,8 @@ exports.handleMailOpenEvent = async (req, res) => {
 
 exports.moveToActivity = async (req, res) => {
   try {
-    const lead = await Lead.findOne({ $and: [{ _id: req.body.id }, ownerScope(req)] });
+    const lead = await Lead.findById(req.body.id);
     if (!lead) return res.status(404).json({ success: false, message: 'Lead not found' });
-    if (!isLeadAssigned(lead.assignedTo)) {
-      return res.status(400).json({ success: false, message: LEAD_ASSIGNMENT_REQUIRED_MESSAGE });
-    }
     lead.leadStatus = 'Follow-up';
     lead.timeline.unshift(buildTimeline('Moved to activity', 'Lead was moved to activity tracking', 'info'));
     await lead.save();
@@ -414,7 +413,7 @@ exports.moveToActivity = async (req, res) => {
 
 exports.moveToFunnel = async (req, res) => {
   try {
-    const lead = await Lead.findOne({ $and: [{ _id: req.body.id }, ownerScope(req)] });
+    const lead = await Lead.findById(req.body.id);
     if (!lead) return res.status(404).json({ success: false, message: 'Lead not found' });
     lead.leadStatus = 'Qualified';
     lead.timeline.unshift(buildTimeline('Moved to funnel', 'Lead was moved to the sales funnel', 'info'));
@@ -427,13 +426,9 @@ exports.moveToFunnel = async (req, res) => {
 
 exports.generateQuotation = async (req, res) => {
   try {
-    const lead = await Lead.findOne({ $and: [{ _id: req.body.id }, ownerScope(req)] });
+    const lead = await Lead.findById(req.body.id);
     if (!lead) return res.status(404).json({ success: false, message: 'Lead not found' });
-    if (!hasValidExpectedClosure(lead.quotationDetails?.expectedClosure)) {
-      return res.status(400).json({ success: false, message: EXPECTED_CLOSURE_REQUIRED_MESSAGE });
-    }
     lead.leadStatus = 'Proposal Sent';
-    if (!lead.quotationId) lead.quotationId = await createQuotationId(lead.quotationType);
     lead.timeline.unshift(buildTimeline('Quotation generated', 'Quotation was generated for this lead', 'info'));
     await lead.save();
     res.status(200).json({ success: true, message: 'Quotation generated', data: lead });
@@ -444,96 +439,40 @@ exports.generateQuotation = async (req, res) => {
 
 exports.convertToCustomer = async (req, res) => {
   try {
-    const lead = await Lead.findOne({ $and: [{ _id: req.body.id }, ownerScope(req)] });
+    const lead = await Lead.findById(req.body.id);
     if (!lead) return res.status(404).json({ success: false, message: 'Lead not found' });
 
     // Lazy-load Customer model to avoid circular requires at module load time
     const Customer = require('../models/Customer');
-    const sourceLeadId = String(lead._id);
-    const existingLeadCustomer = await Customer.findOne({ sourceLeadId });
-    if (existingLeadCustomer) {
-      if (lead.customerId && String(lead.customerId) !== String(existingLeadCustomer._id)) {
-        return res.status(409).json({ success: false, message: 'This lead is linked to a different customer.' });
-      }
-      lead.customerId = String(existingLeadCustomer._id);
-      lead.isConverted = true;
-      lead.leadStatus = 'Won';
-      lead.convertedAt = lead.convertedAt || existingLeadCustomer.createdAt || new Date();
-      await lead.save();
-      return res.status(200).json({
-        success: true,
-        message: 'Lead is already linked to its converted customer',
-        data: { lead, customer: existingLeadCustomer },
-      });
+
+    // Reuse existing customer if email matches to avoid duplicates
+    let customer = await Customer.findOne({ email: lead.email });
+    if (!customer) {
+      const contact = {
+        contactType: 'Primary',
+        name: lead.contactPerson || lead.companyName || 'Primary Contact',
+        email: lead.email,
+        phone: lead.mobile || '',
+        designation: lead.designation || '',
+      };
+
+      const customerPayload = {
+        companyName: lead.companyName || lead.contactPerson || 'Unnamed Company',
+        contacts: [contact],
+        customerName: contact.name,
+        email: contact.email,
+        phone: contact.phone,
+        createdBy: lead.createdBy || 'System',
+        notes: `Converted from Lead ${lead.leadId || lead._id}`,
+      };
+
+      customer = await Customer.create(customerPayload);
     }
 
-    if (lead.isConverted && lead.customerId) {
-      const linkedCustomer = await Customer.findOne({
-        _id: lead.customerId,
-        sourceLeadId,
-      });
-      if (linkedCustomer) {
-        return res.status(200).json({
-          success: true,
-          message: 'Lead is already linked to its converted customer',
-          data: { lead, customer: linkedCustomer },
-        });
-      }
-      return res.status(409).json({ success: false, message: 'The converted lead has an invalid customer link.' });
-    }
-
-    const contact = {
-      contactType: 'Primary',
-      name: lead.contactPerson || lead.companyName || 'Primary Contact',
-      email: lead.email,
-      phone: lead.mobile || '',
-      designation: lead.designation || '',
-    };
-
-    const customerPayload = {
-      companyName: lead.companyName || lead.contactPerson || 'Unnamed Company',
-      contacts: [contact],
-      customerName: contact.name,
-      email: contact.email,
-      phone: contact.phone,
-      ...creatorFields(req),
-      notes: `Converted from Lead ${lead.leadId || lead._id}`,
-    };
-    const duplicateConditions = customerDuplicateConditions(customerPayload);
-    if (duplicateConditions.length && await Customer.findOne({ $or: duplicateConditions })) {
-      return res.status(409).json({
-        success: false,
-        message: "A customer with this lead's contact details already exists. Resolve the duplicate before converting this lead.",
-      });
-    }
-
-    let customer;
-    try {
-      customer = await Customer.create({
-        ...customerPayload,
-        sourceLeadId,
-        duplicateKeys: customerIdentityKeys(customerPayload),
-      });
-    } catch (error) {
-      if (error.code !== 11000) throw error;
-      customer = await Customer.findOne({ sourceLeadId });
-      if (!customer && error.keyPattern?.duplicateKeys) {
-        return res.status(409).json({
-          success: false,
-          message: "A customer with this lead's contact details already exists. Resolve the duplicate before converting this lead.",
-        });
-      }
-      if (!customer) throw error;
-    }
-
-    const wasConverted = lead.isConverted && String(lead.customerId || '') === String(customer._id);
-    lead.customerId = String(customer._id);
+    // Mark lead converted and link to customer reference if desired
     lead.isConverted = true;
     lead.leadStatus = 'Won';
-    lead.convertedAt = lead.convertedAt || new Date();
-    if (!wasConverted) {
-      lead.timeline.unshift(buildTimeline('Converted to customer', `Converted to customer ${customer._id}`, 'success'));
-    }
+    lead.timeline.unshift(buildTimeline('Converted to customer', `Converted to customer ${customer._id}`, 'success'));
     await lead.save();
 
     res.status(200).json({ success: true, message: 'Lead converted to customer', data: { lead, customer } });
@@ -545,7 +484,7 @@ exports.convertToCustomer = async (req, res) => {
 exports.scrapLead = async (req, res) => {
   try {
     const { id, reason } = req.body;
-    const lead = await Lead.findOne({ $and: [{ _id: id }, ownerScope(req)] });
+    const lead = await Lead.findById(id);
     if (!lead) return res.status(404).json({ success: false, message: 'Lead not found' });
     lead.isScrapped = true;
     lead.reason = reason || 'No reason provided';
@@ -577,7 +516,7 @@ exports.sendQuotationPdf = async (req, res) => {
     }
 
     // Fetch quotation
-    const lead = await Lead.findOne({ $and: [{ _id: id }, ownerScope(req)] });
+    const lead = await Lead.findById(id);
     if (!lead) {
       return res.status(404).json({ success: false, message: 'Quotation not found' });
     }

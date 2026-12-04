@@ -1,5 +1,4 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { useState } from 'react'
 import { Sidebar } from '@/components/sidebar'
 import { TopBar } from '@/components/top-bar'
 import { getStoredAuth } from '@/lib/auth'
@@ -11,7 +10,6 @@ import SalesProfilePage from '@/pages/SalesProfilePage'
 import DashboardPage from '@/pages/DashboardPage'
 import CustomersPage from '@/pages/CustomersPage'
 import CustomerFormPage from '@/pages/CustomerFormPage'
-import CustomerDetailsPage from '@/pages/CustomerDetailsPage'
 import ContactsPage from '@/pages/ContactsPage'
 import ContactFormPage from '@/pages/ContactFormPage'
 import SuppliersPage from '@/pages/SuppliersPage'
@@ -39,7 +37,6 @@ import QuotationFormPage from '@/pages/QuotationFormPage'
 import QuotationEditPage from '@/pages/QuotationEditPage'
 import QuotationViewPage from '@/pages/QuotationViewPage'
 import FunnelPage from '@/pages/FunnelPage'
-import FunnelAnalyticsPage from '@/pages/FunnelAnalyticsPage'
 import FunnelFormPage from '@/pages/FunnelFormPage'
 import OPFPage from '@/pages/OPFPage'
 import OPFGenerateFormPage from '@/pages/OPFGenerateFormPage'
@@ -82,8 +79,6 @@ function AccessDeniedPage() {
 
 function SalesLayout({ children }: { children: React.ReactNode }) {
   const location = useLocation()
-  const [sidebarExpanded, setSidebarExpanded] = useState(false)
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const session = getStoredAuth()
   const loggedIn = typeof window !== 'undefined' && Boolean(session?.token)
 
@@ -93,19 +88,13 @@ function SalesLayout({ children }: { children: React.ReactNode }) {
 
   const requiredPermission = getRoutePermission(location.pathname)
   const canView = !requiredPermission || hasPermission(requiredPermission)
-  const isDashboardPage = location.pathname.replace(/\/+$/, '') === '/sales/dashboard'
 
   return (
     <div className="sales-module-typography h-screen overflow-hidden bg-[#F8F7F3]">
-      <TopBar onMenuClick={() => setMobileSidebarOpen((open) => !open)} />
+      <TopBar />
       <div className="mt-16 flex h-[calc(100vh-4rem)] overflow-hidden">
-        <Sidebar
-          isExpanded={sidebarExpanded}
-          isMobileOpen={mobileSidebarOpen}
-          onToggle={() => setSidebarExpanded((expanded) => !expanded)}
-          onClose={() => setMobileSidebarOpen(false)}
-        />
-        <main className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-5 py-3 ${isDashboardPage ? '' : 'sales-page-content'}`}>{canView ? children : <AccessDeniedPage />}</main>
+        <Sidebar />
+        <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-5 py-3">{canView ? children : <AccessDeniedPage />}</main>
       </div>
     </div>
   )
@@ -148,14 +137,6 @@ export default function App() {
           element={
             <SalesLayout>
               <CustomersPage />
-            </SalesLayout>
-          }
-        />
-        <Route
-          path="/sales/customers/:id"
-          element={
-            <SalesLayout>
-              <CustomerDetailsPage />
             </SalesLayout>
           }
         />
@@ -401,14 +382,6 @@ export default function App() {
           }
         />
         <Route
-          path="/sales/funnels/analytics"
-          element={
-            <SalesLayout>
-              <FunnelAnalyticsPage />
-            </SalesLayout>
-          }
-        />
-        <Route
           path="/sales/funnels"
           element={
             <SalesLayout>
@@ -418,14 +391,6 @@ export default function App() {
         />
         <Route
           path="/sales/funnels/new"
-          element={
-            <SalesLayout>
-              <FunnelFormPage />
-            </SalesLayout>
-          }
-        />
-        <Route
-          path="/sales/funnels/edit/:id"
           element={
             <SalesLayout>
               <FunnelFormPage />
