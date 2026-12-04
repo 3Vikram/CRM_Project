@@ -526,6 +526,8 @@ function AppRoutes() {
     }
   }, [])
 
+
+
   const isSalesRoute =
     pathname === '/sales' ||
     pathname.startsWith('/sales/') ||
