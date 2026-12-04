@@ -99,22 +99,55 @@ exports.assignCustomers = async (req, res) => {
       return res.status(400).json({ success: false, message: 'One or more employees were not found.' });
     }
 
-    const result = await Customer.updateMany(
-      { _id: { $in: customerIds } },
-      {
-        $set: {
-          assignedEmployees: employees.map((employee) => ({
-            employeeId: String(employee._id),
-            employeeName: employee.employeeName || employee.fullName,
-          })),
+    const assignedEmployees = employees.map((employee) => ({
+      employeeId: String(employee._id),
+      employeeName: employee.employeeName || employee.fullName,
+    }));
+    const customers = await Customer.find({ _id: { $in: [...new Set(customerIds)] } })
+      .select('_id assignedEmployees')
+      .lean();
+    if (!customers.length) {
+      return res.status(200).json({ success: true, message: 'Assignment saved.', data: { updated: 0 } });
+    }
+    const assignedBy = String(req.user?.name || '').trim();
+    const assignedById = String(req.user?.id || '').trim();
+    if (!assignedBy || !assignedById) {
+      return res.status(401).json({ success: false, message: 'Authenticated assigner identity is unavailable.' });
+    }
+    const historyEvents = employees.length
+      ? employees.map((employee) => ({
+        type: 'assigned',
+        employeeId: String(employee._id),
+        employeeName: employee.employeeName || employee.fullName,
+        note: 'Assigned from Customer Mapping',
+        byName: assignedBy,
+        byId: assignedById,
+        at: new Date(),
+      }))
+      : [{
+        type: 'unassigned',
+        note: 'All employees removed',
+        byName: assignedBy,
+        byId: assignedById,
+        at: new Date(),
+      }];
+
+    const assignments = await Customer.bulkWrite(customers.map((customer) => ({
+      updateOne: {
+        filter: { _id: customer._id },
+        update: {
+          $set: { assignedEmployees },
+          $push: {
+            assignmentHistory: { $each: historyEvents },
+          },
         },
-      }
-    );
+      },
+    })));
 
     return res.status(200).json({
       success: true,
       message: 'Assignment saved.',
-      data: { updated: result.modifiedCount ?? result.nModified },
+      data: { updated: assignments.modifiedCount ?? 0 },
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

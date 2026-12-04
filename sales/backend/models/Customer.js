@@ -81,6 +81,19 @@ const CustomerSchema = new mongoose.Schema(
       type: [{ _id: false, employeeId: { type: String, trim: true }, employeeName: { type: String, trim: true } }],
       default: [],
     },
+    assignmentHistory: {
+      type: [{
+        _id: false,
+        type: { type: String, enum: ['created', 'assigned', 'unassigned'], required: true },
+        employeeId: { type: String, trim: true, default: '' },
+        employeeName: { type: String, trim: true, default: '' },
+        byName: { type: String, trim: true, default: '' },
+        byId: { type: String, trim: true, default: '' },
+        note: { type: String, trim: true, default: '' },
+        at: { type: Date, default: Date.now },
+      }],
+      default: [],
+    },
     createdBy: {
       type: String,
       required: [true, 'Created By is required'],

@@ -8,6 +8,26 @@ import { setStoredAuth } from '@/lib/auth'
 
 const SALES_AUTH_KEY = 'sales_logged_in'
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api'
+const getLoginErrorMessage = (error: unknown) => {
+  if (!axios.isAxiosError(error)) {
+    return 'Unable to complete sign-in. Please try again.'
+  }
+
+  const serverMessage = error.response?.data?.message
+  if (typeof serverMessage === 'string' && serverMessage.trim()) {
+    return serverMessage
+  }
+
+  if (!error.response) {
+    return 'Cannot reach the Sales server. Check that the backend is running and connected to MongoDB.'
+  }
+
+  if (error.response.status === 401) return 'Invalid email or password.'
+  if (error.response.status === 404) return 'The Sales login endpoint was not found. Check the backend API configuration.'
+  if (error.response.status >= 500) return 'The Sales server could not complete sign-in. Check the backend logs.'
+  return `Sign-in failed (HTTP ${error.response.status}). Please try again.`
+}
+
 const firstAccessiblePath = (user?: { permissions?: Record<string, unknown>; employeeType?: string; employeeRole?: string }) => {
   if (
     ['admin', 'manager'].includes(String(user?.employeeType || '').trim().toLowerCase())
@@ -77,11 +97,7 @@ export default function SalesLoginPage() {
       localStorage.setItem(SALES_AUTH_KEY, 'true')
       navigate(firstAccessiblePath(response.data.user), { replace: true })
     } catch (loginError) {
-      if (axios.isAxiosError(loginError)) {
-        setError(loginError.response?.data?.message || 'Unable to connect to the server.')
-      } else {
-        setError('Invalid email or password')
-      }
+      setError(getLoginErrorMessage(loginError))
     } finally {
       setIsSubmitting(false)
     }

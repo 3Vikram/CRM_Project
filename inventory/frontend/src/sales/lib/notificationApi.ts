@@ -1,5 +1,7 @@
 import { getAuthHeaders } from './apiAuth'
 
+export const NOTIFICATIONS_UPDATED_EVENT = 'sales:notifications-updated'
+
 export type NotificationItem = {
   id: string
   category: string
@@ -9,6 +11,10 @@ export type NotificationItem = {
   createdAt: string
   link: string
   mine: boolean
+}
+
+export function announceNotificationsUpdated() {
+  window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT))
 }
 
 export async function fetchNotifications(): Promise<NotificationItem[]> {

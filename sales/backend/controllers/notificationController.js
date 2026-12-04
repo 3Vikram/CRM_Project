@@ -148,20 +148,30 @@ exports.getNotifications = async (req, res) => {
         {
           leadStatus: { $nin: ['Won', 'Lost', 'Scrapped'] },
           isScrapped: { $ne: true },
-          followUpDate: { $nin: ['', null], $lte: todayStr },
+          followUpDate: { $nin: ['', null] },
         },
       ],
-    }).select('_id quotationId companyName contactPerson followUpDate assignedTo createdBy').sort({ followUpDate: -1 }).limit(20).lean());
-    items.push(...leadFollowUps.map((lead) => ({
-      id: `followup-lead:${lead._id}:${lead.followUpDate}`,
-      category: 'Follow-up',
-      module: lead.quotationId ? 'Funnels' : 'Leads',
-      title: lead.followUpDate < todayStr ? 'Follow-up overdue' : 'Follow-up due today',
-      description: `${lead.companyName || ''} · ${lead.contactPerson || ''} · ${lead.followUpDate}`,
-      createdAt: (parseDate(lead.followUpDate) || now).toISOString(),
-      link: '/sales/leads',
-      mine: sameName(lead.assignedTo, name) || sameName(lead.createdBy, name),
-    })));
+    }).select('_id leadId quotationId companyName contactPerson followUpDate assignedTo createdBy updatedAt').sort({ updatedAt: -1 }).limit(100).lean());
+    items.push(...leadFollowUps.flatMap((lead) => {
+      const followUpDate = getDateOnly(lead.followUpDate);
+      if (!followUpDate) return [];
+      const isFuture = followUpDate > todayStr;
+      const displayName = lead.companyName || lead.contactPerson || 'lead';
+      const leadId = lead.leadId || String(lead._id);
+      return [{
+        id: `followup-lead:${lead._id}:${followUpDate}`,
+        category: 'Follow-up',
+        module: lead.quotationId ? 'Funnels' : 'Leads',
+        title: isFuture ? 'Follow-up scheduled' : followUpDate < todayStr ? 'Follow-up overdue' : 'Follow-up due today',
+        description: isFuture
+          ? `Follow-up scheduled for ${displayName} on ${followUpDate}. Lead ID: ${leadId}`
+          : `${displayName} · ${lead.contactPerson || ''} · ${followUpDate} · Lead ID: ${leadId}`,
+        createdAt: (parseDate(lead.updatedAt) || parseDate(lead.followUpDate) || now).toISOString(),
+        link: `/sales/leads/${lead._id}`,
+        leadId,
+        mine: sameName(lead.assignedTo, name) || sameName(lead.createdBy, name),
+      }];
+    }));
 
     const renewals = await safeSource('OPF renewals', () => OPF.find({
       $and: [ownerScope(req), {

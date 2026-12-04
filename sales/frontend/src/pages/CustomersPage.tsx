@@ -14,13 +14,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Building2,
-  Mail,
-  Phone,
-  MapPin,
-  FileText,
-  Hash,
-  Calendar,
-  Activity,
 } from 'lucide-react'
 
 interface Customer {
@@ -56,7 +49,6 @@ export default function CustomersPage() {
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
   const [pendingDeleteCustomer, setPendingDeleteCustomer] = useState<Customer | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
@@ -155,8 +147,9 @@ export default function CustomersPage() {
     setPage(1)
   }, [searchQuery, createdByFilter, createdDateFilter, statusFilter, accountTypeFilter, pageSize])
 
-  const handleView = useCallback((customer: Customer) => setSelectedCustomer(customer), [])
-  const handleCloseModal = useCallback(() => setSelectedCustomer(null), [])
+  const handleOpenDetails = useCallback((customer: Customer) => {
+    navigate(`/sales/customers/${encodeURIComponent(customer.id)}`)
+  }, [navigate])
 
   const handleAddNew = useCallback(() => navigate('/customers/new'), [navigate])
   const handleEdit = useCallback((customer: Customer) => navigate(`/customers/edit/${customer.id}`), [navigate])
@@ -318,7 +311,7 @@ export default function CustomersPage() {
                       <CustomerTableRow
                         key={customer.id}
                         customer={customer}
-                        onView={handleView}
+                        onOpen={handleOpenDetails}
                         onEdit={handleEdit}
                         onDelete={(customer) => setPendingDeleteCustomer(customer)}
                       />
@@ -369,36 +362,6 @@ export default function CustomersPage() {
           </div>
         </div>
       </div>
-
-      <Modal isOpen={!!selectedCustomer} onClose={handleCloseModal} title={selectedCustomer?.companyName || ''}>
-        {selectedCustomer && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${selectedCustomer.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>
-                {selectedCustomer.status}
-              </span>
-              <span className="text-xs text-slate-400">{selectedCustomer.accountType}</span>
-            </div>
-
-            <div className="grid gap-3">
-              <DetailRow icon={<Building2 className="h-4 w-4 text-slate-400" />} label="Contact Person" value={selectedCustomer.contactName} />
-              <DetailRow icon={<Mail className="h-4 w-4 text-slate-400" />} label="Email" value={selectedCustomer.email} />
-              <DetailRow icon={<Phone className="h-4 w-4 text-slate-400" />} label="Phone" value={selectedCustomer.phone} />
-              <DetailRow icon={<MapPin className="h-4 w-4 text-slate-400" />} label="Location" value={selectedCustomer.location} />
-              <DetailRow icon={<Hash className="h-4 w-4 text-slate-400" />} label="GST" value={selectedCustomer.gst} />
-              <DetailRow icon={<Activity className="h-4 w-4 text-slate-400" />} label="Status" value={selectedCustomer.status} />
-              <DetailRow icon={<Calendar className="h-4 w-4 text-slate-400" />} label="Created" value={selectedCustomer.createdAt} />
-              <DetailRow icon={<FileText className="h-4 w-4 text-slate-400" />} label="Notes" value={selectedCustomer.notes || '—'} />
-            </div>
-
-            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
-              <button onClick={() => handleEdit(selectedCustomer)} className="rounded bg-[#111827] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#1E293B]">
-                Edit Customer
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
 
       <Modal
         isOpen={!!pendingDeleteCustomer}
@@ -478,18 +441,27 @@ function matchesCreatedDate(createdAt: string, filter: string) {
 
 const CustomerTableRow = memo(function CustomerTableRow({
   customer,
-  onView,
+  onOpen,
   onEdit,
   onDelete,
 }: {
   customer: Customer
-  onView: (customer: Customer) => void
+  onOpen: (customer: Customer) => void
   onEdit: (customer: Customer) => void
   onDelete: (customer: Customer) => void
 }) {
   return (
     <tr className="border-b border-[#F2EFE8] transition-colors hover:bg-[#F2EFE8]">
-      <td className={`${tableCellClass.replace('py-3','py-4')} text-sm font-semibold text-gray-900`}>{customer.customerId}</td>
+      <td className={`${tableCellClass.replace('py-3','py-4')} text-sm font-semibold`}>
+        <button
+          type="button"
+          onClick={() => onOpen(customer)}
+          className="text-blue-700 underline-offset-2 hover:underline"
+          aria-label={`View details for ${customer.customerId || customer.companyName}`}
+        >
+          {customer.customerId || 'View'}
+        </button>
+      </td>
       <td className={`${tableCellClass.replace('py-3','py-4')} text-sm text-gray-700`}>{customer.createdBy || 'Admin'}</td>
       <td className={`${tableCellClass.replace('py-3','py-4')} text-sm text-gray-700`}>{customer.companyName}</td>
       <td className={`${tableCellClass.replace('py-3','py-4')} text-sm text-gray-700`}>{customer.contactName}</td>
@@ -497,20 +469,8 @@ const CustomerTableRow = memo(function CustomerTableRow({
       <td className={`${tableCellClass.replace('py-3','py-4')} text-sm text-gray-700`}>{customer.phone}</td>
       <td className={`${tableCellClass.replace('py-3','py-4')} text-sm text-gray-700`}>{customer.accountType}</td>
       <td className={`${tableCellClass.replace('py-3','py-4')}`}>
-        <ActionMenu moduleName="customers" onView={() => onView(customer)} onEdit={() => onEdit(customer)} onDelete={() => onDelete(customer)} />
+        <ActionMenu moduleName="customers" onView={() => onOpen(customer)} onEdit={() => onEdit(customer)} onDelete={() => onDelete(customer)} />
       </td>
     </tr>
-  )
-})
-
-const DetailRow = memo(function DetailRow({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <div className="flex items-start gap-2 text-slate-600">
-      <div className="mt-0.5 flex-shrink-0">{icon}</div>
-      <div className="min-w-0">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">{label}</p>
-        <p className="mt-1 text-sm text-slate-800">{value}</p>
-      </div>
-    </div>
   )
 })

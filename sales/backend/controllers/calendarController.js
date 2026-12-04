@@ -166,7 +166,7 @@ const collectLeadEvents = (lead) => {
     {
       value: lead.followUpDate,
       time: lead.followUpTime,
-      title: 'Lead Follow-up',
+      title: `${lead.companyName || lead.contactPerson || 'Lead'} Follow-up`,
       module: 'Leads',
       eventType: 'Follow-up',
       status: lead.leadStatus || 'Pending',
@@ -175,7 +175,7 @@ const collectLeadEvents = (lead) => {
       customerName: lead.companyName || lead.contactPerson || '',
       contactName: lead.contactPerson || '',
       assignedTo: lead.assignedTo || 'Unassigned',
-      description: `Follow up with ${lead.companyName || lead.contactPerson || 'lead'} on the next action.`,
+      description: `Follow-up scheduled for ${lead.companyName || lead.contactPerson || 'lead'} on ${lead.followUpDate}. Lead ID: ${lead.leadId || lead._id}`,
       sourceField: 'followUpDate',
     },
     {

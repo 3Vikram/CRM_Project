@@ -77,13 +77,28 @@ export interface SalesAnalytics {
     revenueMarginByMonth: Array<{ label: string; revenue: number; margin: number }>
     quarterlyRevenue: Array<{ label: string; revenue: number }>
     funnel: Array<{ stage: string; count: number }>
+    leadConversion: Array<{ status: string; count: number }>
     leadStatus: Array<{ status: string; count: number }>
     leadSources: Array<{ source: string; count: number }>
     customerRevenue: Array<{ customer: string; revenue: number; deals: number }>
+    customerDistribution: Array<{ accountType: string; count: number }>
+    quotationsByCustomer: Array<{ customer: string; quotations: number }>
     employeeRevenue: Array<{ employee: string; revenue: number; deals: number }>
+    employeePerformance: Array<{
+      employee: string
+      revenue: number
+      deals: number
+      leadsAssigned: number
+      leadsConverted: number
+      activitiesCompleted: number
+    }>
+    leadsAssignedByEmployee: Array<{ employee: string; count: number }>
+    leadsConvertedByEmployee: Array<{ employee: string; count: number }>
+    completedActivitiesByEmployee: Array<{ employee: string; count: number }>
     targetAchievement: { target: number | null; achieved: number; percentage: number | null }
     productRevenue: Array<{ product: string; revenue: number; deals: number }>
     productQuantities: Array<{ product: string; quantity: number }>
+    productQuotationCounts: Array<{ product: string; quantity: number }>
     productTrend: Array<{ product: string; values: Array<{ label: string; revenue: number }> }>
     customerAcquisition: Array<{ label: string; count: number }>
     customerStatus: Array<{ status: string; count: number }>

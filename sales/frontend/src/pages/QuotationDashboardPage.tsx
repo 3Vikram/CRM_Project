@@ -52,6 +52,8 @@ export default function QuotationDashboardPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [quotationPendingDeletion, setQuotationPendingDeletion] = useState<string | null>(null)
+  const [isDeletingQuotation, setIsDeletingQuotation] = useState(false)
   const [createdBy, setCreatedBy] = useState('all')
   const [createdDate, setCreatedDate] = useState('all')
   const [expectedClosure, setExpectedClosure] = useState('all')
@@ -128,14 +130,23 @@ export default function QuotationDashboardPage() {
     if (page > pageCount) setPage(pageCount)
   }, [pageCount, page])
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this quotation?')) return
+  const handleDelete = (id: string) => {
+    setQuotationPendingDeletion(id)
+  }
+
+  const confirmDelete = async () => {
+    if (!quotationPendingDeletion || isDeletingQuotation) return
+    const id = quotationPendingDeletion
+    setIsDeletingQuotation(true)
     try {
       await deleteLead(id)
       setQuotations((prev) => prev.filter((quote) => quote._id !== id))
       setToast('Quotation deleted')
+      setQuotationPendingDeletion(null)
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Failed to delete quotation')
+    } finally {
+      setIsDeletingQuotation(false)
     }
   }
 
@@ -332,6 +343,43 @@ export default function QuotationDashboardPage() {
           </button>
         </div>
       </div>
+
+      {quotationPendingDeletion ? (
+        <div
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => !isDeletingQuotation && setQuotationPendingDeletion(null)}
+        >
+          <div
+            className="w-full max-w-[420px] rounded-xl border border-[#EFECE5] bg-white p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-quotation-title"
+          >
+            <p id="delete-quotation-title" className="text-base font-semibold text-gray-900">
+              Are you sure you want to delete this quotation?
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setQuotationPendingDeletion(null)}
+                disabled={isDeletingQuotation}
+                className="rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2 text-sm font-medium text-gray-700 hover:bg-[#E7E3DA] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => { void confirmDelete() }}
+                disabled={isDeletingQuotation}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {toast && <Toast message={toast} type="info" onClose={() => setToast(null)} />}
     </div>

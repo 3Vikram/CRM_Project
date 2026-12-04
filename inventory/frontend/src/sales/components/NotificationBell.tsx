@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bell, ChevronRight, List, X } from 'lucide-react'
 import { clearNotifications, getNotificationState, markRead } from '@/sales/lib/notificationState'
-import { fetchNotifications, type NotificationItem } from '@/sales/lib/notificationApi'
+import { fetchNotifications, NOTIFICATIONS_UPDATED_EVENT, type NotificationItem } from '@/sales/lib/notificationApi'
 
 type StoredNotificationState = ReturnType<typeof getNotificationState>
 
@@ -39,10 +39,13 @@ export default function NotificationBell() {
     const handleVisibility = () => {
       if (!document.hidden) void loadNotifications()
     }
+    const handleNotificationUpdate = () => { void loadNotifications() }
     document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, handleNotificationUpdate)
     return () => {
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, handleNotificationUpdate)
     }
   }, [loadNotifications])
 

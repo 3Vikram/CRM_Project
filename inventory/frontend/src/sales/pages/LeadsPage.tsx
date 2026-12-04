@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import axios from 'axios'
 import {
   Search,
   Plus,
@@ -30,6 +31,7 @@ import { PageFilters, type PageFilterField, type PageFilterValues } from '@/sale
 import { fetchLeadById, fetchLeads, moveLeadToActivity, moveLeadToFunnel, generateLeadQuotation, convertLeadToCustomer, scrapLead, deleteLead, updateLead, type LeadRecord } from '@/sales/lib/leadApi'
 import { fetchEmployees, type EmployeeRecord } from '@/sales/lib/employeeApi'
 import { clearApiCache } from '@/sales/lib/apiCache'
+import { announceNotificationsUpdated } from '@/sales/lib/notificationApi'
 import { downloadExcelReport } from '@/lib/downloadExcelReport'
 
 interface LeadsPageProps {
@@ -76,6 +78,10 @@ export default function LeadsPage({
   const [ownerTarget, setOwnerTarget] = useState<LeadRecord | null>(null)
   const [ownerMenuPosition, setOwnerMenuPosition] = useState<{ top: number; left: number } | null>(null)
   const [isAssigningOwner, setIsAssigningOwner] = useState(false)
+  const [followUpTarget, setFollowUpTarget] = useState<LeadRecord | null>(null)
+  const [followUpDate, setFollowUpDate] = useState('')
+  const [followUpError, setFollowUpError] = useState('')
+  const [isSchedulingFollowUp, setIsSchedulingFollowUp] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [filters, setFilters] = useState<PageFilterValues>({})
   const [page, setPage] = useState(1)
@@ -83,6 +89,7 @@ export default function LeadsPage({
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
+  const [toastType, setToastType] = useState<'success' | 'error' | 'info'>('info')
   const [isLoading, setIsLoading] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
@@ -273,12 +280,10 @@ export default function LeadsPage({
         return
       }
       if (action === 'followup') {
-        const followUpDate = window.prompt('Schedule follow-up date', lead.followUpDate || '')
-        if (followUpDate !== null) {
-          const followUpTime = window.prompt('Schedule follow-up time', lead.followUpTime || '') || ''
-          setLeads((prev) => prev.map((item) => item._id === lead._id ? { ...item, followUpDate: followUpDate || '', followUpTime } : item))
-          setToast('Follow-up scheduled')
-        }
+        setFollowUpTarget(lead)
+        setFollowUpDate(lead.followUpDate?.slice(0, 10) || '')
+        setFollowUpError('')
+        return
       }
       if (action === 'activity') {
         try {
@@ -314,6 +319,39 @@ export default function LeadsPage({
       }
     } catch {
       setToast('Action failed')
+    }
+  }
+
+  const handleScheduleFollowUp = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!followUpTarget) return
+    if (!followUpDate) {
+      setFollowUpError('Please select a follow-up date.')
+      return
+    }
+
+    setFollowUpError('')
+    setIsSchedulingFollowUp(true)
+    try {
+      await updateLead(followUpTarget._id, { followUpDate })
+      setLeads((prev) => prev.map((item) => (
+        item._id === followUpTarget._id ? { ...item, followUpDate } : item
+      )))
+      clearApiCache()
+      announceNotificationsUpdated()
+      setFollowUpTarget(null)
+      setToastType('success')
+      setToast('Follow-up scheduled')
+    } catch (error) {
+      const message = axios.isAxiosError<{ message?: string }>(error)
+        ? error.response?.data?.message
+        : error instanceof Error ? error.message : undefined
+      const errorMessage = message || 'Unable to schedule follow-up'
+      setFollowUpError(errorMessage)
+      setToastType('error')
+      setToast(errorMessage)
+    } finally {
+      setIsSchedulingFollowUp(false)
     }
   }
 
@@ -484,6 +522,69 @@ export default function LeadsPage({
         onClose={() => setIsDrawerOpen(false)}
       />
 
+      {followUpTarget ? createPortal(
+        <div
+          className="fixed inset-0 z-[10002] flex items-center justify-center bg-black/40 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !isSchedulingFollowUp) {
+              setFollowUpTarget(null)
+              setFollowUpError('')
+            }
+          }}
+        >
+          <form
+            onSubmit={handleScheduleFollowUp}
+            className="w-full max-w-md rounded-xl border border-[#EFECE5] bg-white p-6 shadow-2xl sm:p-7"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="schedule-follow-up-title"
+          >
+            <h2 id="schedule-follow-up-title" className="text-lg font-semibold text-gray-900">Schedule Follow-up</h2>
+            <p className="mt-2 text-sm text-gray-600">Please mention the follow-up date.</p>
+            <label htmlFor="follow-up-date" className="mt-5 block text-sm font-medium text-gray-700">Follow-up Date</label>
+            <div className="relative mt-2">
+              <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+              <input
+                id="follow-up-date"
+                type="date"
+                value={followUpDate}
+                onChange={(event) => {
+                  setFollowUpDate(event.target.value)
+                  setFollowUpError('')
+                }}
+                aria-invalid={Boolean(followUpError)}
+                aria-describedby={followUpError ? 'follow-up-date-error' : undefined}
+                disabled={isSchedulingFollowUp}
+                className="w-full rounded-lg border border-[#EFECE5] bg-white py-2.5 pl-10 pr-3 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] disabled:bg-gray-50"
+              />
+            </div>
+            {followUpError && <p id="follow-up-date-error" role="alert" className="mt-2 text-sm text-red-600">{followUpError}</p>}
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setFollowUpTarget(null)
+                  setFollowUpError('')
+                }}
+                disabled={isSchedulingFollowUp}
+                className="rounded-lg border border-[#EFECE5] bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-[#F2EFE8] disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSchedulingFollowUp}
+                className="rounded-lg bg-[#111827] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSchedulingFollowUp ? 'Confirming…' : 'Confirm'}
+              </button>
+            </div>
+          </form>
+        </div>,
+        document.body,
+      ) : null}
+
       {deleteTarget ? createPortal(
         <div className="fixed inset-0 z-[10001] flex items-center justify-center bg-black/30 p-4" onClick={() => !isDeleting && setDeleteTarget(null)}>
           <div className="w-full max-w-[420px] rounded-xl border border-[#EFECE5] bg-white p-6 shadow-2xl" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="delete-lead-title">
@@ -512,7 +613,7 @@ export default function LeadsPage({
         document.body,
       ) : null}
 
-      {toast && <Toast message={toast} type="info" onClose={() => setToast(null)} />}
+      {toast && <Toast message={toast} type={toastType} onClose={() => setToast(null)} />}
       {downloadError && <Toast message={downloadError} type="error" onClose={() => setDownloadError(null)} />}
     </div>
   )

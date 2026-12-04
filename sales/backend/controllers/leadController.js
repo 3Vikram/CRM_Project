@@ -1,11 +1,13 @@
 const mongoose = require('mongoose');
 const Lead = require('../models/Lead');
-const CompanyProfile = require('../models/CompanyProfile');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch, escapeRegex } = require('../utils/queryUtils');
 const { sendQuotationEmail } = require('../services/emailService');
+const { createQuotationId } = require('../services/quotationIdService');
 const { ownerScope, creatorFields, resolveCreatorNames } = require('../utils/accessScope');
 const { LEAD_ASSIGNMENT_REQUIRED_MESSAGE, isLeadAssigned } = require('../utils/leadAssignment');
 const { customerDuplicateConditions, customerIdentityKeys } = require('../utils/customerDuplicates');
+
+const EXPECTED_CLOSURE_REQUIRED_MESSAGE = 'Please select the Expected Closure date.';
 
 const PRIORITY_BY_SCORE = (score) => {
   if (score > 80) return 'High';
@@ -30,63 +32,6 @@ const createLeadId = async () => {
     return Number.isSafeInteger(sequence) ? Math.max(highest, sequence) : highest;
   }, 0);
   return `LD-${highestExistingId + 1}`;
-};
-
-// Calculate Indian financial year (April 1 - March 31)
-const calculateFinancialYear = (date = new Date()) => {
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1; // getMonth() returns 0-11
-
-  if (month >= 4) {
-    // April onwards: current year to next year
-    return `${year}-${(year + 1).toString().slice(-2)}`;
-  } else {
-    // January to March: previous year to current year
-    return `${year - 1}-${year.toString().slice(-2)}`;
-  }
-};
-
-// Generate quotation ID based on Company Profile format and financial year
-const createQuotationId = async () => {
-  try {
-    // Fetch the first company profile to get quotation format
-    const companyProfile = await CompanyProfile.findOne({}).lean();
-    if (!companyProfile || !companyProfile.quotationFormat) {
-      throw new Error('Company Profile or Quotation Format not configured');
-    }
-
-    const quotationFormat = companyProfile.quotationFormat.trim();
-    const financialYear = calculateFinancialYear();
-
-    // Build the prefix pattern to search for quotations
-    // e.g., if format is "SIS/Q/" and year is "2026-27", we're looking for "SIS/Q/2026-27/"
-    const prefixPattern = `${quotationFormat}${financialYear}/`;
-
-    // Find all quotations that start with this prefix
-    const latestQuotation = await Lead.findOne(
-      { quotationId: new RegExp(`^${prefixPattern.replace(/\//g, '\\/')}`) },
-      { quotationId: 1 }
-    )
-      .sort({ createdDate: -1 })
-      .lean();
-
-    let sequenceNumber = 1;
-
-    if (latestQuotation && latestQuotation.quotationId) {
-      // Extract the last number from the quotation ID
-      const match = latestQuotation.quotationId.match(/(\d{3})$/);
-      if (match) {
-        sequenceNumber = parseInt(match[1], 10) + 1;
-      }
-    }
-
-    const newQuotationId = `${prefixPattern}${String(sequenceNumber).padStart(3, '0')}`;
-    return newQuotationId;
-  } catch (error) {
-    // Fallback in case of error
-    console.error('Error generating quotation ID:', error.message);
-    throw error;
-  }
 };
 
 const normalizeLeadPayload = (body = {}) => {
@@ -134,6 +79,12 @@ const setLeadMetadata = (lead) => {
   lead.source = lead.source || lead.sourceOfLead || 'Manual';
   if (!lead.leadStatus) lead.leadStatus = 'New';
   return lead;
+};
+
+const hasValidExpectedClosure = (value) => {
+  if (value instanceof Date) return !Number.isNaN(value.getTime());
+  if (typeof value !== 'string' || !value.trim()) return false;
+  return !Number.isNaN(new Date(value).getTime());
 };
 
 exports.getLeads = async (req, res) => {
@@ -252,6 +203,12 @@ exports.getLeadById = async (req, res) => {
 exports.createLead = async (req, res) => {
   try {
     const payload = normalizeLeadPayload(req.body);
+    if (
+      payload.leadStatus === 'Proposal Sent'
+      && !hasValidExpectedClosure(payload.quotationDetails?.expectedClosure)
+    ) {
+      return res.status(400).json({ success: false, message: EXPECTED_CLOSURE_REQUIRED_MESSAGE });
+    }
     Object.assign(payload, creatorFields(req));
     const leadPayload = setLeadMetadata(payload);
     let lead;
@@ -259,7 +216,7 @@ exports.createLead = async (req, res) => {
       try {
         const candidate = { ...leadPayload, leadId: await createLeadId() };
         if (payload.leadStatus === 'Proposal Sent' && !candidate.quotationId) {
-          candidate.quotationId = await createQuotationId();
+          candidate.quotationId = await createQuotationId(candidate.quotationType);
         }
         candidate.timeline = [buildTimeline('Lead created', `${candidate.companyName} entered the pipeline`, 'info')];
         lead = await Lead.create(candidate);
@@ -287,6 +244,18 @@ exports.updateLead = async (req, res) => {
     if (!existing) return res.status(404).json({ success: false, message: 'Lead not found' });
     const updated = setLeadMetadata({ ...existing.toObject(), ...payload });
     updated.timeline = existing.timeline || [];
+    const isQuotationUpdate = Boolean(
+      existing.quotationId
+      || existing.leadStatus === 'Proposal Sent'
+      || payload.leadStatus === 'Proposal Sent'
+    );
+    if (
+      isQuotationUpdate
+      && (payload.leadStatus === 'Proposal Sent' || payload.quotationDetails !== undefined)
+      && !hasValidExpectedClosure(updated.quotationDetails?.expectedClosure)
+    ) {
+      return res.status(400).json({ success: false, message: EXPECTED_CLOSURE_REQUIRED_MESSAGE });
+    }
     if (payload.leadStatus && payload.leadStatus !== existing.leadStatus) {
       updated.timeline.unshift(buildTimeline('Status updated', `Moved to ${payload.leadStatus}`, 'info'));
     } else if (
@@ -298,7 +267,7 @@ exports.updateLead = async (req, res) => {
     
     // Generate quotation ID if status changed to Proposal Sent
     if (payload.leadStatus === 'Proposal Sent' && !existing.quotationId && !updated.quotationId) {
-      updated.quotationId = await createQuotationId();
+      updated.quotationId = await createQuotationId(updated.quotationType);
     }
     
     const lead = await Lead.findOneAndUpdate(
@@ -460,7 +429,11 @@ exports.generateQuotation = async (req, res) => {
   try {
     const lead = await Lead.findOne({ $and: [{ _id: req.body.id }, ownerScope(req)] });
     if (!lead) return res.status(404).json({ success: false, message: 'Lead not found' });
+    if (!hasValidExpectedClosure(lead.quotationDetails?.expectedClosure)) {
+      return res.status(400).json({ success: false, message: EXPECTED_CLOSURE_REQUIRED_MESSAGE });
+    }
     lead.leadStatus = 'Proposal Sent';
+    if (!lead.quotationId) lead.quotationId = await createQuotationId(lead.quotationType);
     lead.timeline.unshift(buildTimeline('Quotation generated', 'Quotation was generated for this lead', 'info'));
     await lead.save();
     res.status(200).json({ success: true, message: 'Quotation generated', data: lead });

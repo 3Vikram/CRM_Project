@@ -6,10 +6,12 @@
 
 const Customer = require('../models/Customer');
 const Lead = require('../models/Lead');
+const Activity = require('../models/Activity');
 const OPF = require('../models/OPF');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch, escapeRegex: escapeQueryRegex } = require('../utils/queryUtils');
 const { ownerScope, creatorFields } = require('../utils/accessScope');
 const { customerDuplicateConditions, customerIdentityKeys } = require('../utils/customerDuplicates');
+const { getPermissionValue } = require('../middleware/authMiddleware');
 
 const customerScope = (req) => {
   const id = String(req.user?.id || '').trim();
@@ -654,12 +656,265 @@ exports.getCustomerById = async (req, res) => {
   }
 };
 
+const exactNameRegex = (value) => new RegExp(`^\\s*${escapeQueryRegex(String(value || '').trim())}\\s*$`, 'i');
+const exactPhoneRegex = (value) => new RegExp(`^\\D*${String(value || '').replace(/\D/g, '').split('').join('\\D*')}\\D*$`);
+const combinedRecordScope = (query, scope) => Object.keys(scope).length ? { $and: [query, scope] } : query;
+
+const getCustomerDetailRecords = async (req, customer) => {
+  const isAdmin = req.user?.role === 'admin';
+  const canView = (moduleName) => isAdmin || getPermissionValue(req.user?.permissions, moduleName, 'view');
+  const companyName = String(customer.companyName || '').trim();
+  const contacts = [
+    ...(Array.isArray(customer.contacts) ? customer.contacts : []),
+    { name: customer.customerName, email: customer.email, phone: customer.phone },
+  ];
+  const emails = [...new Set(contacts.map((contact) => String(contact.email || '').trim().toLowerCase()).filter(Boolean))];
+  const phones = [...new Set(contacts.map((contact) => String(contact.phone || '').replace(/\D/g, '')).filter(Boolean))];
+  const companyRegex = exactNameRegex(companyName);
+  const identityClauses = [
+    ...emails.flatMap((email) => [
+      { email: exactNameRegex(email) },
+      { 'contacts.email': exactNameRegex(email) },
+    ]),
+    ...phones.flatMap((phone) => [
+      { phone: exactPhoneRegex(phone) },
+      { 'contacts.phone': exactPhoneRegex(phone) },
+    ]),
+  ];
+  const [sameNameCustomers, otherCustomersWithMatchingContacts] = await Promise.all([
+    Customer.countDocuments({ companyName: companyRegex }),
+    identityClauses.length
+      ? Customer.find({ _id: { $ne: customer._id }, $or: identityClauses })
+        .select('email phone contacts.email contacts.phone')
+        .lean()
+      : [],
+  ]);
+  const hasUniqueCompanyName = sameNameCustomers === 1;
+  const duplicateEmails = new Set(otherCustomersWithMatchingContacts.flatMap((otherCustomer) => [
+    String(otherCustomer.email || '').trim().toLowerCase(),
+    ...(Array.isArray(otherCustomer.contacts) ? otherCustomer.contacts.map((contact) => String(contact.email || '').trim().toLowerCase()) : []),
+  ]).filter(Boolean));
+  const duplicatePhones = new Set(otherCustomersWithMatchingContacts.flatMap((otherCustomer) => [
+    String(otherCustomer.phone || '').replace(/\D/g, ''),
+    ...(Array.isArray(otherCustomer.contacts) ? otherCustomer.contacts.map((contact) => String(contact.phone || '').replace(/\D/g, '')) : []),
+  ]).filter(Boolean));
+  const safeEmails = emails.filter((email) => !duplicateEmails.has(email));
+  const safePhones = phones.filter((phone) => !duplicatePhones.has(phone));
+  const exactContactClauses = [
+    ...(safeEmails.length ? [{ email: { $in: safeEmails.map((email) => exactNameRegex(email)) } }] : []),
+    ...(safePhones.length ? [{ mobileNo: { $in: safePhones.map((phone) => exactNameRegex(phone)) } }] : []),
+  ];
+  const companyActivityClauses = hasUniqueCompanyName
+    ? [{ company: companyRegex }, { company: { $in: [null, ''] }, customerName: companyRegex }]
+    : exactContactClauses;
+  const explicitLeadClauses = [
+    { customerId: String(customer._id) },
+    ...(customer.sourceLeadId ? [{ _id: customer.sourceLeadId }] : []),
+  ];
+  const legacyLeadClauses = [];
+  if (hasUniqueCompanyName) legacyLeadClauses.push({ companyName: companyRegex });
+  if (safeEmails.length) legacyLeadClauses.push({ email: { $in: safeEmails.map((email) => exactNameRegex(email)) } });
+  if (safePhones.length) legacyLeadClauses.push({ mobile: { $in: safePhones.map(exactPhoneRegex) } });
+  const leadQuery = {
+    $or: [
+      ...explicitLeadClauses,
+      ...(legacyLeadClauses.length
+        ? [{ $and: [{ customerId: { $in: [null, ''] } }, { $or: legacyLeadClauses }] }]
+        : []),
+    ],
+  };
+
+  const canViewActivities = canView('activities');
+  const canViewFunnels = canView('funnels');
+  const canViewQuotations = canView('quotations');
+  const canViewOPFs = canView('opf');
+  const [leads, opfs] = await Promise.all([
+    canViewFunnels || canViewQuotations
+      ? Lead.find(combinedRecordScope(leadQuery, ownerScope(req))).sort({ createdDate: -1, createdAt: -1 }).lean()
+      : [],
+    canViewOPFs
+      ? OPF.find(combinedRecordScope({
+        $or: [
+          { customerId: customer._id },
+          ...(hasUniqueCompanyName
+            ? [{ $and: [{ customerId: null }, { customerName: companyRegex }] }]
+            : []),
+        ],
+      }, ownerScope(req))).sort({ createdDate: -1, createdAt: -1 }).lean()
+      : [],
+  ]);
+  const linkedLeadIds = [...new Set([
+    customer.sourceLeadId,
+    ...leads.flatMap((lead) => [String(lead._id || ''), String(lead.leadId || '')]),
+  ].map((value) => String(value || '').trim()).filter(Boolean))];
+  const activityQuery = {
+    deletedAt: null,
+    $or: [
+      ...companyActivityClauses,
+      ...exactContactClauses,
+      ...(linkedLeadIds.length ? [{ leadId: { $in: linkedLeadIds } }, { leadIdLabel: { $in: linkedLeadIds } }] : []),
+    ],
+  };
+  const activities = canViewActivities
+    ? await Activity.find(combinedRecordScope(activityQuery, ownerScope(req)))
+      .sort({ activityDate: -1, createdAt: -1 }).lean()
+    : [];
+
+  const visibleActivities = canViewActivities ? activities : [];
+  const visibleFunnels = canViewFunnels ? leads.filter((lead) => lead.leadStatus || lead.quotationId) : [];
+  const visibleQuotations = canViewQuotations ? leads.filter((lead) => lead.quotationId) : [];
+  const visibleOPFs = canViewOPFs ? opfs : [];
+  const productDeals = new Map();
+  const closedLeads = leads.filter((lead) => lead.isConverted || lead.leadStatus === 'Won');
+  for (const lead of closedLeads) {
+    const products = Array.isArray(lead.products) ? lead.products : [];
+    const productsInDeal = new Set(products.map((product) => String(product?.productName || '').trim()).filter(Boolean));
+    for (const name of productsInDeal) {
+      productDeals.set(name, (productDeals.get(name) || 0) + 1);
+    }
+  }
+  const closedQuotationNumbers = new Set(closedLeads.flatMap((lead) => [
+    String(lead.quotationId || '').trim(),
+    String(lead.leadId || '').trim(),
+  ]).filter(Boolean));
+  const matchingClosedOPFs = visibleOPFs.filter((opf) => closedQuotationNumbers.has(String(opf.quotationNumber || '').trim())
+    || closedQuotationNumbers.has(String(opf.quotationId || '').trim()));
+  if (!productDeals.size) {
+    for (const opf of matchingClosedOPFs) {
+      const product = String(opf.product || '').trim();
+      if (product) productDeals.set(product, (productDeals.get(product) || 0) + 1);
+    }
+  }
+  let revenue = 0;
+  let margin = 0;
+  let hasMarginData = false;
+  for (const opf of visibleOPFs) {
+    const opfRevenue = getOpfRevenue(opf);
+    revenue += opfRevenue;
+    const hasOpfMargin = (opf.margin !== undefined && opf.margin !== null && opf.margin !== '')
+      || normalizeNumber(opf.vendorPrice) > 0;
+    if (hasOpfMargin) {
+      margin += getOpfMargin(opf);
+      hasMarginData = true;
+    }
+  }
+  const topProducts = [...productDeals.entries()]
+    .map(([product, deals]) => ({ product, deals }))
+    .sort((left, right) => right.deals - left.deals || left.product.localeCompare(right.product))
+    .slice(0, 5);
+  const lastActivity = visibleActivities[0];
+  const lastOpf = visibleOPFs[0];
+
+  return {
+    permissions: {
+      activities: canViewActivities,
+      funnels: canViewFunnels,
+      quotations: canViewQuotations,
+      opf: canViewOPFs,
+    },
+    activities: visibleActivities,
+    funnels: visibleFunnels,
+    quotations: visibleQuotations,
+    opfs: visibleOPFs,
+    statistics: {
+      activities: visibleActivities.length,
+      funnels: visibleFunnels.length,
+      quotations: visibleQuotations.length,
+      opfs: visibleOPFs.length,
+      revenue,
+      margin: hasMarginData && revenue ? (margin / revenue) * 100 : 0,
+      marginAmount: hasMarginData ? margin : 0,
+      lastContact: lastActivity?.activityDate || lastActivity?.createdAt || null,
+      lastDeal: lastOpf?.createdDate || lastOpf?.createdAt || null,
+      topProduct: topProducts[0]?.product || '',
+      closedDeals: closedLeads.length,
+      dealConversion: visibleFunnels.length ? (closedLeads.length / visibleFunnels.length) * 100 : 0,
+    },
+    topProducts,
+    notes: [
+      ...(String(customer.notes || '').trim()
+        ? [{ message: customer.notes, createdBy: customer.createdBy || '', createdAt: customer.createdAt || null, source: 'customer' }]
+        : []),
+      ...leads.flatMap((lead) => (Array.isArray(lead.notes) ? lead.notes : [])
+        .map((note) => ({ ...note, source: lead.leadId || lead._id }))),
+    ].sort((left, right) => new Date(right.createdAt || 0).getTime() - new Date(left.createdAt || 0).getTime()),
+  };
+};
+
+exports.getCustomerDetails = async (req, res) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(String(req.params.id || ''))) {
+      return res.status(404).json({ success: false, message: 'Customer not found' });
+    }
+    const customer = await Customer.findOne({ $and: [{ _id: req.params.id }, customerScope(req)] })
+      .select({ __v: 0 })
+      .lean();
+    if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' });
+
+    const records = await getCustomerDetailRecords(req, customer);
+    res.status(200).json({ success: true, data: { customer, ...records } });
+  } catch (error) {
+    console.error('Unable to load customer details:', error);
+    res.status(500).json({ success: false, message: 'Unable to load customer details.' });
+  }
+};
+
+exports.updateCustomerNotes = async (req, res) => {
+  try {
+    const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim() : null;
+    if (notes === null) {
+      return res.status(400).json({ success: false, message: 'Notes must be provided as text.' });
+    }
+    if (!/^[a-f\d]{24}$/i.test(String(req.params.id || ''))) {
+      return res.status(404).json({ success: false, message: 'Customer not found' });
+    }
+    const customer = await Customer.findOneAndUpdate(
+      { $and: [{ _id: req.params.id }, customerScope(req)] },
+      { $set: { notes } },
+      { new: true, runValidators: true },
+    ).select('_id notes');
+    if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' });
+    return res.status(200).json({ success: true, data: { notes: customer.notes } });
+  } catch (error) {
+    console.error('Unable to update customer notes:', error);
+    return res.status(500).json({ success: false, message: 'Unable to update customer notes.' });
+  }
+};
+
+exports.uploadCustomerDocuments = async (req, res) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(String(req.params.id || ''))) {
+      return res.status(404).json({ success: false, message: 'Customer not found' });
+    }
+    if (!Array.isArray(req.files) || req.files.length === 0) {
+      return res.status(400).json({ success: false, message: 'Choose at least one document to upload.' });
+    }
+    const documents = req.files.map((file) => ({
+      fileName: file.originalname,
+      filePath: `/uploads/${file.filename}`,
+      documentType: file.mimetype,
+    }));
+    const customer = await Customer.findOneAndUpdate(
+      { $and: [{ _id: req.params.id }, customerScope(req)] },
+      { $push: { documents: { $each: documents } } },
+      { new: true, runValidators: true },
+    ).select('_id documents');
+    if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' });
+    return res.status(201).json({ success: true, data: { documents: customer.documents } });
+  } catch (error) {
+    console.error('Unable to upload customer documents:', error);
+    return res.status(500).json({ success: false, message: 'Unable to upload customer documents.' });
+  }
+};
+
 exports.createCustomer = async (req, res) => {
   try {
     await ensureCustomerIds();
     const payload = parsePayload(req.body);
-    Object.assign(payload, creatorFields(req));
+    const creator = creatorFields(req);
+    Object.assign(payload, creator);
     delete payload.assignedEmployees;
+    delete payload.assignmentHistory;
     delete payload.duplicateKeys;
     delete payload.sourceLeadId;
     const duplicate = await findDuplicateCustomer(payload);
@@ -679,6 +934,12 @@ exports.createCustomer = async (req, res) => {
           ...payload,
           duplicateKeys: customerIdentityKeys(payload),
           customerId: await getNextCustomerId(),
+          assignmentHistory: [{
+            type: 'created',
+            byName: creator.createdBy,
+            byId: creator.createdById,
+            note: 'Customer profile created',
+          }],
         });
         break;
       } catch (error) {
@@ -707,6 +968,7 @@ exports.updateCustomer = async (req, res) => {
     delete payload.createdBy;
     delete payload.createdById;
     delete payload.assignedEmployees;
+    delete payload.assignmentHistory;
     delete payload.sourceLeadId;
     const existingCustomer = await Customer.findOne({ $and: [{ _id: req.params.id }, customerScope(req)] }).select('+duplicateKeys');
     if (!existingCustomer) {

@@ -322,6 +322,10 @@ export default function QuotationFormPage() {
     }
 
     // Commercial Section - Fields marked with "*"
+    if (!form.expectedClosure.trim()) {
+      nextErrors.expectedClosure = 'Please select the Expected Closure date.'
+    }
+
     if (!form.currency.trim() || form.currency === '') {
       nextErrors.currency = 'Currency is required'
     }
@@ -347,6 +351,9 @@ export default function QuotationFormPage() {
       ...prev, 
       [name]: type === 'checkbox' ? checked : value 
     }))
+    if (name === 'expectedClosure') {
+      setErrors((prev) => ({ ...prev, expectedClosure: '' }))
+    }
   }
 
   const handleCustomerChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
@@ -1199,14 +1206,18 @@ export default function QuotationFormPage() {
           {/* Commercial Section Row 5 */}
           <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4 border-b border-[#D1D5DB]">
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Expected Closure</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">
+                Expected Closure <span className="text-red-600">*</span>
+              </span>
               <input
                 name="expectedClosure"
                 value={form.expectedClosure}
                 onChange={handleChange}
                 type="date"
+                aria-invalid={Boolean(errors.expectedClosure)}
                 className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               />
+              {errors.expectedClosure && <p className="text-xs text-red-600">{errors.expectedClosure}</p>}
             </label>
 
             <label className="space-y-1">

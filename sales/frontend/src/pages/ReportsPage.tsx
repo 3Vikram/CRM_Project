@@ -116,6 +116,16 @@ export default function ReportsPage() {
     period,
     ...(period === 'custom' ? { startDate, endDate } : {}),
   }), [endDate, period, startDate])
+  const leadAssignmentComparison = useMemo(() => {
+    if (!data) return []
+    const assigned = new Map(data.charts.leadsAssignedByEmployee.map(({ employee, count }) => [employee, count]))
+    const converted = new Map(data.charts.leadsConvertedByEmployee.map(({ employee, count }) => [employee, count]))
+    return Array.from(new Set([...assigned.keys(), ...converted.keys()])).map((employee) => ({
+      employee,
+      assigned: assigned.get(employee) || 0,
+      converted: converted.get(employee) || 0,
+    }))
+  }, [data])
   const latestFilters = useRef(filters)
 
   useEffect(() => {
@@ -266,16 +276,13 @@ export default function ReportsPage() {
           <section aria-labelledby="revenue-analysis-heading" className="space-y-4">
             <SectionHeading id="revenue-analysis-heading" title="Revenue & margin analysis" detail="Recognized revenue and recorded margin from order processing forms." />
             <div className="grid gap-5 xl:grid-cols-2">
-            <ChartCard title="Monthly revenue trend" detail="Recognized order form revenue over the selected period">
+            <ChartCard title="Revenue Trend" detail="Recognized order form revenue over the selected period">
               <RevenueLine data={data.charts.revenueTrend} />
             </ChartCard>
-            <ChartCard title="Revenue vs margin" detail="Monthly financial totals from order forms">
+            <ChartCard title="Revenue vs Margin" detail="Revenue and margin totals from order forms in the selected period">
               <FinancialBars data={data.charts.revenueMarginByMonth} />
             </ChartCard>
-            <ChartCard title="Revenue by month" detail="Area trend of revenue across the selected period">
-              <RevenueArea data={data.charts.monthlyRevenue} />
-            </ChartCard>
-            <ChartCard title="Revenue and total margin" detail="Current period compared with the previous period">
+            <ChartCard title="Revenue and Total Margin" detail="Selected-period totals compared with the previous period" className="xl:col-span-2">
               <MetricComparison
                 items={[
                   { label: 'Revenue', value: data.kpis.totalRevenue, previous: data.comparison.totalRevenue, color: '#3155A6' },
@@ -287,111 +294,99 @@ export default function ReportsPage() {
           </section>
 
           <section aria-labelledby="customer-analysis-heading" className="space-y-4">
-            <SectionHeading id="customer-analysis-heading" title="Customer analysis" detail="Customer revenue contribution, acquisition, and recorded account status." />
-            <div className="grid gap-5 xl:grid-cols-3">
-            <ChartCard title="Top 10 customers by revenue" detail="Revenue recorded on their order forms">
+            <SectionHeading id="customer-analysis-heading" title="Customer analysis" detail="Revenue, acquisition, account distribution, and quotation volume from recorded customer data." />
+            <div className="grid gap-5 xl:grid-cols-2">
+            <ChartCard title="Top 10 Customers by Revenue" detail="Revenue recorded on their order forms in the selected period">
               <RevenueBars data={data.charts.customerRevenue.map((row) => ({ label: row.customer, revenue: row.revenue }))} />
             </ChartCard>
-            <ChartCard title="Customer acquisition trend" detail="Customers created in the selected period">
+            <ChartCard title="New Customers Over Time" detail="Customers created in the selected period">
               <CountTrend data={data.charts.customerAcquisition} seriesLabel="Customers" />
             </ChartCard>
-            <ChartCard title="Active vs inactive customers" detail="Status of customers created in this period">
+            <ChartCard title="Active vs Inactive Customers" detail="Recorded customer status as of the selected period end">
               <DonutSummary data={data.charts.customerStatus.map((row) => ({ label: row.status, value: row.count }))} colors={['#20A39E', '#A8B1BF']} />
             </ChartCard>
-            <ChartCard title="Customer contribution to revenue" detail="Share among the top customers">
-              <RevenueDonut data={data.charts.customerRevenue} />
+            <ChartCard title="Customer Distribution" detail="Customer account types as of the selected period end">
+              <DonutSummary data={data.charts.customerDistribution.map((row) => ({ label: row.accountType, value: row.count }))} />
             </ChartCard>
-            <ChartCard title="Customer revenue summary" detail="Current period customer contribution">
-              <MetricBarChart data={data.charts.customerRevenue.map((row) => ({ label: row.customer, value: row.revenue, display: formatCurrency(row.revenue) }))} />
+            <ChartCard title="Customers with Most Quotations" detail="Quotation records created for each customer in the selected period">
+              <MetricBarChart data={data.charts.quotationsByCustomer.map((row) => ({ label: row.customer, value: row.quotations, display: row.quotations.toLocaleString('en-IN') }))} />
             </ChartCard>
             </div>
           </section>
 
           <section aria-labelledby="employee-analysis-heading" className="space-y-4">
-            <SectionHeading id="employee-analysis-heading" title="Employee performance" detail="Revenue and activity figures are limited to the signed-in user's authorized report scope." />
-            <div className="grid gap-5 xl:grid-cols-3">
-            <ChartCard title="Top sales employees by revenue" detail="Authorized recorded revenue and order forms">
-              <Leaderboard data={data.charts.employeeRevenue} />
+            <SectionHeading id="employee-analysis-heading" title="Employee performance" detail="Employee revenue, lead assignments, and completed activities follow the signed-in user's authorized report scope." />
+            <div className="grid gap-5 xl:grid-cols-2">
+            <ChartCard title="Employee Performance" detail="Authorized revenue and recorded order forms attributed to employees">
+              <Leaderboard data={data.charts.employeePerformance} />
             </ChartCard>
             <ChartCard title="Employee quotations and conversions" detail="Quotation records and those marked won">
               <EmployeeQuotationBars data={data.charts.employeeQuotations} />
             </ChartCard>
-            <ChartCard title="Employee activity performance" detail="Activities assigned to employees in this period">
-              <MetricBarChart data={data.charts.activityByEmployee.map((row) => ({ label: row.employee, value: row.count, display: row.count.toLocaleString('en-IN') }))} />
+            <ChartCard title="Leads Assigned vs Converted" detail="Opportunities assigned to each employee and those recorded as converted in this period">
+              <EmployeeLeadComparison data={leadAssignmentComparison} />
             </ChartCard>
-            <ChartCard title="Employee target vs actual" detail="Target comparisons require target values in employee records">
-              <TargetGauge target={data.charts.targetAchievement.target} achieved={data.charts.targetAchievement.achieved} />
+            <ChartCard title="Activities Completed by Employee" detail="Activities marked completed and assigned to each employee in the selected period">
+              <MetricBarChart data={data.charts.completedActivitiesByEmployee.map((row) => ({ label: row.employee, value: row.count, display: row.count.toLocaleString('en-IN') }))} />
             </ChartCard>
             </div>
           </section>
 
           <section aria-labelledby="product-analysis-heading" className="space-y-4">
-            <SectionHeading id="product-analysis-heading" title="Product analysis" detail="Product sales and quantity are derived from recorded order forms." />
-            <div className="grid gap-5 xl:grid-cols-3">
-            <ChartCard title="Top products by sales revenue" detail="Recorded order form revenue by product">
+            <SectionHeading id="product-analysis-heading" title="Product analysis" detail="Sales, quantities, trends, and quotation demand use existing order form and quotation records." />
+            <div className="grid gap-5 xl:grid-cols-2">
+            <ChartCard title="Product-wise Revenue" detail="Recorded order form revenue by product in the selected period">
               <RevenueBars data={data.charts.productRevenue.map((row) => ({ label: row.product, revenue: row.revenue }))} />
             </ChartCard>
-            <ChartCard title="Product quantity sold" detail="Total quantity from order forms">
+            <ChartCard title="Product Quantity Sold" detail="Total quantity from order forms in the selected period">
               <MetricBarChart data={data.charts.productQuantities.map((row) => ({ label: row.product, value: row.quantity, display: row.quantity.toLocaleString('en-IN') }))} />
             </ChartCard>
-            <ChartCard title="Product revenue contribution" detail="Share of revenue among recorded products">
+            <ChartCard title="Product Performance Distribution" detail="Share of recorded order form revenue by product">
               <DonutSummary data={data.charts.productRevenue.map((row) => ({ label: row.product, value: row.revenue }))} />
             </ChartCard>
-            <ChartCard title="Product performance trend" detail="Monthly revenue by product">
+            <ChartCard title="Product Performance Trend" detail="Revenue by product across the selected period">
               <ProductTrend data={data.charts.productTrend} />
+            </ChartCard>
+            <ChartCard title="Products in Quotations" detail="Product quantities recorded on quotations created in the selected period">
+              <MetricBarChart data={data.charts.productQuotationCounts.map((row) => ({ label: row.product, value: row.quantity, display: row.quantity.toLocaleString('en-IN') }))} />
             </ChartCard>
             </div>
           </section>
 
           <section aria-labelledby="funnel-analysis-heading" className="space-y-4">
-            <SectionHeading id="funnel-analysis-heading" title="Funnel analysis" detail="Opportunity stages and outcomes recorded in the selected period." />
-            <div className="grid gap-5 xl:grid-cols-3">
-            <ChartCard title="Sales funnel" detail="CRM opportunities grouped by current stage">
+            <SectionHeading id="funnel-analysis-heading" title="Funnel analysis" detail="Authorized lead and quotation stages based on their recorded status." />
+            <div className="grid gap-5 xl:grid-cols-2">
+            <ChartCard title="Lead Conversion Funnel" detail="Authorized CRM opportunities grouped by stage as of the selected period end">
               <FunnelChart data={data.charts.funnel} />
             </ChartCard>
-            <ChartCard title="Lead status distribution" detail="Current status of authorized lead and quotation records">
+            <ChartCard title="Lead Status Distribution" detail="Recorded status of authorized leads and quotations as of the selected period end">
               <DonutSummary data={data.charts.leadStatus.map((row) => ({ label: row.status, value: row.count }))} />
             </ChartCard>
-            <ChartCard title="Lead sources" detail="Source recorded on lead records in this period">
+            <ChartCard title="Lead Sources" detail="Source recorded on authorized opportunities through the selected period end">
               <DonutSummary data={data.charts.leadSources.map((row) => ({ label: row.source, value: row.count }))} />
-            </ChartCard>
-            <ChartCard title="Opportunities by stage" detail="Current opportunity count at each recorded stage">
-              <MetricBarChart data={data.charts.funnel.map((row) => ({ label: row.stage, value: row.count, display: row.count.toLocaleString('en-IN') }))} />
-            </ChartCard>
-            <ChartCard title="Won vs lost opportunities" detail="Decided leads in the selected period">
-              <DonutSummary data={[{ label: 'Won', value: data.kpis.wonDeals }, { label: 'Lost', value: data.kpis.lostDeals }]} colors={['#3A8C58', '#D35C6B']} />
-            </ChartCard>
-            <ChartCard title="Stage-wise conversion" detail="Stages describe current status; stage-to-stage history is not stored">
-              <UnavailableChart message="Historical stage transitions are not recorded, so stage conversion rates cannot be calculated reliably." />
-            </ChartCard>
-            <ChartCard title="Expected revenue by funnel stage" detail="Opportunity values and stage probabilities">
-              <UnavailableChart message="The funnel data does not store a consistent opportunity value and stage probability for this calculation." />
             </ChartCard>
             </div>
           </section>
 
           <section aria-labelledby="activity-analysis-heading" className="space-y-4">
             <SectionHeading id="activity-analysis-heading" title="Activity analysis" detail="Status and follow-up views use the effective activity status for today." />
-            <div className="grid gap-5 xl:grid-cols-3">
-            <ChartCard title="Activities by type" detail="Calls, meetings, emails, and other recorded types">
+            <div className="grid gap-5 xl:grid-cols-2">
+            <ChartCard title="Activity Type Distribution" detail="Calls, meetings, emails, and other recorded types in the selected period">
               <DonutSummary data={data.charts.activityByType.map((row) => ({ label: row.type, value: row.count }))} />
             </ChartCard>
-            <ChartCard title="Activity trend" detail="Daily or monthly activity volume">
+            <ChartCard title="Activity Trend" detail="Daily or monthly activity volume in the selected period">
               <CountTrend data={data.charts.activityTrend} seriesLabel="Activities" />
             </ChartCard>
-            <ChartCard title="Completed, pending and overdue" detail="Effective statuses computed from activity outcome and follow-up dates">
+            <ChartCard title="Completed, Pending and Overdue" detail="Effective statuses for activities in the selected period, using outcomes and follow-up dates">
               <DonutSummary data={data.charts.activityByStatus.map((row) => ({ label: row.status, value: row.count }))} colors={['#3A8C58', '#F3A847', '#8B7BEA', '#E46D78', '#3155A6', '#A8B1BF']} />
             </ChartCard>
-            <ChartCard title="Follow-ups and overdue activities" detail="Counts of open follow-ups and activities past their follow-up date">
+            <ChartCard title="Follow-Ups and Overdue Activities" detail="Open follow-ups and activities past their follow-up date in the selected period">
               <MetricBarChart data={data.charts.followUpOverdue.map((row) => ({ label: row.label, value: row.count, display: row.count.toLocaleString('en-IN') }))} />
             </ChartCard>
-            <ChartCard title="Employee activity performance" detail="Assigned activity counts">
+            <ChartCard title="Activities by Employee" detail="Activities assigned to employees in the selected period">
               <MetricBarChart data={data.charts.activityByEmployee.map((row) => ({ label: row.employee, value: row.count, display: row.count.toLocaleString('en-IN') }))} />
             </ChartCard>
-            <ChartCard title="Activity calendar" detail="Daily activity volume in the selected period">
-              <ActivityHeatmap data={data.charts.activityHeatmap} />
-            </ChartCard>
-            <ChartCard title="Upcoming follow-ups" detail="Open activities with a future follow-up date">
+            <ChartCard title="Upcoming Follow-Ups" detail="Open activities with a future follow-up date in the selected period">
               <FollowUpsTable data={data.charts.upcomingFollowUps} />
             </ChartCard>
             </div>
@@ -399,28 +394,17 @@ export default function ReportsPage() {
 
           <section aria-labelledby="quotation-analysis-heading" className="space-y-4">
             <SectionHeading id="quotation-analysis-heading" title="Quotation analysis" detail="Quotation counts and statuses are based on existing Sales lead records." />
-            <div className="grid gap-5 xl:grid-cols-3">
-            <ChartCard title="Quotations created over time" detail="Quotation records by creation date">
+            <div className="grid gap-5 xl:grid-cols-2">
+            <ChartCard title="Quotations Created Over Time" detail="Quotation records by creation date in the selected period">
               <CountTrend data={data.charts.quotationTrend} seriesLabel="Quotations" />
             </ChartCard>
-            <ChartCard title="Draft, sent, approved and rejected" detail="Quotation stages available in the existing lead status model">
+            <ChartCard title="Draft, Sent, Approved and Rejected" detail="Quotation stages available in the existing lead status model">
               <DonutSummary data={data.charts.quotationStatus.map((row) => ({ label: row.status, value: row.count }))} colors={['#A8B1BF', '#3155A6', '#3A8C58', '#D35C6B']} />
             </ChartCard>
-            <ChartCard title="Quotation conversion rate" detail="Won quotations among decided quotation records">
+            <ChartCard title="Quotation Conversion Rate" detail="Won quotations among decided quotation records in the selected period">
               <MetricStat value={`${data.kpis.quotationConversionRate.toFixed(1)}%`} label="Won ÷ decided quotations" />
             </ChartCard>
-            <ChartCard title="Quotation value by month" detail="Quotation monetary values">
-              <UnavailableChart message="Quotation line-item values are not consistently available in the report's lead records." />
-            </ChartCard>
-            <ChartCard title="Top customers by quotation value" detail="Quotation monetary values">
-              <UnavailableChart message="Customer quotation totals cannot be calculated without consistent quotation values." />
-            </ChartCard>
             </div>
-          </section>
-
-          <section aria-labelledby="usage-analysis-heading" className="space-y-4">
-            <SectionHeading id="usage-analysis-heading" title="Usage reports" detail="Usage analytics are shown only when supported by recorded application data." />
-            <UnavailableChart message="This Sales application does not currently store login history or feature-usage events for reporting." />
           </section>
 
           <section className="sales-analytics-print-only hidden">
@@ -777,7 +761,7 @@ function DonutSummary({ data, colors = palette }: { data: Array<{ label: string;
 function MetricComparison({ items }: { items: Array<{ label: string; value: number; previous: number | null; color: string }> }) {
   const maximum = Math.max(...items.flatMap((item) => [Math.abs(item.value), Math.abs(item.previous || 0)]), 1)
   return (
-    <div className="space-y-5">
+    <div className="grid gap-5 md:grid-cols-2">
       {items.map((item) => (
         <div key={item.label} className="space-y-2">
           <div className="flex justify-between gap-2 text-xs"><span className="font-semibold text-[#52617A]">{item.label}</span><span className="font-bold text-[#273650]">{formatCurrency(item.value)}</span></div>
@@ -801,6 +785,29 @@ function EmployeeQuotationBars({ data }: { data: SalesAnalytics['charts']['emplo
         </div>)}
       </div>)}
       <div className="flex gap-4 border-t border-[#EDF0F5] pt-3 text-[11px] text-[#738096]"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#3155A6]" /> Quotations</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#3A8C58]" /> Won</span></div>
+    </div>
+  )
+}
+
+function EmployeeLeadComparison({ data }: { data: Array<{ employee: string; assigned: number; converted: number }> }) {
+  if (!data.length) return <EmptyChart label="No assigned or converted leads are available for this period." />
+  const maximum = Math.max(...data.flatMap((row) => [row.assigned, row.converted]), 1)
+  return (
+    <div className="max-h-64 space-y-4 overflow-y-auto pr-1">
+      {data.map((row) => (
+        <div key={row.employee} className="space-y-2">
+          <p className="truncate text-xs font-semibold text-[#52617A]" title={row.employee}>{row.employee}</p>
+          {[{ label: 'Assigned', value: row.assigned, color: '#3155A6' }, { label: 'Converted', value: row.converted, color: '#3A8C58' }].map((item) => (
+            <div key={item.label} className="grid grid-cols-[58px_1fr_24px] items-center gap-2 text-[11px]">
+              <span className="text-[#8792A4]">{item.label}</span>
+              <div className="h-2 overflow-hidden rounded-full bg-[#EEF1F5]" title={`${item.label}: ${item.value}`}>
+                <div className="h-full rounded-full" style={{ width: `${item.value / maximum * 100}%`, backgroundColor: item.color }} />
+              </div>
+              <span className="text-right font-semibold text-[#33415C]">{item.value}</span>
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   )
 }

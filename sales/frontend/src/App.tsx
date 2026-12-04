@@ -11,6 +11,7 @@ import SalesProfilePage from '@/pages/SalesProfilePage'
 import DashboardPage from '@/pages/DashboardPage'
 import CustomersPage from '@/pages/CustomersPage'
 import CustomerFormPage from '@/pages/CustomerFormPage'
+import CustomerDetailsPage from '@/pages/CustomerDetailsPage'
 import ContactsPage from '@/pages/ContactsPage'
 import ContactFormPage from '@/pages/ContactFormPage'
 import SuppliersPage from '@/pages/SuppliersPage'
@@ -147,6 +148,14 @@ export default function App() {
           element={
             <SalesLayout>
               <CustomersPage />
+            </SalesLayout>
+          }
+        />
+        <Route
+          path="/sales/customers/:id"
+          element={
+            <SalesLayout>
+              <CustomerDetailsPage />
             </SalesLayout>
           }
         />
