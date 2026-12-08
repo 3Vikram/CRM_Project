@@ -14,6 +14,7 @@ import {
 import { Country, State, City } from 'country-state-city'
 import Select from 'react-select'
 import { getStoredAuth } from '@/lib/auth'
+import { requiresCustomerDocumentUpload } from '@/lib/customerDocumentValidation'
 import {
   checkCustomerDuplicate,
   createCustomer,
@@ -211,6 +212,7 @@ export default function CustomerFormPage() {
   const [isSaving, setIsSaving] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [duplicateCustomer, setDuplicateCustomer] = useState<CustomerApiRecord | null>(null)
+  const [existingDocumentCount, setExistingDocumentCount] = useState<number | null>(null)
 
   const [countries, setCountries] = useState<LocationOption[]>([])
   const [states, setStates] = useState<LocationOption[]>([])
@@ -325,13 +327,17 @@ export default function CustomerFormPage() {
   ])
 
   useEffect(() => {
-    if (!isEditing) return
+    if (!isEditing) {
+      setExistingDocumentCount(null)
+      return
+    }
 
     const loadCustomer = async () => {
       try {
         const response = await fetchCustomerById(id as string)
         const customer = response.data as CustomerApiRecord
         const primaryContact = customer.contacts?.[0]
+        setExistingDocumentCount(customer.documents?.length ?? 0)
 
         setForm({
           companyName:
@@ -600,7 +606,7 @@ export default function CustomerFormPage() {
       return 'Each contact must include Contact Type, Name, Email ID, and Contact Number.'
     }
 
-    if (!form.documents.length) {
+    if (requiresCustomerDocumentUpload(isEditing, existingDocumentCount, form.documents.length)) {
       return 'At least one document is required.'
     }
 

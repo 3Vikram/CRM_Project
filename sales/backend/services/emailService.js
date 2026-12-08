@@ -465,6 +465,115 @@ const sendQuotationEmail = async ({
   }
 };
 
+const sendSalesPerformanceEmail = async ({
+  recipient,
+  subject,
+  message,
+  pdfBuffer,
+  pdfFileName,
+}) => {
+  const email = String(recipient || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { success: false, safeToRetry: true, errorMessage: 'Enter a valid recipient email address.' };
+  }
+  if (!subject || !String(subject).trim() || String(subject).length > 200) {
+    return { success: false, safeToRetry: true, errorMessage: 'Email subject is required and must be 200 characters or fewer.' };
+  }
+  if (!message || !String(message).trim() || String(message).length > 10000) {
+    return { success: false, safeToRetry: true, errorMessage: 'Email message is required and must be 10,000 characters or fewer.' };
+  }
+  if (!Buffer.isBuffer(pdfBuffer) || !pdfBuffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+    return { success: false, safeToRetry: true, errorMessage: 'A generated Sales Performance PDF is required.' };
+  }
+  if (!pdfFileName || !/^[a-zA-Z0-9._-]+\.pdf$/i.test(pdfFileName)) {
+    return { success: false, safeToRetry: true, errorMessage: 'The generated report filename is invalid.' };
+  }
+
+  const config = getSmtpConfig();
+  if (!config.auth.user || !config.auth.pass) {
+    const errorMessage = 'SMTP email credentials are not configured on the Sales backend.';
+    logger.error('sales-performance.email.config.invalid', { message: errorMessage });
+    return { success: false, safeToRetry: true, errorMessage };
+  }
+
+  let transporter;
+  try {
+    transporter = createTransporter();
+    await transporter.verify();
+  } catch (error) {
+    const errorDetails = getSmtpErrorDetails(error, config.auth.pass);
+    logger.error('sales-performance.email.smtp.verify.failed', {
+      recipient: email,
+      ...getSmtpConnectionDetails(config),
+      ...errorDetails,
+    });
+    return {
+      success: false,
+      safeToRetry: true,
+      errorMessage: errorDetails.message || errorDetails.response || 'SMTP verification failed; the report email was not sent.',
+      messageId: String(error.messageId || ''),
+      providerResponse: String(errorDetails.response || '').slice(0, 2000),
+    };
+  }
+
+  let info;
+  try {
+    info = await transporter.sendMail({
+      from: `Synov IT Services <${config.auth.user}>`,
+      to: email,
+      subject: String(subject).trim(),
+      text: String(message).trim(),
+      html: `<p>${escapeHtml(String(message).trim()).replace(/\r?\n/g, '<br>')}</p>`,
+      attachments: [{
+        filename: pdfFileName,
+        content: pdfBuffer,
+        contentType: 'application/pdf',
+      }],
+    });
+  } catch (error) {
+    const errorDetails = getSmtpErrorDetails(error, config.auth.pass);
+    logger.error('sales-performance.email.send.failed', {
+      recipient: email,
+      ...getSmtpConnectionDetails(config),
+      ...errorDetails,
+    });
+    return {
+      success: false,
+      uncertain: true,
+      errorMessage: `SMTP connection ended before delivery could be confirmed. ${errorDetails.message || errorDetails.response || 'Check the recipient inbox before retrying.'}`,
+      messageId: String(error.messageId || ''),
+      providerResponse: String(errorDetails.response || '').slice(0, 2000),
+    };
+  }
+
+  const accepted = Array.isArray(info.accepted) ? info.accepted : [];
+  const providerResponse = String(info.response || '').slice(0, 2000);
+  const messageId = String(info.messageId || '');
+  if (accepted.some((address) => String(address).toLowerCase() === email)) {
+    logger.info('sales-performance.email.send.success', { recipient: email, messageId, providerResponse });
+    return { success: true, messageId, providerResponse };
+  }
+  const pending = Array.isArray(info.pending) ? info.pending : [];
+  if (pending.some((address) => String(address).toLowerCase() === email)
+    || !Array.isArray(info.rejected)
+    || !info.rejected.some((address) => String(address).toLowerCase() === email)) {
+    return {
+      success: false,
+      uncertain: true,
+      errorMessage: 'The email service did not confirm whether it accepted the recipient. Check the recipient inbox before retrying.',
+      messageId,
+      providerResponse,
+    };
+  }
+  return {
+    success: false,
+    safeToRetry: true,
+    errorMessage: 'The configured email service did not accept the recipient.',
+    messageId,
+    providerResponse,
+  };
+};
+
 const sendSupportEmail = async ({ to, replyTo, subject, text, html }) => {
   const config = getSmtpConfig();
   if (!config.auth.user || !config.auth.pass) {
@@ -485,6 +594,7 @@ module.exports = {
   sendCampaignEmails,
   sendRenewalReminder,
   sendQuotationEmail,
+  sendSalesPerformanceEmail,
   buildRenewalReminderEmail,
   sendSupportEmail,
 };

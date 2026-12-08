@@ -8,10 +8,152 @@ const Customer = require('../models/Customer');
 const Lead = require('../models/Lead');
 const Activity = require('../models/Activity');
 const OPF = require('../models/OPF');
+const multer = require('multer');
+const path = require('path');
+const XLSX = require('xlsx');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch, escapeRegex: escapeQueryRegex } = require('../utils/queryUtils');
 const { ownerScope, creatorFields } = require('../utils/accessScope');
 const { customerDuplicateConditions, customerIdentityKeys } = require('../utils/customerDuplicates');
 const { getPermissionValue } = require('../middleware/authMiddleware');
+
+const MAX_CUSTOMER_IMPORT_ROWS = 500;
+const customerImportUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+}).single('file');
+const customerImportHeaders = {
+  'Company Name': 'companyName',
+  State: 'state',
+  'GST Number': 'gstNumber',
+  'PAN Number': 'panNumber',
+  Website: 'website',
+  Industry: 'industry',
+  'Billing Address Line': 'addressLine1',
+  'Billing Area': 'area',
+  'Billing Country': 'country',
+  'Billing State': 'billingState',
+  'Billing City': 'city',
+  'Billing Pin Code': 'pincode',
+  'Billing Contact Number': 'phone',
+  'Billing Email': 'email',
+  'Contact Type': 'contactType',
+  'Contact Name': 'contactName',
+  'Contact Email': 'contactEmail',
+  'Contact Phone': 'contactPhone',
+  'Contact Designation': 'contactDesignation',
+  'Account Type': 'accountType',
+  Status: 'status',
+  Notes: 'notes',
+};
+const requiredCustomerImportHeaders = [
+  'Company Name',
+  'State',
+  'Billing Address Line',
+  'Billing Area',
+  'Billing Country',
+  'Billing State',
+  'Billing City',
+  'Billing Pin Code',
+  'Billing Contact Number',
+  'Billing Email',
+  'Contact Type',
+  'Contact Name',
+  'Contact Email',
+  'Contact Phone',
+];
+const customerImportEmailPattern = /^\S+@\S+\.\S+$/;
+const normalizeImportHeader = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const normalizeImportValue = (value) => String(value ?? '').trim();
+
+const parseCustomerImportRows = (sheet) => {
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: true, raw: false });
+  const headerRow = rows[0] || [];
+  const headerIndexes = new Map();
+  const duplicateHeaders = new Set();
+  headerRow.forEach((value, index) => {
+    const header = normalizeImportHeader(value);
+    if (!header) return;
+    if (headerIndexes.has(header)) duplicateHeaders.add(String(value).trim());
+    headerIndexes.set(header, index);
+  });
+
+  if (duplicateHeaders.size) {
+    return { error: `Duplicate column headings: ${[...duplicateHeaders].join(', ')}.` };
+  }
+  const missingHeaders = requiredCustomerImportHeaders.filter((header) => !headerIndexes.has(normalizeImportHeader(header)));
+  if (missingHeaders.length) {
+    return { error: `Missing required column headings: ${missingHeaders.join(', ')}.` };
+  }
+
+  const sourceRows = rows.slice(1)
+    .map((values, index) => ({ values, rowNumber: index + 2 }))
+    .filter(({ values }) => values.some((value) => normalizeImportValue(value) !== ''));
+  if (sourceRows.length > MAX_CUSTOMER_IMPORT_ROWS) {
+    return { error: `A maximum of ${MAX_CUSTOMER_IMPORT_ROWS} customers can be imported at once.` };
+  }
+
+  const records = sourceRows.map(({ values, rowNumber }) => {
+    const getValue = (heading) => {
+      const index = headerIndexes.get(normalizeImportHeader(heading));
+      return normalizeImportValue(values[index]);
+    };
+    const valueByField = {};
+    Object.entries(customerImportHeaders).forEach(([heading, field]) => {
+      valueByField[field] = getValue(heading);
+    });
+
+    const errors = [];
+    requiredCustomerImportHeaders.forEach((heading) => {
+      if (!getValue(heading)) errors.push(`${heading} is required.`);
+    });
+    if (valueByField.email && !customerImportEmailPattern.test(valueByField.email)) {
+      errors.push('Billing Email must be a valid email address.');
+    }
+    if (valueByField.contactEmail && !customerImportEmailPattern.test(valueByField.contactEmail)) {
+      errors.push('Contact Email must be a valid email address.');
+    }
+
+    const billToAddress = {
+      addressLine1: valueByField.addressLine1,
+      area: valueByField.area,
+      country: valueByField.country,
+      state: valueByField.billingState,
+      city: valueByField.city,
+      pincode: valueByField.pincode,
+    };
+    return {
+      rowNumber,
+      errors,
+      payload: {
+        companyName: valueByField.companyName,
+        customerName: valueByField.companyName,
+        state: valueByField.state,
+        gstNumber: valueByField.gstNumber,
+        panNumber: valueByField.panNumber,
+        website: valueByField.website,
+        industry: valueByField.industry,
+        email: valueByField.email,
+        phone: valueByField.phone,
+        status: valueByField.status || 'Active',
+        accountType: valueByField.accountType || 'Individual',
+        notes: valueByField.notes,
+        contacts: [{
+          contactType: valueByField.contactType,
+          name: valueByField.contactName,
+          email: valueByField.contactEmail,
+          phone: valueByField.contactPhone,
+          designation: valueByField.contactDesignation,
+        }],
+        billToAddress,
+        shipToSameAsBilling: true,
+        shipToAddress: { ...billToAddress },
+      },
+    };
+  });
+
+  if (!records.length) return { error: 'The file contains no customer records.' };
+  return { records };
+};
 
 const customerScope = (req) => {
   const id = String(req.user?.id || '').trim();
@@ -365,6 +507,124 @@ const respondWithDuplicate = async (req, res, duplicate) => {
     message: 'This customer is already created.',
     ...(customer ? { duplicateCustomer: customer } : {}),
   });
+};
+
+const createCustomerRecord = async (req, body) => {
+  const payload = parsePayload(body);
+  const creator = creatorFields(req);
+  Object.assign(payload, creator);
+  delete payload.assignedEmployees;
+  delete payload.assignmentHistory;
+  delete payload.duplicateKeys;
+  delete payload.sourceLeadId;
+
+  const duplicate = await findDuplicateCustomer(payload);
+  if (duplicate) return { duplicate };
+  if (req.files && req.files.length) {
+    payload.documents = req.files.map((file) => ({
+      fileName: file.originalname,
+      filePath: `/uploads/${file.filename}`,
+      documentType: file.mimetype,
+    }));
+  }
+
+  let customer;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      customer = await Customer.create({
+        ...payload,
+        duplicateKeys: customerIdentityKeys(payload),
+        customerId: await getNextCustomerId(),
+        assignmentHistory: [{
+          type: 'created',
+          byName: creator.createdBy,
+          byId: creator.createdById,
+          note: 'Customer profile created',
+        }],
+      });
+      break;
+    } catch (error) {
+      if (error.code !== 11000 || error.keyPattern?.duplicateKeys || attempt === 4) throw error;
+    }
+  }
+  return { customer, payload };
+};
+
+const handleCustomerImportUpload = (req, res, next) => customerImportUpload(req, res, (error) => {
+  if (!error) return next();
+  const message = error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE'
+    ? 'Customer upload file must be 10 MB or smaller.'
+    : 'Unable to read the customer upload file.';
+  return res.status(400).json({ success: false, message });
+});
+
+exports.importCustomers = async (req, res) => {
+  if (!req.file) return res.status(400).json({ success: false, message: 'Please upload an Excel or CSV file.' });
+  if (!['.csv', '.xls', '.xlsx'].includes(path.extname(req.file.originalname || '').toLowerCase())) {
+    return res.status(400).json({ success: false, message: 'Only Excel (.xls, .xlsx) and CSV (.csv) files are accepted.' });
+  }
+
+  try {
+    let workbook;
+    try {
+      workbook = XLSX.read(req.file.buffer, { type: 'buffer' });
+    } catch (_error) {
+      return res.status(400).json({ success: false, message: 'The file could not be read. Please use a valid Excel or CSV file.' });
+    }
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    if (!sheet) return res.status(400).json({ success: false, message: 'The file has no worksheet.' });
+
+    const parsed = parseCustomerImportRows(sheet);
+    if (parsed.error) return res.status(400).json({ success: false, message: parsed.error });
+
+    await ensureCustomerIds();
+    const errors = [];
+    let imported = 0;
+    for (const record of parsed.records) {
+      if (record.errors.length) {
+        errors.push({ row: record.rowNumber, message: record.errors.join(' ') });
+        continue;
+      }
+
+      try {
+        const { duplicate } = await createCustomerRecord(req, record.payload);
+        if (duplicate) {
+          errors.push({ row: record.rowNumber, message: 'This customer is already created.' });
+          continue;
+        }
+        imported += 1;
+      } catch (error) {
+        if (error.name === 'ValidationError') {
+          errors.push({ row: record.rowNumber, message: Object.values(error.errors).map((entry) => entry.message).join(', ') });
+          continue;
+        }
+        if (error.code === 11000 && error.keyPattern?.duplicateKeys) {
+          errors.push({ row: record.rowNumber, message: 'This customer is already created.' });
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    const failed = errors.length;
+    return res.status(imported ? 201 : 200).json({
+      success: true,
+      message: `Imported ${imported} customer${imported === 1 ? '' : 's'}; ${failed} failed.`,
+      total: parsed.records.length,
+      imported,
+      failed,
+      errors,
+    });
+  } catch (error) {
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: Object.values(error.errors).map((entry) => entry.message).join(', ') });
+    }
+    if (error.code === 11000 && error.keyPattern?.duplicateKeys) {
+      return res.status(400).json({ success: false, message: 'A customer in this file is already created.' });
+    }
+    console.error('Unable to import customers:', error);
+    return res.status(500).json({ success: false, message: 'Unable to process the customer file.' });
+  }
 };
 
 exports.checkCustomerDuplicate = async (req, res) => {
@@ -910,42 +1170,8 @@ exports.uploadCustomerDocuments = async (req, res) => {
 exports.createCustomer = async (req, res) => {
   try {
     await ensureCustomerIds();
-    const payload = parsePayload(req.body);
-    const creator = creatorFields(req);
-    Object.assign(payload, creator);
-    delete payload.assignedEmployees;
-    delete payload.assignmentHistory;
-    delete payload.duplicateKeys;
-    delete payload.sourceLeadId;
-    const duplicate = await findDuplicateCustomer(payload);
+    const { duplicate, customer } = await createCustomerRecord(req, req.body);
     if (duplicate) return respondWithDuplicate(req, res, duplicate);
-    if (req.files && req.files.length) {
-      payload.documents = req.files.map((file) => ({
-        fileName: file.originalname,
-        filePath: `/uploads/${file.filename}`,
-        documentType: file.mimetype,
-      }));
-    }
-
-    let customer;
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      try {
-        customer = await Customer.create({
-          ...payload,
-          duplicateKeys: customerIdentityKeys(payload),
-          customerId: await getNextCustomerId(),
-          assignmentHistory: [{
-            type: 'created',
-            byName: creator.createdBy,
-            byId: creator.createdById,
-            note: 'Customer profile created',
-          }],
-        });
-        break;
-      } catch (error) {
-        if (error.code !== 11000 || error.keyPattern?.duplicateKeys || attempt === 4) throw error;
-      }
-    }
     res.status(201).json({ success: true, message: 'Customer created successfully', data: customer });
   } catch (error) {
     if (error.code === 11000 && error.keyPattern?.duplicateKeys) {
@@ -960,6 +1186,9 @@ exports.createCustomer = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+exports.customerImportUpload = handleCustomerImportUpload;
+exports._parseCustomerImportRows = parseCustomerImportRows;
 
 exports.updateCustomer = async (req, res) => {
   try {

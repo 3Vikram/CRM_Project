@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const nodemailer = require('nodemailer');
 const logger = require('../utils/logger');
-const { sendCampaignEmails } = require('../services/emailService');
+const { sendCampaignEmails, sendSalesPerformanceEmail } = require('../services/emailService');
 
 const smtpEnvKeys = [
   'EMAIL_USER',
@@ -137,5 +137,152 @@ test('preserves SMTP credential fallbacks and marks unaccepted recipients as fai
     assert.doesNotMatch(serializedLogs, /private-tracking-token/);
     assert.doesNotMatch(serializedLogs, /tracking\.example/);
     assert.doesNotMatch(serializedLogs, /fallback-password/);
+  });
+});
+
+test('sends a validated Sales Performance PDF as an attachment through the configured SMTP service', async () => {
+  await withSmtpEnv({
+    EMAIL_USER: 'mailer@synovconnect.com',
+    EMAIL_PASS: 'smtp-test-secret',
+  }, async ({ setTransport, setLogger }) => {
+    let sentMail;
+    setLogger({ info: () => {}, error: () => {} });
+    setTransport(() => ({
+      verify: async () => {},
+      sendMail: async (mail) => {
+        sentMail = mail;
+        return { accepted: ['manager@example.com'], messageId: 'message-1', response: '250 2.0.0 accepted' };
+      },
+    }));
+
+    const pdfBuffer = Buffer.from('%PDF-1.4 test content');
+    const result = await sendSalesPerformanceEmail({
+      recipient: 'manager@example.com',
+      subject: 'Sales Performance Report',
+      message: 'Please review the report.',
+      pdfBuffer,
+      pdfFileName: 'Sales_Performance_Report_November_2026.pdf',
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(result.messageId, 'message-1');
+    assert.equal(result.providerResponse, '250 2.0.0 accepted');
+    assert.equal(sentMail.to, 'manager@example.com');
+    assert.equal(sentMail.attachments[0].contentType, 'application/pdf');
+    assert.equal(sentMail.attachments[0].filename, 'Sales_Performance_Report_November_2026.pdf');
+    assert.equal(sentMail.attachments[0].content, pdfBuffer);
+  });
+});
+
+test('rejects invalid Sales Performance email recipients without contacting SMTP', async () => {
+  let transportCreated = false;
+  const originalCreateTransport = nodemailer.createTransport;
+  nodemailer.createTransport = () => {
+    transportCreated = true;
+    throw new Error('SMTP must not be used for invalid recipients.');
+  };
+  try {
+    const result = await sendSalesPerformanceEmail({
+      recipient: 'not-an-email',
+      subject: 'Sales Performance Report',
+      message: 'Please review the report.',
+      pdfBuffer: Buffer.from('%PDF-1.4 test content'),
+      pdfFileName: 'Sales_Performance_Report_November_2026.pdf',
+    });
+    assert.equal(result.success, false);
+    assert.match(result.errorMessage, /valid recipient email/);
+    assert.equal(transportCreated, false);
+  } finally {
+    nodemailer.createTransport = originalCreateTransport;
+  }
+});
+
+test('marks SMTP verification failures as safe to retry', async () => {
+  await withSmtpEnv({
+    EMAIL_USER: 'mailer@synovconnect.com',
+    EMAIL_PASS: 'smtp-test-secret',
+  }, async ({ setTransport, setLogger }) => {
+    setLogger({ info: () => {}, error: () => {} });
+    setTransport(() => ({
+      verify: async () => {
+        throw new Error('SMTP authentication failed.');
+      },
+      sendMail: async () => {
+        throw new Error('sendMail must not run when SMTP verification fails.');
+      },
+    }));
+
+    const result = await sendSalesPerformanceEmail({
+      recipient: 'manager@example.com',
+      subject: 'Sales Performance Report',
+      message: 'Please review the report.',
+      pdfBuffer: Buffer.from('%PDF-1.4 test content'),
+      pdfFileName: 'Sales_Performance_Report_November_2026.pdf',
+    });
+
+    assert.equal(result.success, false);
+    assert.equal(result.safeToRetry, true);
+  });
+});
+
+test('marks interrupted SMTP delivery as uncertain to prevent duplicate sends', async () => {
+  await withSmtpEnv({
+    EMAIL_USER: 'mailer@synovconnect.com',
+    EMAIL_PASS: 'smtp-test-secret',
+  }, async ({ setTransport, setLogger }) => {
+    setLogger({ info: () => {}, error: () => {} });
+    setTransport(() => ({
+      verify: async () => {},
+      sendMail: async () => {
+        const error = new Error('Connection lost after DATA.');
+        error.command = 'DATA';
+        error.response = '451 temporary connection failure';
+        throw error;
+      },
+    }));
+
+    const result = await sendSalesPerformanceEmail({
+      recipient: 'manager@example.com',
+      subject: 'Sales Performance Report',
+      message: 'Please review the report.',
+      pdfBuffer: Buffer.from('%PDF-1.4 test content'),
+      pdfFileName: 'Sales_Performance_Report_November_2026.pdf',
+    });
+
+    assert.equal(result.success, false);
+    assert.equal(result.uncertain, true);
+    assert.match(result.errorMessage, /delivery could be confirmed/i);
+    assert.equal(result.providerResponse, '451 temporary connection failure');
+  });
+});
+
+test('records an explicit provider rejection as failed and safe to retry', async () => {
+  await withSmtpEnv({
+    EMAIL_USER: 'mailer@synovconnect.com',
+    EMAIL_PASS: 'smtp-test-secret',
+  }, async ({ setTransport, setLogger }) => {
+    setLogger({ info: () => {}, error: () => {} });
+    setTransport(() => ({
+      verify: async () => {},
+      sendMail: async () => ({
+        accepted: [],
+        rejected: ['manager@example.com'],
+        response: '550 5.1.1 mailbox unavailable',
+        messageId: 'rejected-message-1',
+      }),
+    }));
+
+    const result = await sendSalesPerformanceEmail({
+      recipient: 'manager@example.com',
+      subject: 'Sales Performance Report',
+      message: 'Please review the report.',
+      pdfBuffer: Buffer.from('%PDF-1.4 test content'),
+      pdfFileName: 'Sales_Performance_Report_November_2026.pdf',
+    });
+
+    assert.equal(result.success, false);
+    assert.equal(result.safeToRetry, true);
+    assert.equal(result.messageId, 'rejected-message-1');
+    assert.equal(result.providerResponse, '550 5.1.1 mailbox unavailable');
   });
 });

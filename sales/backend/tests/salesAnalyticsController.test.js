@@ -608,7 +608,7 @@ test('analytics combines period-filtered CRM records into dashboard chart and KP
   try {
     const data = await _getAnalyticsData({
       user: { id: 'admin', name: 'Admin', role: 'admin' },
-      query: { period: 'custom', startDate: '2026-02-01', endDate: '2026-02-28' },
+      query: { period: 'custom', comparisonPeriod: 'monthly', startDate: '2026-02-01', endDate: '2026-02-28' },
     });
     assert.equal(data.companyName, 'Northstar CRM');
     assert.equal(data.kpis.totalRevenue, 2150);
@@ -624,6 +624,17 @@ test('analytics combines period-filtered CRM records into dashboard chart and KP
     assert.equal(data.kpis.customers, 2);
     assert.equal(data.kpis.activities, 2);
     assert.equal(data.kpis.pendingFollowUps, 1);
+    assert.equal(data.performanceReport.pendingLeads, 0);
+    assert.equal(data.performanceReport.followUpLeads, 0);
+    assert.equal(data.performanceReport.proposalSentLeads, 1);
+    assert.equal(data.performanceReport.newCustomers, 1);
+    assert.equal(data.performanceReport.previousNewCustomers, 1);
+    assert.equal(data.comparison.periodLabel, '2026-01-01 – 2026-01-31');
+    assert.equal(data.performanceReport.quotationTypes.unclassified, 1);
+    assert.equal(data.performanceReport.completedActivities, 1);
+    assert.equal(data.performanceReport.employeePerformance[0].conversionRate, 100);
+    assert.equal(data.performanceReport.hasActualRevenueRecords, true);
+    assert.equal(data.performanceReport.hasReliableMargin, true);
     assert.deepEqual(data.charts.monthlyRevenue, [{ label: '2026-02', revenue: 2150 }]);
     assert.deepEqual(data.charts.quarterlyRevenue, [{ label: '2026-Q1', revenue: 2150 }]);
     assert.equal(data.charts.customerRevenue[0].customer, 'Northstar Ltd');

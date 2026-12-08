@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { getAuthHeaders } from './apiAuth';
-import { getCachedResponse } from './apiCache';
+import { clearApiCache, getCachedResponse } from './apiCache';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -75,6 +75,15 @@ export interface CustomerListResponse {
     limit: number;
     totalPages: number;
   };
+}
+
+export interface CustomerImportResult {
+  success: boolean;
+  message: string;
+  total: number;
+  imported: number;
+  failed: number;
+  errors: Array<{ row: number; message: string }>;
 }
 
 export interface CustomerDetailActivity {
@@ -359,6 +368,22 @@ export async function createCustomer(payload: CustomerPayload, files: File[] = [
     throw error;
   }
   return response.json();
+}
+
+export async function importCustomers(file: File): Promise<CustomerImportResult> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${API_BASE_URL}/customers/import`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: formData,
+  });
+  const result = await response.json().catch(() => ({})) as Partial<CustomerImportResult> & { message?: string };
+  if (!response.ok) {
+    throw new Error(result.message || 'Unable to import customers.');
+  }
+  clearApiCache();
+  return result as CustomerImportResult;
 }
 
 export async function updateCustomer(id: string, payload: CustomerPayload, files: File[] = []) {
