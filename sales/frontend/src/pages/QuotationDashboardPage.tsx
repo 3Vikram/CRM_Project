@@ -1,5 +1,6 @@
 "use client"
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
@@ -156,7 +157,7 @@ export default function QuotationDashboardPage() {
   }
 
   const downloadReport = () => {
-    const headers = ['Quotation ID', 'Created By', 'Customer Name', 'Contact Person', 'Products', 'Grand Total', 'Created Date', 'Expected Closure', 'Delivery']
+    const headers = ['Quotation ID', 'Created by', 'Customer name', 'Contact person', 'Products', 'Grand total', 'Created date', 'Expected closure', 'Delivery']
     const rows = filteredQuotations.map((quote) => [
       quote.quotationId || quote.leadId,
       quote.createdBy || 'System',
@@ -191,7 +192,7 @@ export default function QuotationDashboardPage() {
           >
             ← Back to Quotation
           </button>
-          <h1 className="crm-page-heading">{quotationType === 'sold' ? 'Sold Quotation Dashboard' : 'Rent Quotation Dashboard'}</h1>
+          <PageTitle>{quotationType === 'sold' ? 'Sold quotation dashboard' : 'Rent quotation dashboard'}</PageTitle>
         </div>
         <div className="flex w-full flex-wrap items-center justify-end gap-2 xl:w-auto">
           <div className="relative w-full sm:w-48">
@@ -216,7 +217,7 @@ export default function QuotationDashboardPage() {
 
       {filtersOpen ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <label className="space-y-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created By</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created by</span>
           <select
             value={createdBy}
             onChange={(event) => { setCreatedBy(event.target.value); setPage(1) }}
@@ -230,7 +231,7 @@ export default function QuotationDashboardPage() {
         </label>
 
         <label className="space-y-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created Date</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created date</span>
           <select
             value={createdDate}
             onChange={(event) => { setCreatedDate(event.target.value); setPage(1) }}
@@ -244,7 +245,7 @@ export default function QuotationDashboardPage() {
         </label>
 
         <label className="space-y-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Expected Closure</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Expected closure</span>
           <select
             value={expectedClosure}
             onChange={(event) => { setExpectedClosure(event.target.value); setPage(1) }}
@@ -258,7 +259,7 @@ export default function QuotationDashboardPage() {
         </label>
 
         <label className="space-y-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Customer Name</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Customer name</span>
           <select
             value={customerName}
             onChange={(event) => { setCustomerName(event.target.value); setPage(1) }}
@@ -277,13 +278,13 @@ export default function QuotationDashboardPage() {
           <thead className="bg-[#F2EFE8] text-left text-xs uppercase tracking-wider text-gray-600">
             <tr>
               <th className="border-r border-[#D1D5DB] px-4 py-3">Quotation ID</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Created By</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Customer Name</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Contact Person</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Created by</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Customer name</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Contact person</th>
               <th className="border-r border-[#D1D5DB] px-4 py-3">Products</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Grand Total</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Created Date</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Expected Closure</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Grand total</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Created date</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Expected closure</th>
               <th className="border-r border-[#D1D5DB] px-4 py-3">Delivery</th>
               <th className="px-4 py-3">Action</th>
             </tr>

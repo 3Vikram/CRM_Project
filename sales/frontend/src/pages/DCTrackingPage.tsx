@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useState } from 'react'
 import { Search, Truck } from 'lucide-react'
 
@@ -33,9 +34,9 @@ export default function DCTrackingPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="crm-page-heading">
-          DC Tracking
-        </h1>
+        <PageTitle>
+          DC tracking
+        </PageTitle>
         <p className="text-gray-600">
           Track all delivery challan movements in real-time.
         </p>

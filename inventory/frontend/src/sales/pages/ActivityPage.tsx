@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, BarChart3, Download, Plus, Search, X } from 'lucide-react';
 import { Toast } from '@/sales/components/toast';
-import { deleteActivity, fetchActivities, type ActivityRecord } from '@/sales/lib/activityApi';
+import { deleteActivity, fetchActivities, fetchActivityById, type ActivityRecord } from '@/sales/lib/activityApi';
 import { PermissionGate } from '@/sales/components/PermissionGate';
 import { ActionMenu } from '@/sales/components/ActionMenu'
 import { fetchCustomers } from '@/sales/lib/customerApi';
 import { downloadExcelReport } from '@/lib/downloadExcelReport';
 import { toExcelDate } from '@/sales/lib/excelFormat';
 import { fetchEmployees, type EmployeeRecord } from '@/sales/lib/employeeApi';
-import { PageFilters, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters';
+import { PageFilters, PageFiltersToggle, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters';
 import { getStoredAuth } from '@/sales/lib/auth';
 
 const DATE_FORMATTER = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
@@ -38,6 +38,9 @@ const getStatusBadgeClass = (status: string) => {
 export default function ActivityPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const searchParam = searchParams.get('search') || '';
+  const selectedRecordId = searchParams.get('recordId');
   const [activities, setActivities] = useState<ActivityRecord[]>([]);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
@@ -48,6 +51,7 @@ export default function ActivityPage() {
   const [activityPendingDeletion, setActivityPendingDeletion] = useState<ActivityRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [filters, setFilters] = useState<PageFilterValues>({});
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'success' | 'error' | 'info'>('info');
   const [customerOptions, setCustomerOptions] = useState<string[]>([]);
@@ -57,6 +61,24 @@ export default function ActivityPage() {
     (employee.employeeName || employee.fullName) === filters.createdBy,
   );
   const selectedEmployeeName = selectedEmployee?.employeeName || selectedEmployee?.fullName || '';
+
+  useEffect(() => {
+    setSearchQuery(searchParam);
+  }, [searchParam]);
+
+  useEffect(() => {
+    if (!selectedRecordId) return;
+    let cancelled = false;
+    void fetchActivityById(selectedRecordId)
+      .then((response) => {
+        const activity = response?.data?.data || response?.data;
+        if (!cancelled && activity?._id) setSelectedActivity(activity as ActivityRecord);
+      })
+      .catch((error) => {
+        if (!cancelled) console.error('Unable to load activity details:', error);
+      });
+    return () => { cancelled = true; };
+  }, [selectedRecordId]);
 
   const loadActivities = useCallback(async () => {
     setLoading(true);
@@ -269,12 +291,7 @@ export default function ActivityPage() {
           >
             <BarChart3 className="h-4 w-4 text-blue-600" /> Analytics
           </button>
-          <PageFilters
-            fields={filterFields}
-            values={filters}
-            onApply={(nextFilters) => { setFilters(nextFilters); setPage(1) }}
-            onClear={() => { setFilters({}); setPage(1) }}
-          />
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           <button type="button" onClick={handleDownloadReport} className="flex items-center gap-2 rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2 text-sm font-medium text-gray-700">
             <Download className="h-4 w-4" /> Download Report
           </button>
@@ -285,6 +302,15 @@ export default function ActivityPage() {
           </PermissionGate>
         </div>
       </div>
+
+      <PageFilters
+        fields={filterFields}
+        values={filters}
+        isOpen={isFilterPanelOpen}
+        onApply={(nextFilters) => { setFilters(nextFilters); setPage(1) }}
+        onClear={() => { setFilters({}); setPage(1) }}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
 
       <div className="rounded-lg border border-[#EFECE5] bg-white shadow-sm overflow-hidden">
         <div className="overflow-x-auto">

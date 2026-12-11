@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Modal } from '@/components/modal'
@@ -192,7 +193,7 @@ export default function CustomersPage() {
     ])
 
     const csv = [
-      ['Customer Name', 'Contact Name', 'Email', 'Phone', 'Status', 'Account Type', 'Created By', 'Created Date'],
+      ['Customer name', 'Contact name', 'Email', 'Phone', 'Status', 'Account type', 'Created by', 'Created date'],
       ...rows,
     ]
       .map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(','))
@@ -211,9 +212,9 @@ export default function CustomersPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="crm-page-heading">
-            Customer List
-          </h1>
+          <PageTitle>
+            Customers
+          </PageTitle>
           <p className="text-gray-600">
             {/* Manage customer accounts and contacts in one place. */}
           </p>
@@ -272,7 +273,7 @@ export default function CustomersPage() {
       <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
         <div className="flex flex-wrap gap-3">
           <label className="min-w-[160px] flex-1">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Created By</span>
+            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Created by</span>
             <select className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" value={createdByFilter} onChange={(event) => setCreatedByFilter(event.target.value)}>
               <option value="all">All</option>
               {createdByOptions.map((option) => (
@@ -282,14 +283,14 @@ export default function CustomersPage() {
           </label>
 
           <label className="min-w-[160px] flex-1">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Created Date</span>
+            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Created date</span>
             <select className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" value={createdDateFilter} onChange={(event) => setCreatedDateFilter(event.target.value)}>
               <option value="all">All</option>
               <option value="today">Today</option>
               <option value="yesterday">Yesterday</option>
-              <option value="last7days">Last 7 Days</option>
-              <option value="last30days">Last 30 Days</option>
-              <option value="thismonth">This Month</option>
+              <option value="last7days">Last 7 days</option>
+              <option value="last30days">Last 30 days</option>
+              <option value="thismonth">This month</option>
             </select>
           </label>
 
@@ -303,7 +304,7 @@ export default function CustomersPage() {
           </label>
 
           <label className="min-w-[160px] flex-1">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Account Type</span>
+            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Account type</span>
             <select className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" value={accountTypeFilter} onChange={(event) => setAccountTypeFilter(event.target.value)}>
               <option value="all">All</option>
               {accountTypeOptions.map((option) => (
@@ -326,12 +327,12 @@ export default function CustomersPage() {
                 <thead>
                   <tr className="border-b border-[#EFECE5] bg-[#F2EFE8]">
                     <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Customer ID</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Created By</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Customer Name</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact Name</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact Email</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact Number</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Account Type</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Created by</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Customer name</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact name</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact email</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact number</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Account type</th>
                     <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Action</th>
                   </tr>
                 </thead>
@@ -396,7 +397,7 @@ export default function CustomersPage() {
       <Modal
         isOpen={!!pendingDeleteCustomer}
         onClose={() => !isDeleting && setPendingDeleteCustomer(null)}
-        title="Delete Customer"
+        title="Delete customer"
         footer={(
           <div className="flex justify-end gap-3">
             <button type="button" onClick={() => setPendingDeleteCustomer(null)} disabled={isDeleting} className="rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2 text-sm font-medium text-gray-700 disabled:opacity-50">

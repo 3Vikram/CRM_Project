@@ -7,6 +7,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { createSupplier, fetchCountriesForSuppliers, fetchProductsForSuppliers, fetchStatesForSuppliers, fetchSupplierById, updateSupplier, type SupplierPayload } from '@/sales/lib/supplierApi'
 import { ArrowLeft } from 'lucide-react'
 import { PHONE_ERROR_MESSAGE, isValidPhoneNumber, sanitizePhoneInput } from '@/sales/lib/phone'
+import { FieldError, fieldErrorClassName } from '@/sales/components/FieldError'
 
 const paymentTermsOptions = [
   'As per MSA',
@@ -57,6 +58,7 @@ export default function SupplierFormPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   useEffect(() => {
     const loadMeta = async () => {
@@ -114,16 +116,30 @@ export default function SupplierFormPage() {
 
   const handleChange = (field: keyof SupplierPayload, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))
+    setFieldErrors((previous) => {
+      const next = { ...previous }
+      delete next[field]
+      return next
+    })
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!form.supplierName.trim() || !form.category.trim() || !form.paymentTerms.trim() || !form.addressLine1.trim() || !form.country.trim() || !form.state.trim()) {
-      setSubmitError('Supplier Name, Category, Payment Terms, Address, Country, and State are required.')
-      return
-    }
-    if (form.contactNumber.trim() && !isValidPhoneNumber(form.contactNumber)) {
-      setSubmitError(PHONE_ERROR_MESSAGE)
+    const errors: Record<string, string> = {}
+    if (!form.supplierName.trim()) errors.supplierName = 'Supplier Name is required.'
+    if (!form.category.trim()) errors.category = 'Category is required.'
+    if (!form.paymentTerms.trim()) errors.paymentTerms = 'Payment Terms are required.'
+    if (!form.addressLine1.trim()) errors.addressLine1 = 'Address is required.'
+    if (!form.country.trim()) errors.country = 'Country is required.'
+    if (!form.state.trim()) errors.state = 'State is required.'
+    const contactNumber = form.contactNumber?.trim() || ''
+    const emailId = form.emailId?.trim() || ''
+    if (contactNumber && !isValidPhoneNumber(contactNumber)) errors.contactNumber = PHONE_ERROR_MESSAGE
+    if (emailId && !/^\S+@\S+\.\S+$/.test(emailId)) errors.emailId = 'Please enter a valid email address.'
+    setFieldErrors(errors)
+    setSubmitError(null)
+    if (Object.keys(errors).length > 0) {
+      setExpanded(errors.contactNumber || errors.emailId ? 'contact' : 'company')
       return
     }
 
@@ -170,6 +186,7 @@ export default function SupplierFormPage() {
       product: '',
     })
     setExpanded('company')
+    setFieldErrors({})
   }
 
   const panelClass = 'rounded-lg border border-[#EFECE5] bg-white px-4 py-2 shadow-sm'
@@ -197,7 +214,8 @@ export default function SupplierFormPage() {
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Supplier Name <span className="required-asterisk">*</span></span>
-                  <input value={form.supplierName} onChange={(event) => handleChange('supplierName', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
+                  <input value={form.supplierName} onChange={(event) => handleChange('supplierName', event.target.value)} aria-invalid={Boolean(fieldErrors.supplierName)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.supplierName)}`} />
+                  <FieldError message={fieldErrors.supplierName} />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">GST Number</span>
@@ -205,35 +223,40 @@ export default function SupplierFormPage() {
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Category <span className="required-asterisk">*</span></span>
-                  <select value={form.category} onChange={(event) => handleChange('category', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]">
+                  <select value={form.category} onChange={(event) => handleChange('category', event.target.value)} aria-invalid={Boolean(fieldErrors.category)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.category)}`}>
                     <option value="">Select category</option>
                     {categoryOptions.map((option) => <option key={option} value={option}>{option}</option>)}
                   </select>
+                  <FieldError message={fieldErrors.category} />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Payment Terms <span className="required-asterisk">*</span></span>
-                  <select value={form.paymentTerms} onChange={(event) => handleChange('paymentTerms', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]">
+                  <select value={form.paymentTerms} onChange={(event) => handleChange('paymentTerms', event.target.value)} aria-invalid={Boolean(fieldErrors.paymentTerms)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.paymentTerms)}`}>
                     <option value="">Select payment terms</option>
                     {paymentTermsOptions.map((option) => <option key={option} value={option}>{option}</option>)}
                   </select>
+                  <FieldError message={fieldErrors.paymentTerms} />
                 </label>
                 <label className="block md:col-span-2">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Address Line 1 <span className="required-asterisk">*</span></span>
-                  <input value={form.addressLine1} onChange={(event) => handleChange('addressLine1', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
+                  <input value={form.addressLine1} onChange={(event) => handleChange('addressLine1', event.target.value)} aria-invalid={Boolean(fieldErrors.addressLine1)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.addressLine1)}`} />
+                  <FieldError message={fieldErrors.addressLine1} />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Country <span className="required-asterisk">*</span></span>
-                  <select value={form.country} onChange={(event) => handleChange('country', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]">
+                  <select value={form.country} onChange={(event) => handleChange('country', event.target.value)} aria-invalid={Boolean(fieldErrors.country)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.country)}`}>
                     <option value="">Select country</option>
                     {countries.map((country) => <option key={country.name} value={country.name}>{country.name}</option>)}
                   </select>
+                  <FieldError message={fieldErrors.country} />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">State <span className="required-asterisk">*</span></span>
-                  <select value={form.state} onChange={(event) => handleChange('state', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" disabled={!form.country}>
+                  <select value={form.state} onChange={(event) => handleChange('state', event.target.value)} aria-invalid={Boolean(fieldErrors.state)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.state)}`} disabled={!form.country}>
                     <option value="">Select state</option>
                     {states.map((state) => <option key={state.name} value={state.name}>{state.name}</option>)}
                   </select>
+                  <FieldError message={fieldErrors.state} />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">City</span>
@@ -300,11 +323,13 @@ export default function SupplierFormPage() {
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Email ID</span>
-                  <input value={form.emailId} onChange={(event) => handleChange('emailId', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
+                  <input value={form.emailId} onChange={(event) => handleChange('emailId', event.target.value)} aria-invalid={Boolean(fieldErrors.emailId)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.emailId)}`} />
+                  <FieldError message={fieldErrors.emailId} />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Contact Number</span>
-                  <input value={form.contactNumber} onChange={(event) => handleChange('contactNumber', sanitizePhoneInput(event.target.value))} inputMode="numeric" maxLength={10} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
+                  <input value={form.contactNumber} onChange={(event) => handleChange('contactNumber', sanitizePhoneInput(event.target.value))} inputMode="numeric" maxLength={10} aria-invalid={Boolean(fieldErrors.contactNumber)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.contactNumber)}`} />
+                  <FieldError message={fieldErrors.contactNumber} />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Product</span>

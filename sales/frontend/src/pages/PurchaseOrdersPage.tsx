@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useState } from 'react'
 import { Search, FileText } from 'lucide-react'
 
@@ -31,9 +32,9 @@ export default function PurchaseOrdersPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="crm-page-heading">
-          Purchase Orders
-        </h1>
+        <PageTitle>
+         Purchase orders
+        </PageTitle>
         <p className="text-gray-600">
           Manage and track all vendor orders in one place.
         </p>

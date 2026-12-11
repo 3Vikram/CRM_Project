@@ -26,6 +26,30 @@ interface SidebarProps {
   onDesktopHoverLeave: () => void
 }
 
+export const salesNavigationItems = [
+  { href: '/sales/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard' },
+  { href: '/sales/contacts', label: 'Contact', icon: Contact, permission: 'contacts' },
+  { href: '/sales/mail-campaign', label: 'Mail Campaign', icon: Mail, permission: 'mailCampaign' },
+  { href: '/sales/leads', label: 'Lead', icon: Zap, permission: 'leads', searchModule: 'leads' },
+  { href: '/sales/activities', label: 'Activity', icon: Activity, permission: 'activities', searchModule: 'activities' },
+  { href: '/sales/calendar', label: 'Calendar', icon: Package2, permission: 'calendar' },
+  { href: '/sales/customers', label: 'Customer', icon: Users, permission: 'customers', searchModule: 'customer' },
+  { href: '/sales/customer-mapping', label: 'Customer Mapping', icon: UserCheck, permission: 'customerMapping' },
+  { href: '/sales/quotations', label: 'Quotation', icon: FileText, permission: 'quotations', searchModule: 'quotations' },
+  { href: '/sales/suppliers', label: 'Supplier', icon: Package2, permission: 'suppliers' },
+  { href: '/sales/funnels', label: 'Funnel', icon: Users, permission: 'funnels', searchModule: 'funnel' },
+  { href: '/sales/opf', label: 'OPF', icon: Building2, permission: 'opf' },
+  { href: '/sales/renewals', label: 'Renewals', icon: Package2, permission: 'renewals' },
+  { href: '/reports', label: 'Reports', icon: LayoutDashboard, permission: 'reports' },
+  { href: '/sales/data-admin', label: 'Data Admin', icon: Package, permission: 'dataAdmin' },
+  { href: '/sales/employees', label: 'Employees', icon: Users, permission: 'employees' },
+  { href: '/sales/company-profiles', label: 'Company Profiles', icon: Building2, permission: 'companyProfiles' },
+  // { href: '/sales/inventory', label: 'Inventory', icon: Package, permission: 'inventory' },
+  // { href: '/sales/purchase-orders', label: 'Purchase Orders', icon: ShoppingCart, permission: 'purchaseOrders' },
+  // { href: '/sales/dc-tracking', label: 'DC Tracking', icon: Truck, permission: 'dcTracking' },
+  // { href: '/sales/bill-sale', label: 'Bill Sale', icon: FileText, permission: 'billSale' },
+] as const
+
 export function Sidebar({
   isExpanded,
   isMobileOpen,
@@ -41,30 +65,6 @@ export function Sidebar({
   const handleMouseLeave = () => {
     if (window.matchMedia('(min-width: 768px)').matches) onDesktopHoverLeave()
   }
-  const menuItems = [
-    { href: '/sales/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard' },
-    { href: '/sales/contacts', label: 'Contact', icon: Contact, permission: 'contacts' },
-    { href: '/sales/mail-campaign', label: 'Mail Campaign', icon: Mail, permission: 'mailCampaign' },
-    { href: '/sales/leads', label: 'Lead', icon: Zap, permission: 'leads' },
-    { href: '/sales/activities', label: 'Activity', icon: Activity, permission: 'activities' },
-    { href: '/sales/calendar', label: 'Calendar', icon: Package2, permission: 'calendar' },
-    { href: '/sales/customers', label: 'Customer', icon: Users, permission: 'customers' },
-    { href: '/sales/customer-mapping', label: 'Customer Mapping', icon: UserCheck, permission: 'customerMapping' },
-    { href: '/sales/quotations', label: 'Quotation', icon: FileText, permission: 'quotations' },
-    { href: '/sales/suppliers', label: 'Supplier', icon: Package2, permission: 'suppliers' },
-    { href: '/sales/funnels', label: 'Funnel', icon: Users, permission: 'funnels' },
-    { href: '/sales/opf', label: 'OPF', icon: Building2, permission: 'opf' },
-    { href: '/sales/renewals', label: 'Renewals', icon: Package2, permission: 'renewals' },
-    { href: '/reports', label: 'Reports', icon: LayoutDashboard, permission: 'reports' },
-    { href: '/sales/data-admin', label: 'Data Admin', icon: Package, permission: 'dataAdmin' },
-    { href: '/sales/employees', label: 'Employees', icon: Users, permission: 'employees' },
-    { href: '/sales/company-profiles', label: 'Company Profiles', icon: Building2, permission: 'companyProfiles' },
-    // { href: '/sales/inventory', label: 'Inventory', icon: Package, permission: 'inventory' },
-    // { href: '/sales/purchase-orders', label: 'Purchase Orders', icon: ShoppingCart, permission: 'purchaseOrders' },
-    // { href: '/sales/dc-tracking', label: 'DC Tracking', icon: Truck, permission: 'dcTracking' },
-    // { href: '/sales/bill-sale', label: 'Bill Sale', icon: FileText, permission: 'billSale' },
-  ]
-
   return (
     <>
       {isMobileOpen ? <button type="button" aria-label="Close navigation" onClick={onClose} className="fixed inset-0 z-30 bg-slate-950/50 md:hidden" /> : null}
@@ -90,7 +90,7 @@ export function Sidebar({
           <span className="block min-w-0 truncate">Sales</span>
         </div>
         <nav aria-label="Sales navigation" className="min-h-0 flex-1 space-y-0 overflow-y-auto px-2 py-2 [scrollbar-color:#475569_transparent] [scrollbar-width:thin]">
-          {menuItems.filter((item) => hasPermission(item.permission)).map((item) => {
+          {salesNavigationItems.filter((item) => hasPermission(item.permission)).map((item) => {
             const Icon = item.icon
             const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`)
             return (

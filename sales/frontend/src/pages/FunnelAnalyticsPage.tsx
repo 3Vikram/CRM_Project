@@ -1,3 +1,4 @@
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import html2pdf from 'html2pdf.js'
@@ -205,16 +206,16 @@ export default function FunnelAnalyticsPage() {
   }
 
   const kpis = data ? [
-    { label: 'Total Funnels', value: count(data.kpis.totalFunnels), icon: BarChart3, color: 'bg-blue-50 text-blue-600' },
-    { label: 'Open Funnels', value: count(data.kpis.openFunnels), icon: Target, color: 'bg-amber-50 text-amber-600' },
-    { label: 'Quotations Generated', value: count(data.kpis.quotationsGenerated), icon: FileSpreadsheet, color: 'bg-violet-50 text-violet-600' },
-    { label: 'Closed Funnels', value: count(data.kpis.closedFunnels), icon: CheckCircle2, color: 'bg-emerald-50 text-emerald-600' },
-    { label: 'Lost Funnels', value: count(data.kpis.lostFunnels), icon: Target, color: 'bg-rose-50 text-rose-600' },
-    { label: 'Total Revenue', value: money(data.kpis.totalRevenue), icon: CircleDollarSign, color: 'bg-cyan-50 text-cyan-700' },
-    { label: 'Total Margin', value: money(data.kpis.totalMargin), icon: CircleDollarSign, color: 'bg-green-50 text-green-700' },
-    { label: 'Expired Funnels', value: count(data.kpis.expiredFunnels), icon: CalendarDays, color: 'bg-orange-50 text-orange-600' },
-    { label: 'Demo Conducted', value: count(data.kpis.demoConducted), icon: Users, color: 'bg-indigo-50 text-indigo-600' },
-    { label: 'Conversion Rate', value: `${count(data.kpis.conversionRate)}%`, icon: Trophy, color: 'bg-pink-50 text-pink-600' },
+    { label: "Total funnels", value: count(data.kpis.totalFunnels), icon: BarChart3, color: 'bg-blue-50 text-blue-600' },
+    { label: "Open funnels", value: count(data.kpis.openFunnels), icon: Target, color: 'bg-amber-50 text-amber-600' },
+    { label: "Quotations generated", value: count(data.kpis.quotationsGenerated), icon: FileSpreadsheet, color: 'bg-violet-50 text-violet-600' },
+    { label: "Closed funnels", value: count(data.kpis.closedFunnels), icon: CheckCircle2, color: 'bg-emerald-50 text-emerald-600' },
+    { label: "Lost funnels", value: count(data.kpis.lostFunnels), icon: Target, color: 'bg-rose-50 text-rose-600' },
+    { label: "Total revenue", value: money(data.kpis.totalRevenue), icon: CircleDollarSign, color: 'bg-cyan-50 text-cyan-700' },
+    { label: "Total margin", value: money(data.kpis.totalMargin), icon: CircleDollarSign, color: 'bg-green-50 text-green-700' },
+    { label: "Expired funnels", value: count(data.kpis.expiredFunnels), icon: CalendarDays, color: 'bg-orange-50 text-orange-600' },
+    { label: "Demo conducted", value: count(data.kpis.demoConducted), icon: Users, color: 'bg-indigo-50 text-indigo-600' },
+    { label: "Conversion rate", value: `${count(data.kpis.conversionRate)}%`, icon: Trophy, color: 'bg-pink-50 text-pink-600' },
   ] : []
   const maxTrend = Math.max(1, ...(data?.trend.flatMap((item) => [item.current || 0, item.previous || 0]) || []))
   const currentPoints = data?.trend.map((item, index) => {
@@ -232,8 +233,8 @@ export default function FunnelAnalyticsPage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={() => navigate('/sales/funnels')} aria-label="Back to Funnel dashboard" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#EFECE5] bg-white text-gray-700 shadow-sm hover:bg-gray-50"><ArrowLeft className="h-4 w-4" /></button>
-          <h1 className="crm-page-heading !text-xl">Funnel Analytics Dashboard</h1>
+          <button type="button" onClick={() => navigate('/sales/funnels')} aria-label="Back to funnel dashboard" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#EFECE5] bg-white text-gray-700 shadow-sm hover:bg-gray-50"><ArrowLeft className="h-4 w-4" /></button>
+          <PageTitle>Funnel analytics</PageTitle>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setRefreshKey((value) => value + 1)} disabled={loading} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#EFECE5] bg-white px-3 text-sm font-medium text-gray-700 shadow-sm disabled:opacity-60"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Refresh</button>
@@ -245,11 +246,11 @@ export default function FunnelAnalyticsPage() {
       </header>
 
       <section aria-label="Funnel analytics filters" className="grid grid-cols-1 gap-3 rounded-xl border border-[#EFECE5] bg-white p-3 shadow-sm sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 print:hidden">
-        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">Start Date<input type="date" value={startDate} max={endDate} onChange={(event) => setStartDate(event.target.value)} className="h-10 rounded-lg border border-slate-200 px-3 text-sm" /></label>
-        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">End Date<input type="date" value={endDate} min={startDate} max={today} onChange={(event) => setEndDate(event.target.value)} className="h-10 rounded-lg border border-slate-200 px-3 text-sm" /></label>
-        <FilterSelect label="Funnel Stage" value={stage} onChange={setStage} options={(data?.filterOptions.stages || []).map((value) => ({ value, label: value }))} />
-        <FilterSelect label="Resource / Employee" value={resource} onChange={setResource} options={(data?.filterOptions.resources || []).map((value) => ({ value, label: value }))} />
-        <FilterSelect label="Account Manager" value={accountManager} onChange={setAccountManager} options={(data?.filterOptions.accountManagers || []).map(({ id, name }) => ({ value: id, label: name }))} />
+        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">Start date<input type="date" value={startDate} max={endDate} onChange={(event) => setStartDate(event.target.value)} className="h-10 rounded-lg border border-slate-200 px-3 text-sm" /></label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">End date<input type="date" value={endDate} min={startDate} max={today} onChange={(event) => setEndDate(event.target.value)} className="h-10 rounded-lg border border-slate-200 px-3 text-sm" /></label>
+        <FilterSelect label="Funnel stage" value={stage} onChange={setStage} options={(data?.filterOptions.stages || []).map((value) => ({ value, label: value }))} />
+        <FilterSelect label="Resource / employee" value={resource} onChange={setResource} options={(data?.filterOptions.resources || []).map((value) => ({ value, label: value }))} />
+        <FilterSelect label="Account manager" value={accountManager} onChange={setAccountManager} options={(data?.filterOptions.accountManagers || []).map(({ id, name }) => ({ value: id, label: name }))} />
         <FilterSelect label="SBU" value={sbu} onChange={setSbu} options={(data?.filterOptions.sbus || []).map((value) => ({ value, label: value }))} />
         <div className="grid grid-cols-2 gap-3">
           <FilterSelect label="OEM" value={oem} onChange={setOem} options={(data?.filterOptions.oems || []).map((value) => ({ value, label: value }))} />
@@ -258,7 +259,7 @@ export default function FunnelAnalyticsPage() {
       </section>
 
       {error ? <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div> : null}
-      {loading ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Loading Funnel analytics">{Array.from({ length: 10 }, (_, index) => <div key={index} className="h-24 animate-pulse rounded-xl border border-[#EFECE5] bg-white" />)}</div> : null}
+      {loading ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Loading funnel analytics">{Array.from({ length: 10 }, (_, index) => <div key={index} className="h-24 animate-pulse rounded-xl border border-[#EFECE5] bg-white" />)}</div> : null}
       {!loading && data ? (
         <div ref={reportRef} className="space-y-4">
           <div className="rounded-xl border border-[#EFECE5] bg-white px-4 py-3 shadow-sm">
@@ -267,13 +268,13 @@ export default function FunnelAnalyticsPage() {
             <p className="mt-1 text-[11px] text-slate-500">Margin is calculated from recorded revenue and margin percentage. Stage drop-off is unavailable because historical exits are not consistently recorded.</p>
           </div>
 
-          <section aria-label="Funnel KPI summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <section aria-label="Funnel kpi summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {kpis.map(({ label, value, icon: Icon, color }) => <article key={label} className="flex min-h-[88px] items-center gap-3 rounded-xl border border-[#EFECE5] bg-white px-4 py-3 shadow-sm"><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${color}`}><Icon className="h-5 w-5" /></span><div className="min-w-0"><p className="truncate text-lg font-semibold text-slate-900">{value}</p><p className="mt-1 truncate text-xs font-medium text-slate-500">{label}</p></div></article>)}
           </section>
           {data.kpis.totalFunnels === 0 ? <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-500">No Funnel records were found for the selected filters and date range.</div> : null}
 
           <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <Panel title="Funnel Creation Trend" subtitle="Current period compared with the previous equivalent period">
+            <Panel title="Funnel creation trend" subtitle="Current period compared with the previous equivalent period">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex gap-3 text-xs"><span className="text-indigo-600">● Current period</span><span className="text-teal-600">● Previous period</span></div>
                 <div className="flex gap-1">{(['daily', 'weekly', 'monthly'] as const).map((value) => <button key={value} type="button" onClick={() => setGranularity(value)} className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize ${granularity === value ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>{value}</button>)}</div>
@@ -287,9 +288,9 @@ export default function FunnelAnalyticsPage() {
                 <div className="flex justify-between gap-2 text-[10px] text-slate-500">{data.trend.map((item, index) => (index === 0 || index === data.trend.length - 1 || index % Math.ceil(data.trend.length / 6) === 0) ? <span key={item.label} className="truncate">{item.label}</span> : null)}</div>
               </div> : <Empty>No funnel creation records are available for this period.</Empty>}
             </Panel>
-            <Panel title="Funnel Stage Conversion" subtitle="Stage counts and share, based on actual CRM statuses">
+            <Panel title="Funnel stage conversion" subtitle="Stage counts and share, based on actual CRM statuses">
               {data.stages.length ? <div className="space-y-4">
-                <BarRows rows={data.stages as unknown as Array<Record<string, string | number | null>>} label="stage" value="count" color="bg-violet-500" />
+                <BarRows rows={data.stages as unknown as Array<Record<string, string | number | null>>} label="Stage" value="count" color="bg-violet-500" />
                 <div className="overflow-x-auto"><table className="w-full min-w-[660px] text-left text-xs text-slate-600">
                   <thead className="border-b border-slate-200 text-[11px] uppercase text-slate-500"><tr><th className="py-2">Stage</th><th>Count</th><th>Stage share</th><th>Drop-off</th><th>Revenue</th><th>Margin</th><th>Avg. days</th></tr></thead>
                   <tbody>{data.stages.map((row) => <tr key={row.stage} className="border-b border-slate-100"><td className="py-2 font-medium text-slate-800">{row.stage}</td><td>{count(row.count)}</td><td>{count(row.conversionPercent)}%</td><td title="Stage exit history is not available">—</td><td>{money(row.revenue)}</td><td>{money(row.margin)}</td><td>{count(row.averageDaysInStage)}</td></tr>)}</tbody>
@@ -299,22 +300,22 @@ export default function FunnelAnalyticsPage() {
           </section>
 
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Panel title="Stage-wise Revenue"><p className="mb-4 text-2xl font-semibold text-slate-900">{money(data.kpis.totalRevenue)}</p><BarRows rows={data.revenueByStage as unknown as Array<Record<string, string | number | null>>} label="stage" value="revenue" format={money} color="bg-sky-500" /></Panel>
-            <Panel title="Stage-wise Margin"><p className="mb-4 text-2xl font-semibold text-slate-900">{money(data.kpis.totalMargin)}</p><BarRows rows={data.stages as unknown as Array<Record<string, string | number | null>>} label="stage" value="margin" format={money} color="bg-emerald-500" /></Panel>
+            <Panel title="Stage-wise revenue"><p className="mb-4 text-2xl font-semibold text-slate-900">{money(data.kpis.totalRevenue)}</p><BarRows rows={data.revenueByStage as unknown as Array<Record<string, string | number | null>>} label="Stage" value="revenue" format={money} color="bg-sky-500" /></Panel>
+            <Panel title="Stage-wise margin"><p className="mb-4 text-2xl font-semibold text-slate-900">{money(data.kpis.totalMargin)}</p><BarRows rows={data.stages as unknown as Array<Record<string, string | number | null>>} label="Stage" value="margin" format={money} color="bg-emerald-500" /></Panel>
           </section>
 
           <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <Panel title="Revenue by Funnel Stage" subtitle="Actual revenue amounts, formatted in Indian currency"><BarRows rows={data.revenueByStage as unknown as Array<Record<string, string | number | null>>} label="stage" value="revenue" format={money} color="bg-cyan-500" /></Panel>
-            <Panel title="SBU-wise Analytics" subtitle="Funnel count and recorded revenue by SBU">{data.sbuAnalytics.length ? <div className="space-y-4">{data.sbuAnalytics.map((row) => <div key={row.sbu} className="grid grid-cols-[minmax(80px,130px)_minmax(60px,1fr)_auto_auto] items-center gap-2 text-xs"><span className="truncate font-medium text-slate-700">{row.sbu}</span><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(3, row.count / Math.max(1, ...data.sbuAnalytics.map((item) => item.count)) * 100)}%` }} /></div><span>{count(row.count)} funnels</span><span>{money(row.revenue)}</span></div>)}</div> : <Empty>No SBU values are recorded.</Empty>}</Panel>
+            <Panel title="Revenue by funnel stage" subtitle="Actual revenue amounts, formatted in Indian currency"><BarRows rows={data.revenueByStage as unknown as Array<Record<string, string | number | null>>} label="Stage" value="revenue" format={money} color="bg-cyan-500" /></Panel>
+            <Panel title="SBU-wise analytics" subtitle="Funnel count and recorded revenue by SBU">{data.sbuAnalytics.length ? <div className="space-y-4">{data.sbuAnalytics.map((row) => <div key={row.sbu} className="grid grid-cols-[minmax(80px,130px)_minmax(60px,1fr)_auto_auto] items-center gap-2 text-xs"><span className="truncate font-medium text-slate-700">{row.sbu}</span><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(3, row.count / Math.max(1, ...data.sbuAnalytics.map((item) => item.count)) * 100)}%` }} /></div><span>{count(row.count)} funnels</span><span>{money(row.revenue)}</span></div>)}</div> : <Empty>No SBU values are recorded.</Empty>}</Panel>
           </section>
 
           <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <Panel title="Top Customers by Funnel Value" subtitle="Top 10 customers ranked by recorded funnel revenue"><BarRows rows={data.topCustomers as unknown as Array<Record<string, string | number | null>>} label="customer" value="revenue" format={money} color="bg-emerald-500" /></Panel>
-            <Panel title="Top Products by Funnel Count" subtitle="Top 10 products ranked by distinct funnel count">{data.topProducts.length ? <div className="space-y-3">{data.topProducts.map((row) => <div key={row.product} className="grid grid-cols-[minmax(90px,130px)_minmax(50px,1fr)_auto] items-center gap-2 text-xs"><span className="truncate font-medium text-slate-700" title={row.product}>{row.product}</span><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-500" style={{ width: `${Math.max(3, row.funnelCount / Math.max(1, ...data.topProducts.map((item) => item.funnelCount)) * 100)}%` }} /></div><span>{count(row.funnelCount)} · {money(row.revenue)} · {money(row.margin)}</span></div>)}</div> : <Empty>No product funnel records are available.</Empty>}</Panel>
+            <Panel title="Top customers by funnel value" subtitle="Top 10 customers ranked by recorded funnel revenue"><BarRows rows={data.topCustomers as unknown as Array<Record<string, string | number | null>>} label="Customer" value="revenue" format={money} color="bg-emerald-500" /></Panel>
+            <Panel title="Top products by funnel count" subtitle="Top 10 products ranked by distinct funnel count">{data.topProducts.length ? <div className="space-y-3">{data.topProducts.map((row) => <div key={row.product} className="grid grid-cols-[minmax(90px,130px)_minmax(50px,1fr)_auto] items-center gap-2 text-xs"><span className="truncate font-medium text-slate-700" title={row.product}>{row.product}</span><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-500" style={{ width: `${Math.max(3, row.funnelCount / Math.max(1, ...data.topProducts.map((item) => item.funnelCount)) * 100)}%` }} /></div><span>{count(row.funnelCount)} · {money(row.revenue)} · {money(row.margin)}</span></div>)}</div> : <Empty>No product funnel records are available.</Empty>}</Panel>
           </section>
 
-          <Panel title="Top Sales Representatives Leaderboard" subtitle="Ranked by total recorded funnel revenue, then deal count">
-            {data.leaderboard.length ? <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-sm text-slate-600"><thead className="border-b border-slate-200 text-xs uppercase text-slate-500"><tr><th className="py-3">Rank</th><th>Sales Representative</th><th>Deals</th><th>Funnel Revenue</th></tr></thead><tbody>{data.leaderboard.map((row) => <tr key={`${row.employeeId}-${row.employee}`} className="border-b border-slate-100"><td className="py-3 font-semibold">#{row.rank}</td><td className="font-medium text-slate-800">{row.employee}</td><td>{count(row.deals)}</td><td className="font-semibold text-slate-800">{money(row.revenue)}</td></tr>)}</tbody></table></div> : <Empty>No sales representative records are available.</Empty>}
+          <Panel title="Top sales representatives leaderboard" subtitle="Ranked by total recorded funnel revenue, then deal count">
+            {data.leaderboard.length ? <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-sm text-slate-600"><thead className="border-b border-slate-200 text-xs uppercase text-slate-500"><tr><th className="py-3">Rank</th><th>Sales representative</th><th>Deals</th><th>Funnel revenue</th></tr></thead><tbody>{data.leaderboard.map((row) => <tr key={`${row.employeeId}-${row.employee}`} className="border-b border-slate-100"><td className="py-3 font-semibold">#{row.rank}</td><td className="font-medium text-slate-800">{row.employee}</td><td>{count(row.deals)}</td><td className="font-semibold text-slate-800">{money(row.revenue)}</td></tr>)}</tbody></table></div> : <Empty>No sales representative records are available.</Empty>}
           </Panel>
         </div>
       ) : null}

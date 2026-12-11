@@ -1,20 +1,21 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useState } from 'react'
 import { ArrowDownToLine, ArrowLeft, FileSpreadsheet, Printer, Search } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { downloadReportExcel, fetchReport, fetchRevenueMarginReport, type RevenueMarginOptions, type RevenueMarginRow } from '@/lib/reportApi'
 
 const reportTitles: Record<string, string> = {
-  'revenue-margin': 'Revenue & Margin',
-  'top-customers': 'Top 10 Customers',
-  'top-employees': 'Top 10 Employees',
-  'top-products': 'Top 10 Products',
-  usages: 'Usages Reports',
-  usage: 'Usages Reports',
-  'funnel-analysis': 'Funnel Analysis Reports',
-  'team-analysis': 'Team Analysis Reports',
-  'product-analysis': 'Product Analysis Reports',
+  'revenue-margin': 'Revenue & margin',
+  'top-customers': 'Top 10 customers',
+  'top-employees': 'Top 10 employees',
+  'top-products': 'Top 10 products',
+  usages: 'Usage reports',
+  usage: 'Usage reports',
+  'funnel-analysis': 'Funnel analysis reports',
+  'team-analysis': 'Team analysis reports',
+  'product-analysis': 'Product analysis reports',
 }
 
 export default function ReportDetailPage() {
@@ -91,20 +92,20 @@ function RevenueMarginReport() {
         <ArrowLeft className="h-4 w-4" /> Reports
       </Link>
       <div>
-        <h1 className="crm-page-heading">REVENUE &amp; MARGIN REPORTS</h1>
+        <PageTitle>Revenue &amp; margin reports</PageTitle>
       </div>
 
       <section className="sales-report-no-print border-b border-[#E7E3DA] pb-5">
         <div className="grid gap-3 md:grid-cols-4">
-          <select aria-label="Created By" className={selectClass} value={createdBy} onChange={(event) => resetPage(setCreatedBy, event.target.value)}>
+          <select aria-label="Created by" className={selectClass} value={createdBy} onChange={(event) => resetPage(setCreatedBy, event.target.value)}>
             <option value="all">Created By: All</option>
             {options.createdBy.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
-          <select aria-label="Created Date" className={selectClass} value={createdDate} onChange={(event) => resetPage(setCreatedDate, event.target.value)}>
+          <select aria-label="Created date" className={selectClass} value={createdDate} onChange={(event) => resetPage(setCreatedDate, event.target.value)}>
             <option value="all">Created Date: All</option>
             {options.createdDates.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
-          <select aria-label="Customer Name" className={selectClass} value={customerName} onChange={(event) => resetPage(setCustomerName, event.target.value)}>
+          <select aria-label="Customer name" className={selectClass} value={customerName} onChange={(event) => resetPage(setCustomerName, event.target.value)}>
             <option value="all">Customer Name: All</option>
             {options.customerNames.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
@@ -142,7 +143,7 @@ function RevenueMarginReport() {
       <div className="overflow-x-auto rounded-lg border border-[#EFECE5] bg-white">
         <table className="w-full min-w-[620px] text-left text-sm text-[#1F1D1A]">
           <thead className="bg-[#F7F5F2] text-left text-xs uppercase tracking-wide text-[#6B6657]"><tr>{[
-            ['createdBy', 'Created By'], ['customer', 'Customer'], ['product', 'Product'], ['quantity', 'Quantity'],
+            ['createdBy', 'Created by'], ['customer', 'Customer'], ['product', 'Product'], ['quantity', 'Quantity'],
             ['revenue', 'Revenue'], ['cost', 'Cost'], ['profit', 'Profit'], ['marginPercent', 'Margin %'],
           ].map(([key, label]) => <th key={key} className="border-l border-[#EFECE5] px-4 py-3 text-left"><button type="button" onClick={() => { setSortOrder(sortBy === key && sortOrder === 'desc' ? 'asc' : 'desc'); setSortBy(key); setPage(1) }}>{label}{sortBy === key ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>)}</tr></thead>
           <tbody className="divide-y divide-[#EFECE5]">
@@ -171,22 +172,22 @@ const reportColumns: Record<string, ReportColumn[]> = {
     { key: 'quantity', label: 'Quantity' }, { key: 'revenue', label: 'Revenue' }, { key: 'profit', label: 'Profit' }, { key: 'marginPercent', label: 'Margin %' },
   ],
   'top-products': [
-    { key: 'rank', label: 'Rank' }, { key: 'product', label: 'Product' }, { key: 'quantity', label: 'Quantity Sold' },
+    { key: 'rank', label: 'Rank' }, { key: 'product', label: 'Product' }, { key: 'quantity', label: "Quantity sold" },
     { key: 'revenue', label: 'Revenue' }, { key: 'profit', label: 'Profit' }, { key: 'marginPercent', label: 'Margin %' },
   ],
   usages: [
-    { key: 'employee', label: 'Employee' }, { key: 'customersCreated', label: 'Customers Created' }, { key: 'contactsCreated', label: 'Contacts Created' },
+    { key: 'employee', label: 'Employee' }, { key: 'customersCreated', label: "Customers created" }, { key: 'contactsCreated', label: "Contacts created" },
     { key: 'quotations', label: 'Quotations' }, { key: 'sales', label: 'Sales' }, { key: 'activities', label: 'Activities' },
   ],
   usage: [
-    { key: 'employee', label: 'Employee' }, { key: 'customersCreated', label: 'Customers Created' }, { key: 'contactsCreated', label: 'Contacts Created' },
+    { key: 'employee', label: 'Employee' }, { key: 'customersCreated', label: "Customers created" }, { key: 'contactsCreated', label: "Contacts created" },
     { key: 'quotations', label: 'Quotations' }, { key: 'sales', label: 'Sales' }, { key: 'activities', label: 'Activities' },
   ],
   'funnel-analysis': [
     { key: 'stage', label: 'Stage' }, { key: 'count', label: 'Count' }, { key: 'amount', label: 'Amount' }, { key: 'conversionPercent', label: 'Conversion %' },
   ],
   'product-analysis': [
-    { key: 'product', label: 'Product' }, { key: 'quantity', label: 'Quantity Sold' }, { key: 'revenue', label: 'Revenue' },
+    { key: 'product', label: 'Product' }, { key: 'quantity', label: "Quantity sold" }, { key: 'revenue', label: 'Revenue' },
     { key: 'cost', label: 'Cost' }, { key: 'profit', label: 'Profit' }, { key: 'marginPercent', label: 'Margin %' },
   ],
 }
@@ -262,11 +263,11 @@ function GenericReport({ reportKey, title }: { reportKey: string; title: string 
     <div className="space-y-6">
       <style>{'@media print { .sales-report-no-print, aside, header { display: none !important; } .sales-report-detail { max-width: none !important; } }'}</style>
       <div className="sales-report-no-print"><Link to="/reports" className="inline-flex items-center gap-2 text-sm font-semibold text-[#6B6657] transition hover:text-[#1F1D1A]"><ArrowLeft className="h-4 w-4" /> Reports</Link></div>
-      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="crm-page-heading">{title.toUpperCase()}</h1><div className="sales-report-no-print flex gap-2"><button type="button" onClick={() => window.print()} className={`${selectClass} inline-flex items-center gap-2`}><Printer className="h-4 w-4" /> PDF</button><button type="button" disabled={exporting || Boolean(message)} onClick={() => void exportExcel()} className={`${selectClass} inline-flex items-center gap-2 disabled:opacity-50`}>{exporting ? <ArrowDownToLine className="h-4 w-4 animate-bounce" /> : <FileSpreadsheet className="h-4 w-4" />} Excel</button></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><PageTitle>{title}</PageTitle><div className="sales-report-no-print flex gap-2"><button type="button" onClick={() => window.print()} className={`${selectClass} inline-flex items-center gap-2`}><Printer className="h-4 w-4" /> PDF</button><button type="button" disabled={exporting || Boolean(message)} onClick={() => void exportExcel()} className={`${selectClass} inline-flex items-center gap-2 disabled:opacity-50`}>{exporting ? <ArrowDownToLine className="h-4 w-4 animate-bounce" /> : <FileSpreadsheet className="h-4 w-4" />} Excel</button></div></div>
       <section className="sales-report-no-print border-b border-[#E7E3DA] pb-5"><div className="grid gap-3 md:grid-cols-4">
-        <select aria-label="Created By" className={selectClass} value={createdBy} onChange={(event) => setFilter(setCreatedBy, event.target.value)}><option value="all">Created By: All</option>{options.createdBy.map((value) => <option key={value} value={value}>{value}</option>)}</select>
-        <select aria-label="Created Date" className={selectClass} value={createdDate} onChange={(event) => setFilter(setCreatedDate, event.target.value)}><option value="all">Created Date: All</option>{options.createdDates.map((value) => <option key={value} value={value}>{value}</option>)}</select>
-        <select aria-label="Customer Name" className={selectClass} value={customerName} onChange={(event) => setFilter(setCustomerName, event.target.value)}><option value="all">Customer Name: All</option>{options.customerNames.map((value) => <option key={value} value={value}>{value}</option>)}</select>
+        <select aria-label="Created by" className={selectClass} value={createdBy} onChange={(event) => setFilter(setCreatedBy, event.target.value)}><option value="all">Created By: All</option>{options.createdBy.map((value) => <option key={value} value={value}>{value}</option>)}</select>
+        <select aria-label="Created date" className={selectClass} value={createdDate} onChange={(event) => setFilter(setCreatedDate, event.target.value)}><option value="all">Created Date: All</option>{options.createdDates.map((value) => <option key={value} value={value}>{value}</option>)}</select>
+        <select aria-label="Customer name" className={selectClass} value={customerName} onChange={(event) => setFilter(setCustomerName, event.target.value)}><option value="all">Customer Name: All</option>{options.customerNames.map((value) => <option key={value} value={value}>{value}</option>)}</select>
         <select aria-label="Product" className={selectClass} value={product} onChange={(event) => setFilter(setProduct, event.target.value)}><option value="all">Product: All</option>{options.products.map((value) => <option key={value} value={value}>{value}</option>)}</select>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -276,7 +277,7 @@ function GenericReport({ reportKey, title }: { reportKey: string; title: string 
       </div></section>
       {message ? <section className="rounded-lg border border-[#EFECE5] bg-white p-8 text-sm text-[#6B6657]">{message}</section> : <>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        {chartRows.length > 0 && <section className="rounded-xl border border-[#E4EAF2] bg-white p-5"><h2 className="mb-4 text-base font-semibold">{title} overview</h2><div className="space-y-3">{chartRows.map((row) => <div key={row.label} className="grid grid-cols-[minmax(90px,1fr)_2fr_auto] items-center gap-3 text-xs"><span className="truncate text-slate-600" title={row.label}>{row.label}</span><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#3155A6]" style={{ width: `${Math.min(Math.abs(row.value) / chartMax * 100, 100)}%` }} /></div><strong className="min-w-[72px] text-right tabular-nums">{formatValue(metricKey || '', row.value)}</strong></div>)}</div></section>}
+        {chartRows.length > 0 && <section className="rounded-xl border border-[#E4EAF2] bg-white p-5"><h2 className="mb-4 text-base font-semibold">{title} Overview</h2><div className="space-y-3">{chartRows.map((row) => <div key={row.label} className="grid grid-cols-[minmax(90px,1fr)_2fr_auto] items-center gap-3 text-xs"><span className="truncate text-slate-600" title={row.label}>{row.label}</span><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#3155A6]" style={{ width: `${Math.min(Math.abs(row.value) / chartMax * 100, 100)}%` }} /></div><strong className="min-w-[72px] text-right tabular-nums">{formatValue(metricKey || '', row.value)}</strong></div>)}</div></section>}
         <div className="overflow-x-auto rounded-lg border border-[#EFECE5] bg-white"><table className="w-full min-w-[760px] text-left text-sm text-[#1F1D1A]"><thead className="bg-[#F7F5F2] text-xs uppercase tracking-wide text-[#6B6657]"><tr>{columns.map((column) => <th key={column.key} className="border-r border-[#EFECE5] px-4 py-3 text-left"><button type="button" onClick={() => { setSortOrder(sortBy === column.key && sortOrder === 'desc' ? 'asc' : 'desc'); setSortBy(column.key); setPage(1) }}>{column.label}{sortBy === column.key ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>)}</tr></thead><tbody className="divide-y divide-[#EFECE5]">{isLoading ? <tr><td colSpan={columns.length} className="px-4 py-10 text-center text-[#6B6657]">Loading report...</td></tr> : error ? <tr><td colSpan={columns.length} className="px-4 py-10 text-center text-red-600">{error}</td></tr> : rows.length === 0 ? <tr><td colSpan={columns.length} className="px-4 py-10 text-center text-[#6B6657]">No records found</td></tr> : rows.map((row, index) => <tr key={`${reportKey}-${index}`}>{columns.map((column) => <td key={column.key} className="border-r border-[#EFECE5] px-4 py-3 text-left tabular-nums">{formatValue(column.key, row[column.key])}</td>)}</tr>)}</tbody></table></div>
         <div className="sales-report-no-print flex items-center justify-between text-sm text-[#6B6657]"><span>Page {page} of {totalPages}</span><div className="flex gap-2"><button type="button" disabled={page <= 1 || isLoading} onClick={() => setPage((value) => Math.max(1, value - 1))} className="rounded-md border border-[#D9D5CB] px-3 py-2 disabled:opacity-50">Previous</button><button type="button" disabled={page >= totalPages || isLoading} onClick={() => setPage((value) => Math.min(totalPages, value + 1))} className="rounded-md border border-[#D9D5CB] px-3 py-2 disabled:opacity-50">Next</button></div></div>
       </>}

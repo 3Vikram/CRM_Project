@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
@@ -739,11 +740,11 @@ export default function CustomerFormPage() {
             Back to Customer List
           </button>
 
-          <h1 className="crm-page-heading">
+          <PageTitle>
             {isEditing
               ? 'Edit Customer'
               : 'Add Customer'}
-          </h1>
+          </PageTitle>
         </div>
       </div>
 
@@ -770,7 +771,7 @@ export default function CustomerFormPage() {
         ) : null}
 
         <SectionCard
-          title="Company Information"
+          title="Company information"
           isOpen={
             activeSection === 'company'
           }
@@ -783,11 +784,11 @@ export default function CustomerFormPage() {
           }
         >
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Created By">
+            <Field label="Created by">
               <input value={form.createdBy} readOnly className="crm-input bg-gray-100" />
             </Field>
             <Field
-              label="Company Name"
+              label="Company name"
               required
             >
               <input
@@ -845,7 +846,7 @@ export default function CustomerFormPage() {
               />
             </Field>
 
-            <Field label="GST Number">
+            <Field label="GST number">
               <input
                 value={form.gstNumber}
                 onChange={(event) =>
@@ -862,7 +863,7 @@ export default function CustomerFormPage() {
         </SectionCard>
 
         <SectionCard
-          title="Billing Address"
+          title="Billing address"
           isOpen={
             activeSection === 'billing'
           }
@@ -876,7 +877,7 @@ export default function CustomerFormPage() {
         >
           <div className="grid gap-4 md:grid-cols-2">
             <Field
-              label="Address Line"
+              label="Address line"
               required
             >
               <input
@@ -1041,7 +1042,7 @@ export default function CustomerFormPage() {
               />
             </Field>
 
-            <Field label="Pin Code" required>
+            <Field label="Pin code" required>
               <input
                 type="text"
                 value={form.billingPinCode}
@@ -1057,7 +1058,7 @@ export default function CustomerFormPage() {
             </Field>
 
             <Field
-              label="Contact Number"
+              label="Contact number"
               required
             >
               <input
@@ -1076,7 +1077,7 @@ export default function CustomerFormPage() {
             </Field>
 
             <Field
-              label="Email Address"
+              label="Email address"
               required
             >
               <input
@@ -1096,7 +1097,7 @@ export default function CustomerFormPage() {
         </SectionCard>
 
         <SectionCard
-          title="Contact Information"
+          title="Contact information"
           isOpen={
             activeSection === 'contact'
           }
@@ -1138,7 +1139,7 @@ export default function CustomerFormPage() {
 
                   <div className="grid gap-4 md:grid-cols-2">
                     <Field
-                      label="Contact Type"
+                      label="Contact type"
                       required
                     >
                       <select
@@ -1209,7 +1210,7 @@ export default function CustomerFormPage() {
                     </Field>
 
                     <Field
-                      label="Contact Number"
+                      label="Contact number"
                       required
                     >
                       <input

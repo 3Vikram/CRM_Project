@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Download, Upload } from 'lucide-react'
@@ -111,11 +112,11 @@ export default function DataAdminPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="crm-page-heading">Data Admin</h1>
+        <PageTitle>Data admin</PageTitle>
       </div>
 
       <section className="w-full rounded-lg border border-[#EFECE5] bg-white p-8 font-['Times_New_Roman',Times,serif]">
-        <h2 className="mb-8 text-xl font-semibold text-[#111827]">Upload Contacts Detail</h2>
+        <h2 className="mb-8 text-xl font-semibold text-[#111827]">Upload contacts detail</h2>
 
         {message ? <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{message}</div> : null}
         {error ? <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
@@ -146,7 +147,7 @@ export default function DataAdminPage() {
       </section>
 
       <section className="w-full rounded-lg border border-[#EFECE5] bg-white p-8 font-['Times_New_Roman',Times,serif]">
-        <h2 className="mb-8 text-xl font-semibold text-[#111827]">Upload Customers Detail</h2>
+        <h2 className="mb-8 text-xl font-semibold text-[#111827]">Upload customers detail</h2>
 
         {customerMessage ? <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{customerMessage}</div> : null}
         {customerError ? <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{customerError}</div> : null}

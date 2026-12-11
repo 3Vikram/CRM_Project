@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -137,7 +138,7 @@ export default function OPFPage() {
   }
 
   const downloadReport = () => {
-    const headers = ['OPF No', 'Created By', 'Quotation Number', 'Customer Name', 'Contact Person', 'Product', 'Revenue', 'Margin', 'Created Date', 'Renewal Date', 'Approval Status', 'PO File']
+    const headers = ['OPF no', 'Created by', 'Quotation number', 'Customer name', 'Contact person', 'Product', 'Revenue', 'Margin', 'Created date', 'Renewal date', 'Approval status', 'PO file']
     const rows = filteredOPFs.map((item) => [
       item.opfNo || '-',
       item.createdBy || 'Admin',
@@ -169,7 +170,7 @@ export default function OPFPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="crm-page-heading">OPF</h1>
+        <PageTitle>OPF</PageTitle>
         <div className="flex w-full flex-wrap items-center justify-end gap-2 xl:w-auto">
           <div className="relative w-full sm:w-48">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -193,7 +194,7 @@ export default function OPFPage() {
 
       {filtersOpen ? <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         <label className="space-y-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created By</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created by</span>
           <select
             value={createdBy}
             onChange={(event) => { setCreatedBy(event.target.value); setPage(1) }}
@@ -207,7 +208,7 @@ export default function OPFPage() {
         </label>
 
         <label className="space-y-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created Date</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created date</span>
           <input
             type="date"
             value={createdDate === 'all' ? '' : createdDate}
@@ -217,7 +218,7 @@ export default function OPFPage() {
         </label>
 
         <label className="space-y-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Renewal Date</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Renewal date</span>
           <input
             type="date"
             value={renewalDate === 'all' ? '' : renewalDate}
@@ -227,7 +228,7 @@ export default function OPFPage() {
         </label>
 
         <label className="space-y-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Customer Name</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Customer name</span>
           <select
             value={customerName}
             onChange={(event) => { setCustomerName(event.target.value); setPage(1) }}
@@ -241,7 +242,7 @@ export default function OPFPage() {
         </label>
 
         <label className="space-y-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Approval Status</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Approval status</span>
           <select
             value={approvalStatus}
             onChange={(event) => { setApprovalStatus(event.target.value); setPage(1) }}
@@ -273,18 +274,18 @@ export default function OPFPage() {
         <table className="min-w-full text-sm">
           <thead className="bg-[#F2EFE8] text-left text-xs uppercase tracking-wider text-gray-600">
             <tr>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">OPF No</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Created By</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Quotation Number</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Customer Name</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Contact Person</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">OPF no</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Created by</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Quotation number</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Customer name</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Contact person</th>
               <th className="border-r border-[#D1D5DB] px-4 py-3">Product</th>
               <th className="border-r border-[#D1D5DB] px-4 py-3">Revenue</th>
               <th className="border-r border-[#D1D5DB] px-4 py-3">Margin</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Created Date</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Renewal Date</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">Approval Status</th>
-              <th className="border-r border-[#D1D5DB] px-4 py-3">PO File</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Created date</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Renewal date</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">Approval status</th>
+              <th className="border-r border-[#D1D5DB] px-4 py-3">PO file</th>
               <th className="px-4 py-3">Action</th>
             </tr>
           </thead>

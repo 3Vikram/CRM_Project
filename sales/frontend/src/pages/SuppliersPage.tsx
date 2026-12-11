@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Search, Plus, Download, Building2 } from 'lucide-react'
@@ -109,7 +110,7 @@ export default function SuppliersPage() {
     ])
 
     const csv = [
-      ['Supplier Name', 'Contact Name', 'Email', 'Contact Number', 'Product', 'Created By'],
+      ['Supplier name', 'Contact name', 'Email', 'Contact number', 'Product', 'Created by'],
       ...rows,
     ]
       .map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(','))
@@ -128,7 +129,7 @@ export default function SuppliersPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="crm-page-heading">Supplier List</h1>
+          <PageTitle>Suppliers</PageTitle>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <PermissionGate moduleName="suppliers" action="create">
@@ -161,9 +162,9 @@ export default function SuppliersPage() {
       <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
         <div className="mb-4">
           <label className="flex flex-col gap-1 text-sm text-gray-600">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Product Filter</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Product filter</span>
             <select value={productFilter} onChange={(event) => setProductFilter(event.target.value)} className="w-full max-w-xs rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]">
-              <option value="all">All Products</option>
+              <option value="all">All products</option>
               {productOptions.map((option) => (
                 <option key={option} value={option}>{option}</option>
               ))}
@@ -184,11 +185,11 @@ export default function SuppliersPage() {
                 <thead>
                   <tr className="border-b border-[#EFECE5] bg-[#F2EFE8]">
                     <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Supplier ID</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Created By</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Supplier Name</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact Name</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact Email</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact Number</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Created by</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Supplier name</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact name</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact email</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact number</th>
                     <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Product</th>
                     <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Action</th>
                   </tr>
@@ -267,7 +268,7 @@ export default function SuppliersPage() {
       <Modal
         isOpen={Boolean(pendingDeleteSupplier)}
         onClose={() => !isDeleting && setPendingDeleteSupplier(null)}
-        title="Delete Supplier"
+        title="Delete supplier"
         footer={(
           <div className="flex justify-end gap-3">
             <button type="button" onClick={() => setPendingDeleteSupplier(null)} disabled={isDeleting} className="rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2 text-sm font-medium text-gray-700 disabled:opacity-50">

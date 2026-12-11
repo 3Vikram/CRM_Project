@@ -1,7 +1,10 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import axios from 'axios'
+import { TriangleAlert } from 'lucide-react'
 import { SearchableSelect } from '@/components/SearchableSelect'
 import { fetchCompanyProfiles } from '@/lib/companyProfileApi'
 import { createEmployee, fetchEmployeeById, fetchEmployees, updateEmployee, type EmployeePayload } from '@/lib/employeeApi'
@@ -159,6 +162,7 @@ export default function EmployeeFormPage() {
   const [form, setForm] = useState<EmployeePayload>(initialForm)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [duplicateAlert, setDuplicateAlert] = useState<'email' | 'employeeId' | null>(null)
   const [employeeOptions, setEmployeeOptions] = useState<string[]>([])
   const [branchOptions, setBranchOptions] = useState<{ value: string; label: string }[]>([])
 
@@ -285,6 +289,7 @@ export default function EmployeeFormPage() {
 
     setIsSubmitting(true)
     setSubmitError(null)
+    setDuplicateAlert(null)
 
     try {
       const payload = {
@@ -320,7 +325,26 @@ export default function EmployeeFormPage() {
 
       navigate('/sales/employees')
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Unable to save employee.')
+      if (!isEditing && axios.isAxiosError(error)) {
+        const responseData = error.response?.data as { code?: unknown; message?: unknown } | undefined
+        const duplicateCode = error.response?.status === 409 ? responseData?.code : undefined
+
+        if (duplicateCode === 'DUPLICATE_EMPLOYEE_EMAIL') {
+          setDuplicateAlert('email')
+        } else if (duplicateCode === 'DUPLICATE_EMPLOYEE_ID') {
+          setDuplicateAlert('employeeId')
+        } else {
+          setSubmitError(
+            typeof responseData?.message === 'string'
+              ? responseData.message
+              : 'Unable to create employee. Please check your connection and try again.'
+          )
+        }
+      } else if (!isEditing) {
+        setSubmitError(error instanceof Error ? error.message : 'Unable to create employee.')
+      } else {
+        setSubmitError(error instanceof Error ? error.message : 'Unable to save employee.')
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -337,7 +361,7 @@ export default function EmployeeFormPage() {
       </button>
 
       <div className="border-b border-[#E5E7EB] pb-3">
-        <h1 className="crm-page-heading">Input Employee Details</h1>
+        <PageTitle>Add employee</PageTitle>
         {/* <div className="mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Insert</div> */}
       </div>
 
@@ -347,12 +371,12 @@ export default function EmployeeFormPage() {
 
           <div className="grid gap-4 md:grid-cols-4">
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Official Employee Id</span>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Official employee ID</span>
               <input value={form.officialEmployeeId || ''} onChange={(event) => handleChange('officialEmployeeId', event.target.value)} className="w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200" />
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Full Name <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Full name <span className="required-asterisk">*</span></span>
               <input value={form.employeeName || ''} onChange={(event) => handleChange('employeeName', event.target.value)} className="w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200" />
             </label>
 
@@ -367,7 +391,7 @@ export default function EmployeeFormPage() {
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Contact No</span>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Contact no</span>
               <input value={form.contactNo || form.phone || ''} onChange={(event) => handleChange('contactNo', event.target.value)} className="w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200" />
             </label>
 
@@ -384,17 +408,17 @@ export default function EmployeeFormPage() {
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Date of Join</span>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Date of join</span>
               <input type="date" value={form.dateOfJoin || form.joiningDate || ''} onChange={(event) => { handleChange('dateOfJoin', event.target.value); handleChange('joiningDate', event.target.value) }} className="w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200" />
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Date of Birth</span>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Date of birth</span>
               <input type="date" value={form.dateOfBirth || ''} onChange={(event) => handleChange('dateOfBirth', event.target.value)} className="w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200" />
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Employee Type <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Employee type <span className="required-asterisk">*</span></span>
               <SearchableSelect
                 value={form.employeeType || ''}
                 onChange={(value) => handleChange('employeeType', value === 'Select' ? '' : value)}
@@ -404,7 +428,7 @@ export default function EmployeeFormPage() {
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Reporting To <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Reporting to <span className="required-asterisk">*</span></span>
               <SearchableSelect
                 value={form.reportingTo || ''}
                 onChange={(value) => handleChange('reportingTo', value === 'Select' ? '' : value)}
@@ -414,7 +438,7 @@ export default function EmployeeFormPage() {
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Order Approval To</span>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Order approval to</span>
               <SearchableSelect
                 value={form.orderApprovalTo || ''}
                 onChange={(value) => handleChange('orderApprovalTo', value === 'Select' ? '' : value)}
@@ -424,7 +448,7 @@ export default function EmployeeFormPage() {
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Branch Code <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Branch code <span className="required-asterisk">*</span></span>
               <SearchableSelect
                 value={branchLabelValue}
                 onChange={(value) => {
@@ -437,7 +461,7 @@ export default function EmployeeFormPage() {
             </label>
 
             <div className="rounded border border-[#E5E7EB] bg-[#F8FAFC] p-3">
-              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600">CRUD Option *</div>
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600">CRUD option *</div>
               <MultiSelectDropdown
                 value={formatArrayValues(form.crudOption)}
                 options={defaultCrudOptions}
@@ -447,7 +471,7 @@ export default function EmployeeFormPage() {
             </div>
 
             <div className="rounded border border-[#E5E7EB] bg-[#F8FAFC] p-3">
-              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600">Modules Option *</div>
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600">Modules option *</div>
               <MultiSelectDropdown
                 value={formatArrayValues(form.modulesOption)}
                 options={defaultModuleOptions}
@@ -467,6 +491,44 @@ export default function EmployeeFormPage() {
           </div>
         </form>
       </div>
+
+      {duplicateAlert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/45 px-4 py-6">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="duplicate-employee-title"
+            aria-describedby="duplicate-employee-message"
+            className="w-full max-w-md rounded-xl border border-[#E5E7EB] bg-white shadow-2xl"
+          >
+            <div className="flex gap-4 px-5 pb-5 pt-6 sm:px-6">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+                <TriangleAlert className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 id="duplicate-employee-title" className="text-lg font-semibold text-[#0F172A]">
+                  {duplicateAlert === 'email' ? 'Account Already Exists!' : 'Employee ID Already Exists!'}
+                </h2>
+                <p id="duplicate-employee-message" className="mt-2 text-sm leading-6 text-slate-600">
+                  {duplicateAlert === 'email'
+                    ? 'An employee account with this email address already exists. Please use a different email address.'
+                    : 'This Official Employee ID is already registered. Please enter a different Employee ID.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end border-t border-[#EFECE5] px-5 py-4 sm:px-6">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setDuplicateAlert(null)}
+                className="rounded-lg bg-[#0F172A] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#64748B] focus:ring-offset-2"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

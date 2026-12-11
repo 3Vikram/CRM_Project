@@ -40,6 +40,7 @@ const { authMiddleware, inventoryAuthMiddleware, requirePermission, requireAnyPe
 const { getInventorySupplierOptions } = require('./controllers/supplierController');
 const { getInventoryCustomerOptions } = require('./controllers/customerController');
 const { getInventoryProductOptions } = require('./controllers/inventoryProductController');
+const { getGlobalSearch } = require('./controllers/globalSearchController');
 
 const app = express();
 
@@ -48,6 +49,7 @@ app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
+app.get('/api/sales/global-search', authMiddleware, getGlobalSearch);
 app.get('/api/customers/inventory-options', inventoryAuthMiddleware, getInventoryCustomerOptions);
 app.get(
   '/api/quotations/inventory-products',

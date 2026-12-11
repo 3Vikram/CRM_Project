@@ -7,6 +7,7 @@ import { Toast } from '@/sales/components/toast'
 import { fetchLeadById, updateLead, type LeadRecord } from '@/sales/lib/leadApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { clearApiCache } from '@/sales/lib/apiCache'
+import { FieldError } from '@/sales/components/FieldError'
 
 const taxOptions = [
   '--Select--',
@@ -687,7 +688,7 @@ export default function QuotationEditPage() {
                 <option value="">Select Customer</option>
                 {customers.map((customer) => <option key={customer._id} value={customer._id}>{customer.companyName || customer.customerName}</option>)}
               </select>
-              {errors.customerName && <p className="text-xs text-red-600">{errors.customerName}</p>}
+              <FieldError message={errors.customerName} />
             </label>
 
             <label className="space-y-1">
@@ -870,7 +871,7 @@ export default function QuotationEditPage() {
   <option value="Euro €">Euro €</option>
   <option value="Pound £">Pound £</option>
 </select>
-              {errors.currency && <p className="text-xs text-red-600">{errors.currency}</p>}
+              <FieldError message={errors.currency} />
             </label>
 
             <label className="space-y-1">
@@ -884,7 +885,7 @@ export default function QuotationEditPage() {
                 className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.validity ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                 placeholder="0"
               />
-              {errors.validity && <p className="text-xs text-red-600">{errors.validity}</p>}
+              <FieldError message={errors.validity} />
             </label>
 
             <label className="space-y-1">
@@ -896,7 +897,7 @@ export default function QuotationEditPage() {
                 className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.delivery ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                 placeholder="Delivery"
               />
-              {errors.delivery && <p className="text-xs text-red-600">{errors.delivery}</p>}
+              <FieldError message={errors.delivery} />
             </label>
 
             <label className="space-y-1">
@@ -923,7 +924,7 @@ export default function QuotationEditPage() {
   <option value="90 Days">90 Days</option>
   <option value="Custom">Custom</option>
 </select>
-              {errors.payment && <p className="text-xs text-red-600">{errors.payment}</p>}
+              <FieldError message={errors.payment} />
             </label>
           </div>
 

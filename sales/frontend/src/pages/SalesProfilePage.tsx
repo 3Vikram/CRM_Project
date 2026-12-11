@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useState } from 'react'
 import { Camera, Check, UserRound } from 'lucide-react'
 import { fetchCurrentEmployeeProfile, updateCurrentEmployeeProfile, type EmployeeRecord } from '@/lib/employeeApi'
@@ -90,7 +91,7 @@ export default function SalesProfilePage() {
   return (
     <div className="mx-auto w-full max-w-6xl py-5 sm:py-8">
       <div className="mb-6">
-        <h1 className="crm-page-heading">My Profile</h1>
+        <PageTitle>My profile</PageTitle>
       </div>
 
       {isLoading ? <div className="rounded-xl border border-[#E7E3DA] bg-white p-6 text-sm text-[#6B6657]">Loading profile...</div> : null}
@@ -107,7 +108,7 @@ export default function SalesProfilePage() {
               <p className="mt-1 break-all text-sm text-[#6B6657]">{profile.email}</p>
               <label className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E7E3DA] bg-white px-4 py-2 text-sm font-medium text-[#1F1D1A] hover:bg-[#F8F7F3]">
                 <Camera className="h-4 w-4" />
-                Profile Photo
+                Profile photo
                 <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(event) => setPhotoFile(event.target.files?.[0] || null)} />
               </label>
             </div>
@@ -121,13 +122,13 @@ export default function SalesProfilePage() {
             <div className="p-5 sm:p-7">
               {!profile.canUpdate ? <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">No Employee record is linked to this Admin login, so there is no Employee profile record to update.</div> : null}
               <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-                <label className="block text-sm font-medium text-[#1F1D1A]">Full Name<input value={fullName} readOnly className={readOnlyClassName} /></label>
-                <label className="block text-sm font-medium text-[#1F1D1A]">Contact No.<input type="tel" value={contactNo} onChange={(event) => setContactNo(event.target.value)} className={fieldClassName} /></label>
+                <label className="block text-sm font-medium text-[#1F1D1A]">Full name<input value={fullName} readOnly className={readOnlyClassName} /></label>
+                <label className="block text-sm font-medium text-[#1F1D1A]">Contact no.<input type="tel" value={contactNo} onChange={(event) => setContactNo(event.target.value)} className={fieldClassName} /></label>
                 <label className="block text-sm font-medium text-[#1F1D1A]">Password<input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter new password" className={fieldClassName} /></label>
                 <label className="block text-sm font-medium text-[#1F1D1A]">Email<input type="email" value={profile.email} readOnly className={readOnlyClassName} /></label>
-                <label className="block text-sm font-medium text-[#1F1D1A]">Confirm Password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Confirm new password" className={fieldClassName} /></label>
-                <label className="block text-sm font-medium text-[#1F1D1A]">Date of Joining<input type="date" value={dateOfJoin} onChange={(event) => setDateOfJoin(event.target.value)} className={fieldClassName} /></label>
-                <label className="block text-sm font-medium text-[#1F1D1A]">Date of Birth<input type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} className={fieldClassName} /></label>
+                <label className="block text-sm font-medium text-[#1F1D1A]">Confirm password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Confirm new password" className={fieldClassName} /></label>
+                <label className="block text-sm font-medium text-[#1F1D1A]">Date of joining<input type="date" value={dateOfJoin} onChange={(event) => setDateOfJoin(event.target.value)} className={fieldClassName} /></label>
+                <label className="block text-sm font-medium text-[#1F1D1A]">Date of birth<input type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} className={fieldClassName} /></label>
                 <label className="block text-sm font-medium text-[#1F1D1A] sm:col-span-2">Signature<textarea rows={3} value={signature} onChange={(event) => setSignature(event.target.value)} className={fieldClassName} /></label>
               </div>
 

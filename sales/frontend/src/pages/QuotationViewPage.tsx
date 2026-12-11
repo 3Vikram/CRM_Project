@@ -302,7 +302,7 @@ function QuotationFullPage({
         ) : null}
       </div>
 
-      <h1 className="full-page-title">QUOTATION</h1>
+      <h1 className="full-page-title">Quotation</h1>
 
       <div className="full-page-recipient">
         <div>To,</div>
@@ -866,7 +866,7 @@ export default function QuotationViewPage() {
           line-height: 29px !important;
           text-align: center;
           text-decoration: underline;
-          text-transform: uppercase;
+          text-transform: none;
           white-space: nowrap;
         }
         .quotation-logo {
@@ -1307,7 +1307,7 @@ export default function QuotationViewPage() {
                 <div>GSTIN/UIN: {companyProfile?.gstNo || '—'}</div>
               </div>
 
-              <h1 className="quotation-header-title">QUOTATION</h1>
+              <h1 className="quotation-header-title">Quotation</h1>
 
               <div className="quotation-logo">
                 {companyLogoUrl ? (

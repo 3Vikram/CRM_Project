@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import synovLogo from '../assets.png'
 import { setStoredAuth } from '@/lib/auth'
+import PageTitle from '@/components/PageTitle'
 
 const SALES_AUTH_KEY = 'sales_logged_in'
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api'
@@ -104,14 +105,14 @@ export default function SalesLoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F8F7F3] px-4 py-10">
+    <div className="sales-module-typography flex min-h-screen items-center justify-center bg-[#F8F7F3] px-4 py-10">
       <div className="w-full max-w-[420px] rounded-xl border border-[#E7E3DA] bg-white p-8 shadow-[0_20px_45px_rgba(31,29,26,0.08)]">
         <div className="mb-8 flex flex-col items-center">
           <img src={synovLogo} alt="Synov IT Services logo" className="h-16 w-auto object-contain" />
         </div>
 
         <div className="mb-6 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#1F1D1A]">Sales sign in</h1>
+          <PageTitle>Sales sign in</PageTitle>
           <p className="mt-2 text-sm text-[#6B6657]">Sign in to access the sales workspace.</p>
         </div>
 

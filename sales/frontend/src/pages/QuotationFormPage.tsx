@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RefreshCcw } from 'lucide-react'
@@ -534,7 +535,7 @@ export default function QuotationFormPage() {
   >
     ← Back to {quotationType === 'sold' ? 'Sold' : 'Rent'} Quotations
   </button>
-        <h1 className="crm-page-heading">Generate New {quotationType === 'sold' ? 'Sold' : 'Rent'} Quotation</h1>
+        <PageTitle>Generate new {quotationType === 'sold' ? 'sold' : 'rent'} quotation</PageTitle>
       </div>
 
       <form onSubmit={handleSubmit} className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
@@ -542,14 +543,14 @@ export default function QuotationFormPage() {
           {/* Customer Details Row 1 */}
           <div className="grid gap-4 md:grid-cols-3 pb-4 mb-4 border-b border-[#D1D5DB]">
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Customer Name <span className="required-asterisk">*</span></span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Customer name <span className="required-asterisk">*</span></span>
               <select
                 name="customerId"
                 value={form.customerId}
                 onChange={handleCustomerChange}
                 className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.customerName ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
               >
-                <option value="">Select Customer</option>
+                <option value="">Select customer</option>
                 {customers.map((customer) => <option key={customer._id} value={customer._id}>{customer.companyName || customer.customerName}</option>)}
               </select>
               {errors.customerName && <p className="text-xs text-red-600">{errors.customerName}</p>}
@@ -561,7 +562,7 @@ export default function QuotationFormPage() {
           {/* Customer Details Row 2 */}
           {/* <div className="grid gap-4 md:grid-cols-3 pb-4 mb-4 border-b border-[#D1D5DB]"> */}
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Contact Person</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Contact person</span>
               <input
                 name="contactPerson"
                 value={form.contactPerson}
@@ -601,7 +602,7 @@ export default function QuotationFormPage() {
                 }}
                 className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.productName ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                 placeholder={isLoadingProducts ? 'Loading Inventory products...' : 'Search Inventory products'}
-                aria-label="Search Inventory products"
+                aria-label="Search inventory products"
                 autoComplete="off"
               />
               {productDropdownOpen && (
@@ -684,7 +685,7 @@ export default function QuotationFormPage() {
           {/* Product Row 2 */}
           <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4 border-b border-[#D1D5DB]">
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Expected Vendor Price <span className="required-asterisk">*</span></span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Expected vendor price <span className="required-asterisk">*</span></span>
               <input
                 name="expectedVendorPrice"
                 value={form.expectedVendorPrice}
@@ -699,7 +700,7 @@ export default function QuotationFormPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Unit Price <span className="required-asterisk">*</span></span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Unit price <span className="required-asterisk">*</span></span>
               <input
                 name="unitPrice"
                 value={form.unitPrice}
@@ -757,7 +758,7 @@ export default function QuotationFormPage() {
             </div>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Or Option</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Or option</span>
               <select
                 name="orOption"
                 value={form.orOption}
@@ -789,7 +790,7 @@ export default function QuotationFormPage() {
                     }}
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Name ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                     placeholder={isLoadingProducts ? 'Loading Inventory products...' : 'Search Inventory products'}
-                    aria-label="Search Inventory products for product 2"
+                    aria-label="Search inventory products for product 2"
                     autoComplete="off"
                   />
                   {product2DropdownOpen && (
@@ -871,7 +872,7 @@ export default function QuotationFormPage() {
 
               <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4 border-b border-[#D1D5DB]">
                 <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Expected Vendor Price 2 <span className="required-asterisk">*</span></span>
+                  <span className="text-xs font-semibold uppercase text-gray-500">Expected vendor price 2 <span className="required-asterisk">*</span></span>
                   <input
                     name="product2ExpectedVendorPrice"
                     value={form.product2ExpectedVendorPrice}
@@ -886,7 +887,7 @@ export default function QuotationFormPage() {
                 </label>
 
                 <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Unit Price 2 <span className="required-asterisk">*</span></span>
+                  <span className="text-xs font-semibold uppercase text-gray-500">Unit price 2 <span className="required-asterisk">*</span></span>
                   <input
                     name="product2UnitPrice"
                     value={form.product2UnitPrice}
@@ -949,7 +950,7 @@ export default function QuotationFormPage() {
           {/* Commercial Section Row 1 */}
           <div className="grid gap-4 md:grid-cols-3 pb-4 mb-4">
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Service Name</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Service name</span>
               <input
                 name="serviceName"
                 value={form.serviceName}
@@ -960,7 +961,7 @@ export default function QuotationFormPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Service Cost</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Service cost</span>
               <input
                 name="serviceCost"
                 value={form.serviceCost}
@@ -974,7 +975,7 @@ export default function QuotationFormPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Service Tax (%)</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Service tax (%)</span>
               <input
                 name="serviceTax"
                 value={form.serviceTax}
@@ -991,7 +992,7 @@ export default function QuotationFormPage() {
           {/* Commercial Section Row 2 */}
           <div className="grid gap-4 md:grid-cols-3 pb-4 mb-4">
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Freight Name</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Freight name</span>
               <input
                 name="freightName"
                 value={form.freightName}
@@ -1002,7 +1003,7 @@ export default function QuotationFormPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Freight Cost</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Freight cost</span>
               <input
                 name="freightCost"
                 value={form.freightCost}
@@ -1016,7 +1017,7 @@ export default function QuotationFormPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Freight Tax (%)</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Freight tax (%)</span>
               <input
                 name="freightTax"
                 value={form.freightTax}
@@ -1033,7 +1034,7 @@ export default function QuotationFormPage() {
           {/* Commercial Section Row 3 */}
           <div className="grid gap-4 md:grid-cols-3 pb-4 mb-4">
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">1 Dollar In Rupee</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">1 Dollar in rupee</span>
               <input
                 name="dollarInRupee"
                 value={form.dollarInRupee}
@@ -1047,7 +1048,7 @@ export default function QuotationFormPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">WHT (%)</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Wht (%)</span>
               <input
                 name="wht"
                 value={form.wht}
@@ -1061,7 +1062,7 @@ export default function QuotationFormPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Partner Margin (%)</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Partner margin (%)</span>
               <input
                 name="partnerMargin"
                 value={form.partnerMargin}
@@ -1108,7 +1109,7 @@ export default function QuotationFormPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Validity (Days) <span className="required-asterisk">*</span></span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Validity (days) <span className="required-asterisk">*</span></span>
               <input
                 name="validity"
                 value={form.validity}
@@ -1156,7 +1157,7 @@ export default function QuotationFormPage() {
   <option value="As per MSA">As per MSA</option>
   <option value="100% Advance">100% Advance</option>
   <option value="50% Advance and 50% After Delivery">
-    50% Advance and 50% After Delivery
+    50% Advance and 50% after delivery
   </option>
   <option value="30 Days">30 Days</option>
   <option value="45 Days">45 Days</option>
@@ -1172,7 +1173,7 @@ export default function QuotationFormPage() {
           <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4 border-b border-[#D1D5DB]">
             <label className="space-y-1">
               <span className="text-xs font-semibold uppercase text-gray-500">
-                Expected Closure <span className="text-red-600">*</span>
+                Expected closure <span className="text-red-600">*</span>
               </span>
               <input
                 name="expectedClosure"
@@ -1197,7 +1198,7 @@ export default function QuotationFormPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Enterprise Quot</span>
+              <span className="text-xs font-semibold uppercase text-gray-500">Enterprise quot</span>
               <select
                 name="enterpriseQuot"
                 value={form.enterpriseQuot}
@@ -1220,7 +1221,7 @@ export default function QuotationFormPage() {
                 onChange={handleChange}
                 className="cursor-pointer h-4 w-4 rounded border-[#E5E7EB]"
               />
-              <span className="text-sm text-gray-700">Address Required in Quotation</span>
+              <span className="text-sm text-gray-700">Address required in quotation</span>
             </label>
 
             <label className="flex cursor-pointer items-center gap-2">
@@ -1231,7 +1232,7 @@ export default function QuotationFormPage() {
                 onChange={handleChange}
                 className="cursor-pointer h-4 w-4 rounded border-[#E5E7EB]"
               />
-              <span className="text-sm text-gray-700">Signature Required</span>
+              <span className="text-sm text-gray-700">Signature required</span>
             </label>
           </div>
 

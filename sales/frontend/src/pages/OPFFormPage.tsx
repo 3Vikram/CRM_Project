@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -159,16 +160,16 @@ export default function OPFFormPage() {
       </button>
 
       <div>
-        <h1 className="crm-page-heading">{isEditMode ? 'Edit OPF' : 'Create OPF'}</h1>
+        <PageTitle>{isEditMode ? 'Edit OPF' : 'Create OPF'}</PageTitle>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
-          <h2 className="mb-4 text-lg font-semibold text-gray-900">OPF Information</h2>
+          <h2 className="mb-4 text-lg font-semibold text-gray-900">OPF information</h2>
 
           <div className="grid gap-4 md:grid-cols-2">
             <label className="space-y-2">
-              <span className="text-sm font-medium text-slate-700">Quotation Number <span className="required-asterisk">*</span></span>
+              <span className="text-sm font-medium text-slate-700">Quotation number <span className="required-asterisk">*</span></span>
               <input
                 type="text"
                 name="quotationNumber"
@@ -181,7 +182,7 @@ export default function OPFFormPage() {
             </label>
 
             <label className="space-y-2">
-              <span className="text-sm font-medium text-slate-700">Customer Name <span className="required-asterisk">*</span></span>
+              <span className="text-sm font-medium text-slate-700">Customer name <span className="required-asterisk">*</span></span>
               <select
                 value={form.customerId}
                 onChange={handleCustomerChange}
@@ -198,7 +199,7 @@ export default function OPFFormPage() {
             </label>
 
             <label className="space-y-2">
-              <span className="text-sm font-medium text-slate-700">Contact Person</span>
+              <span className="text-sm font-medium text-slate-700">Contact person</span>
               <input
                 type="text"
                 name="contactPerson"
@@ -249,7 +250,7 @@ export default function OPFFormPage() {
             </label>
 
             <label className="space-y-2">
-              <span className="text-sm font-medium text-slate-700">Renewal Date <span className="required-asterisk">*</span></span>
+              <span className="text-sm font-medium text-slate-700">Renewal date <span className="required-asterisk">*</span></span>
               <input
                 type="date"
                 name="renewalDate"
@@ -261,7 +262,7 @@ export default function OPFFormPage() {
             </label>
 
             <label className="space-y-2">
-              <span className="text-sm font-medium text-slate-700">Approval Status</span>
+              <span className="text-sm font-medium text-slate-700">Approval status</span>
               <select
                 name="approvalStatus"
                 value={form.approvalStatus}
@@ -275,7 +276,7 @@ export default function OPFFormPage() {
             </label>
 
             <label className="space-y-2">
-              <span className="text-sm font-medium text-slate-700">Created By</span>
+              <span className="text-sm font-medium text-slate-700">Created by</span>
               <input
                 type="text"
                 value={form.createdBy}
@@ -285,14 +286,14 @@ export default function OPFFormPage() {
             </label>
 
             <label className="space-y-2">
-              <span className="text-sm font-medium text-slate-700">PO File</span>
+              <span className="text-sm font-medium text-slate-700">PO file</span>
               <input
                 type="file"
                 onChange={handleFileChange}
                 accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                 className="crm-input form-control"
               />
-              <p className="text-xs text-gray-500">Accepted: PDF, DOC, DOCX, JPG, PNG (Max 5MB)</p>
+              <p className="text-xs text-gray-500">Accepted: PDF, doc, docx, jpg, png (max 5mb)</p>
             </label>
           </div>
         </div>

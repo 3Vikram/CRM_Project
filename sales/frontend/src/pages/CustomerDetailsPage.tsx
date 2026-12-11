@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import PageTitle from '@/components/PageTitle'
 import {
   Activity,
   ArrowLeft,
@@ -173,15 +174,15 @@ export default function CustomerDetailsPage() {
 
   const stats = details.statistics
   const statCards: Array<{ label: string; value: string; detail?: string; icon: LucideIcon }> = [
-    { label: 'Total Activities', value: details.permissions.activities ? String(stats.activities) : 'Restricted', icon: Activity },
-    { label: 'Total Funnels', value: details.permissions.funnels ? String(stats.funnels) : 'Restricted', icon: BriefcaseBusiness },
-    { label: 'Total Quotations', value: details.permissions.quotations ? String(stats.quotations) : 'Restricted', icon: FileText },
-    { label: 'Total OPFs', value: details.permissions.opf ? String(stats.opfs) : 'Restricted', icon: Check },
-    { label: 'Total Revenue', value: details.permissions.opf ? currency.format(stats.revenue) : 'Restricted', icon: CircleDollarSign },
-    { label: 'Revenue Margin', value: details.permissions.opf ? `${stats.margin.toFixed(1)}%` : 'Restricted', detail: details.permissions.opf ? currency.format(stats.marginAmount) : undefined, icon: CircleDollarSign },
-    { label: 'Last Contact', value: details.permissions.activities ? formatDate(stats.lastContact) : 'Restricted', icon: Clock3 },
-    { label: 'Last Deal', value: details.permissions.opf ? formatDate(stats.lastDeal) : 'Restricted', icon: CalendarDays },
-    { label: 'Top Product', value: details.permissions.opf ? stats.topProduct || '—' : 'Restricted', icon: Package },
+    { label: "Total activities", value: details.permissions.activities ? String(stats.activities) : 'Restricted', icon: Activity },
+    { label: "Total funnels", value: details.permissions.funnels ? String(stats.funnels) : 'Restricted', icon: BriefcaseBusiness },
+    { label: "Total quotations", value: details.permissions.quotations ? String(stats.quotations) : 'Restricted', icon: FileText },
+    { label: "Total opfs", value: details.permissions.opf ? String(stats.opfs) : 'Restricted', icon: Check },
+    { label: "Total revenue", value: details.permissions.opf ? currency.format(stats.revenue) : 'Restricted', icon: CircleDollarSign },
+    { label: "Revenue margin", value: details.permissions.opf ? `${stats.margin.toFixed(1)}%` : 'Restricted', detail: details.permissions.opf ? currency.format(stats.marginAmount) : undefined, icon: CircleDollarSign },
+    { label: "Last contact", value: details.permissions.activities ? formatDate(stats.lastContact) : 'Restricted', icon: Clock3 },
+    { label: "Last deal", value: details.permissions.opf ? formatDate(stats.lastDeal) : 'Restricted', icon: CalendarDays },
+    { label: "Top product", value: details.permissions.opf ? stats.topProduct || '—' : 'Restricted', icon: Package },
   ]
 
   return (
@@ -211,26 +212,26 @@ export default function CustomerDetailsPage() {
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#F0EEE8] text-slate-700"><BriefcaseBusiness className="h-6 w-6" /></div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-slate-900">{customer.companyName || customer.customerName || 'Customer'}</h1>
+                <PageTitle>{customer.companyName || customer.customerName || 'Customer'}</PageTitle>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${customer.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{customer.status || 'Status not recorded'}</span>
               </div>
               <p className="mt-1 text-sm text-slate-500">{customer.customerId || 'No customer code'} <span className="px-1">·</span> {customer.industry || 'Nature of business not recorded'}</p>
             </div>
           </div>
           <div className="rounded-lg bg-[#F8F7F3] px-4 py-3 text-sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Approval Status</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Approval status</p>
             <p className="mt-1 font-semibold text-slate-700">Not tracked for customers</p>
           </div>
         </div>
         <div className="mt-6 grid gap-x-6 gap-y-4 border-t border-[#EEEAE1] pt-5 sm:grid-cols-2 xl:grid-cols-4">
-          <Info icon={UserRound} label="Customer Name" value={customer.customerName || customer.contacts?.[0]?.name} />
-          <Info icon={Mail} label="Email Address" value={customer.email || customer.contacts?.[0]?.email} />
-          <Info icon={Phone} label="Phone Number" value={customer.phone || customer.contacts?.[0]?.phone} />
-          <Info icon={Users} label="Account Manager" value={assignedNames} />
-          <Info icon={UserRound} label="Created By" value={customer.createdBy} />
-          <Info icon={CalendarDays} label="Created Date" value={formatDate(customer.createdAt)} />
-          <Info icon={Users} label="Assigned To" value={assignedNames} />
-          <Info icon={CalendarDays} label="Assigned Date" value={formatDate(customer.assignmentHistory?.at(-1)?.assignedAt)} />
+          <Info icon={UserRound} label="Customer name" value={customer.customerName || customer.contacts?.[0]?.name} />
+          <Info icon={Mail} label="Email address" value={customer.email || customer.contacts?.[0]?.email} />
+          <Info icon={Phone} label="Phone number" value={customer.phone || customer.contacts?.[0]?.phone} />
+          <Info icon={Users} label="Account manager" value={assignedNames} />
+          <Info icon={UserRound} label="Created by" value={customer.createdBy} />
+          <Info icon={CalendarDays} label="Created date" value={formatDate(customer.createdAt)} />
+          <Info icon={Users} label="Assigned to" value={assignedNames} />
+          <Info icon={CalendarDays} label="Assigned date" value={formatDate(customer.assignmentHistory?.at(-1)?.assignedAt)} />
         </div>
       </section>
 
@@ -253,7 +254,7 @@ export default function CustomerDetailsPage() {
         <nav className="flex gap-1 overflow-x-auto border-b border-[#EEEAE1] px-2 pt-2" aria-label="Customer detail sections">
           {TABS.map((tab) => (
             <button key={tab} type="button" onClick={() => setActiveTab(tab)} className={`whitespace-nowrap rounded-t-lg px-4 py-3 text-sm font-semibold transition ${activeTab === tab ? 'border-b-2 border-slate-900 text-slate-900' : 'text-slate-500 hover:bg-[#F8F7F3] hover:text-slate-800'}`} aria-current={activeTab === tab ? 'page' : undefined}>
-              {tab}
+              {tab === 'Assignment History' ? 'Assignment history' : tab}
             </button>
           ))}
         </nav>
@@ -278,7 +279,7 @@ export default function CustomerDetailsPage() {
           {activeTab === 'Notes' && (
             <div className="mx-auto max-w-3xl space-y-4">
               <div className="flex items-center justify-between gap-3">
-                <div><h2 className="text-lg font-semibold text-slate-900">Customer Notes</h2><p className="text-sm text-slate-500">This customer record stores one editable notes field.</p></div>
+                <div><h2 className="text-lg font-semibold text-slate-900">Customer notes</h2><p className="text-sm text-slate-500">This customer record stores one editable notes field.</p></div>
                 {canEdit && <button type="button" onClick={() => void saveNotes()} disabled={isSavingNotes || notesDraft === (customer.notes || '')} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><Save className="h-4 w-4" />{isSavingNotes ? 'Saving…' : 'Save Notes'}</button>}
               </div>
               <textarea value={notesDraft} onChange={(event) => setNotesDraft(event.target.value)} rows={5} aria-label="Customer notes" readOnly={!canEdit} className="w-full rounded-lg border border-[#DED9CD] p-3 text-sm text-slate-800 outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200 read-only:bg-slate-50" placeholder="No customer notes recorded." />
@@ -303,7 +304,7 @@ export default function CustomerDetailsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !isAssigning) setShowAssignment(false) }}>
           <section role="dialog" aria-modal="true" aria-labelledby="assign-customer-title" className="w-full max-w-lg rounded-xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between">
-              <div><h2 id="assign-customer-title" className="text-lg font-bold text-slate-900">Assign Customer</h2><p className="mt-1 text-sm text-slate-500">{customer.companyName}</p></div>
+              <div><h2 id="assign-customer-title" className="text-lg font-bold text-slate-900">Assign customer</h2><p className="mt-1 text-sm text-slate-500">{customer.companyName}</p></div>
               <button type="button" onClick={() => setShowAssignment(false)} disabled={isAssigning} aria-label="Close assignment dialog" className="rounded p-1 text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
             </div>
             {assignmentError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{assignmentError}</p>}
@@ -350,7 +351,7 @@ function Overview({ details, customer, assignedNames, onTabChange, onQuickAction
   return (
     <div className="space-y-5">
       <div className="grid gap-4 xl:grid-cols-3">
-        <Panel title="Assignment History" action={<button type="button" onClick={() => onTabChange('Assignment History')} className="text-xs font-semibold text-blue-700 hover:underline">View all</button>}>
+        <Panel title="Assignment history" action={<button type="button" onClick={() => onTabChange('Assignment History')} className="text-xs font-semibold text-blue-700 hover:underline">View all</button>}>
           <div className="space-y-2 text-sm">
             <p className="text-slate-700"><span className="font-semibold">Customer Assigned:</span> {assignedNames || 'No employees assigned'}</p>
             <p className="text-slate-700"><span className="font-semibold">Assigned To:</span> {history.at(-1)?.assignedEmployees?.map((employee) => employee.employeeName).filter(Boolean).join(', ') || assignedNames || '—'}</p>
@@ -359,7 +360,7 @@ function Overview({ details, customer, assignedNames, onTabChange, onQuickAction
             <p className="border-t border-[#F0EDE6] pt-2 text-xs text-slate-500"><span className="font-semibold">Customer Profile Created:</span> {customer.createdBy || '—'} · {formatDate(customer.createdAt)}</p>
           </div>
         </Panel>
-        <Panel title="Recent Activity" action={<button type="button" onClick={() => onTabChange('Activities')} className="text-xs font-semibold text-blue-700 hover:underline">View all</button>}>
+        <Panel title="Recent activity" action={<button type="button" onClick={() => onTabChange('Activities')} className="text-xs font-semibold text-blue-700 hover:underline">View all</button>}>
           {details.permissions.activities ? details.activities.slice(0, 3).map((activity) => (
             <div key={activity._id} className="flex justify-between gap-3 border-b border-[#F0EDE6] py-2 last:border-0">
               <div className="min-w-0"><p className="truncate text-sm font-medium text-slate-800">{activity.activityType || 'Activity'}</p><p className="truncate text-xs text-slate-500">{activity.customerRemarks || activity.customerRequirements || activity.response || '—'}</p></div>
@@ -369,20 +370,20 @@ function Overview({ details, customer, assignedNames, onTabChange, onQuickAction
           {details.permissions.activities && !details.activities.length && <EmptyState text="No recent activity." />}
         </Panel>
         <div id="customer-quick-actions">
-          <Panel title="Quick Actions">
+          <Panel title="Quick actions">
             <div className="grid grid-cols-2 gap-2">
-              {hasPermission('activities', 'create') && <QuickAction label="Add New Activity" icon={Plus} onClick={() => onQuickAction('/sales/activities/new')} />}
-              {hasPermission('funnels', 'create') && <QuickAction label="Create New Funnel" icon={BriefcaseBusiness} onClick={() => onQuickAction('/sales/funnels/new')} />}
-              {hasPermission('quotations', 'create') && <QuickAction label="Create New Quotation" icon={FileText} onClick={() => onQuickAction('/sales/quotations')} />}
-              {hasPermission('opf', 'create') && <QuickAction label="Create New OPF" icon={CircleDollarSign} onClick={() => onQuickAction('/sales/opf/new')} />}
-              {canAssign && <QuickAction label="Assign Customer" icon={Users} onClick={onAssign} />}
-              {canEdit && <QuickAction label="Edit Customer" icon={Pencil} onClick={onEdit} />}
+              {hasPermission('activities', 'create') && <QuickAction label="Add new activity" icon={Plus} onClick={() => onQuickAction('/sales/activities/new')} />}
+              {hasPermission('funnels', 'create') && <QuickAction label="Create new funnel" icon={BriefcaseBusiness} onClick={() => onQuickAction('/sales/funnels/new')} />}
+              {hasPermission('quotations', 'create') && <QuickAction label="Create new quotation" icon={FileText} onClick={() => onQuickAction('/sales/quotations')} />}
+              {hasPermission('opf', 'create') && <QuickAction label="Create new OPF" icon={CircleDollarSign} onClick={() => onQuickAction('/sales/opf/new')} />}
+              {canAssign && <QuickAction label="Assign customer" icon={Users} onClick={onAssign} />}
+              {canEdit && <QuickAction label="Edit customer" icon={Pencil} onClick={onEdit} />}
             </div>
           </Panel>
         </div>
       </div>
 
-      <Panel title="Sales Progress" subtitle="Customer-related record counts by sales stage">
+      <Panel title="Sales progress" subtitle="Customer-related record counts by sales stage">
         <div className="grid gap-3 sm:grid-cols-4">
           {stages.map((stage, index) => (
             <div key={stage.label} className="relative rounded-lg bg-[#F8F7F3] p-4">
@@ -396,25 +397,25 @@ function Overview({ details, customer, assignedNames, onTabChange, onQuickAction
       </Panel>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Top Products by Deals" action={<button type="button" onClick={() => onTabChange('OPF')} className="text-xs font-semibold text-blue-700 hover:underline">View All Products</button>}>
+        <Panel title="Top products by deals" action={<button type="button" onClick={() => onTabChange('OPF')} className="text-xs font-semibold text-blue-700 hover:underline">View All Products</button>}>
           {!details.permissions.opf ? <EmptyState text="You do not have permission to view customer deals." /> : details.topProducts.length ? <div className="space-y-3">{details.topProducts.map((item) => <div key={item.product} className="flex items-center justify-between gap-3 text-sm"><span className="truncate font-medium text-slate-800">{item.product}</span><span className="rounded-full bg-[#F0EEE8] px-2.5 py-1 text-xs font-semibold text-slate-700">{item.deals} {item.deals === 1 ? 'deal' : 'deals'}</span></div>)}</div> : <EmptyState text="No closed-deal products are recorded for this customer." />}
         </Panel>
-        <Panel title="Customer Information">
+        <Panel title="Customer information">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Info icon={CalendarDays} label="Customer Since" value={formatDate(customer.createdAt)} />
-            <Info icon={Mail} label="Customer Email ID" value={customer.email || customer.contacts?.[0]?.email} />
-            <Info icon={Phone} label="Phone Number" value={customer.phone || customer.contacts?.[0]?.phone} />
-            <Info icon={Check} label="Deal Conversion" value={details.permissions.funnels ? `${details.statistics.closedDeals} / ${details.statistics.funnels} closed (${details.statistics.dealConversion.toFixed(1)}%)` : 'Restricted'} />
+            <Info icon={CalendarDays} label="Customer since" value={formatDate(customer.createdAt)} />
+            <Info icon={Mail} label="Customer email ID" value={customer.email || customer.contacts?.[0]?.email} />
+            <Info icon={Phone} label="Phone number" value={customer.phone || customer.contacts?.[0]?.phone} />
+            <Info icon={Check} label="Deal conversion" value={details.permissions.funnels ? `${details.statistics.closedDeals} / ${details.statistics.funnels} closed (${details.statistics.dealConversion.toFixed(1)}%)` : 'Restricted'} />
             <Info icon={BriefcaseBusiness} label="Company" value={customer.companyName} />
-            <Info icon={FileText} label="Nature of Business" value={customer.industry} />
-            <Info icon={FileText} label="Account Type" value={customer.accountType} />
-            <Info icon={MapPin} label="GST Number" value={customer.gstNumber} />
+            <Info icon={FileText} label="Nature of business" value={customer.industry} />
+            <Info icon={FileText} label="Account type" value={customer.accountType} />
+            <Info icon={MapPin} label="GST number" value={customer.gstNumber} />
           </div>
         </Panel>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <AddressCard title="Communication Address" address={customer.billToAddress} email={customer.email} />
-        <AddressCard title="Shipping Address" address={customer.shipToSameAsBilling ? customer.billToAddress : customer.shipToAddress} email={customer.email} />
+        <AddressCard title="Communication address" address={customer.billToAddress} email={customer.email} />
+        <AddressCard title="Shipping address" address={customer.shipToSameAsBilling ? customer.billToAddress : customer.shipToAddress} email={customer.email} />
       </div>
     </div>
   )
@@ -433,25 +434,25 @@ function ActivityList({ details }: { details: CustomerDetails }) {
 function LeadList({ title, rows, allowed, emptyText }: { title: string; rows: CustomerDetails['funnels']; allowed: boolean; emptyText: string }) {
   if (!allowed) return <EmptyState text="You do not have permission to view funnels." />
   if (!rows.length) return <EmptyState text={emptyText} />
-  return <RecordTable title={title} headers={['Lead / Funnel', 'Customer', 'Stage', 'Assigned To', 'Date']} rows={rows.map((row) => [row.leadId || row._id, row.companyName || '—', row.quotationDetails?.stage || row.leadStatus || '—', row.assignedTo || '—', formatDate(row.createdDate)])} />
+  return <RecordTable title={title} headers={['Lead / funnel', 'Customer', 'Stage', 'Assigned to', 'Date']} rows={rows.map((row) => [row.leadId || row._id, row.companyName || '—', row.quotationDetails?.stage || row.leadStatus || '—', row.assignedTo || '—', formatDate(row.createdDate)])} />
 }
 
 function QuotationList({ details }: { details: CustomerDetails }) {
   if (!details.permissions.quotations) return <EmptyState text="You do not have permission to view quotations." />
   if (!details.quotations.length) return <EmptyState text="No quotations are associated with this customer." />
-  return <RecordTable title="Quotations" headers={['Quotation Number', 'Date', 'Amount', 'Status']} rows={details.quotations.map((quote) => [quote.quotationId || '—', formatDate(quote.createdDate), currency.format(Number(quote.quotationDetails?.revenue ?? quote.quotationDetails?.value ?? 0)), quote.quotationDetails?.stage || quote.leadStatus || '—'])} />
+  return <RecordTable title="Quotations" headers={['Quotation number', 'Date', 'Amount', 'Status']} rows={details.quotations.map((quote) => [quote.quotationId || '—', formatDate(quote.createdDate), currency.format(Number(quote.quotationDetails?.revenue ?? quote.quotationDetails?.value ?? 0)), quote.quotationDetails?.stage || quote.leadStatus || '—'])} />
 }
 
 function OPFList({ details }: { details: CustomerDetails }) {
   if (!details.permissions.opf) return <EmptyState text="You do not have permission to view OPFs." />
   if (!details.opfs.length) return <EmptyState text="No OPFs are associated with this customer." />
-  return <RecordTable title="Order Processing Forms" headers={['OPF Number', 'Quotation', 'Date', 'Amount', 'Status']} rows={details.opfs.map((opf) => [opf.opfNo || '—', opf.quotationNumber || '—', formatDate(opf.createdDate || opf.createdAt), currency.format(opf.revenue ?? (Number(opf.quantity || 0) * Number(opf.unitPrice || 0) + Number(opf.serviceCost || 0) + Number(opf.freightCost || 0))), opf.approvalStatus || '—'])} />
+  return <RecordTable title="Order processing forms" headers={['OPF number', 'Quotation', 'Date', 'Amount', 'Status']} rows={details.opfs.map((opf) => [opf.opfNo || '—', opf.quotationNumber || '—', formatDate(opf.createdDate || opf.createdAt), currency.format(opf.revenue ?? (Number(opf.quantity || 0) * Number(opf.unitPrice || 0) + Number(opf.serviceCost || 0) + Number(opf.freightCost || 0))), opf.approvalStatus || '—'])} />
 }
 
 function AssignmentHistory({ customer }: { customer: CustomerApiRecord }) {
   const history = [...(customer.assignmentHistory || [])].reverse()
   if (!history.length) return <EmptyState text="No assignment history was stored for this customer before assignment tracking became available." />
-  return <RecordTable title="Assignment History" headers={['Previous Assigned Employee(s)', 'Newly Assigned Employee(s)', 'Assigned By', 'Assignment Date']} rows={history.map((entry) => [
+  return <RecordTable title="Assignment history" headers={['Previous assigned employee(s)', 'Newly assigned employee(s)', 'Assigned by', 'Assignment date']} rows={history.map((entry) => [
     (entry.previousEmployees || []).map((employee) => employee.employeeName).filter(Boolean).join(', ') || 'Unassigned',
     (entry.assignedEmployees || []).map((employee) => employee.employeeName).filter(Boolean).join(', ') || 'Unassigned',
     entry.assignedBy || '—',
@@ -463,7 +464,7 @@ function Documents({ customer, canUpload, isUploading, onUpload }: { customer: C
   const documents = customer.documents || []
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 className="text-lg font-semibold text-slate-900">Customer Documents</h2><p className="text-sm text-slate-500">{documents.length} document{documents.length === 1 ? '' : 's'}</p></div>
+      <div><h2 className="text-lg font-semibold text-slate-900">Customer documents</h2><p className="text-sm text-slate-500">{documents.length} document{documents.length === 1 ? '' : 's'}</p></div>
       {canUpload && <label className={`inline-flex cursor-pointer items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white ${isUploading ? 'opacity-50' : 'hover:bg-slate-700'}`}>
         <Plus className="h-4 w-4" />{isUploading ? 'Uploading…' : 'Upload Documents'}
         <input type="file" multiple disabled={isUploading} className="sr-only" onChange={(event) => { const files = Array.from(event.target.files || []); if (files.length) void onUpload(files); event.target.value = '' }} />

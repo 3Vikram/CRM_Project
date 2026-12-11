@@ -3,39 +3,61 @@ const Employee = require('../models/Employee');
 const Counter = require('../models/Counter');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch, escapeRegex } = require('../utils/queryUtils');
 const { creatorFields, resolveCreatorNames } = require('../utils/accessScope');
+const { getEmployeePermissions } = require('../utils/employeePermissions');
 
-const permissionModules = [
-  'customers', 'contacts', 'leads', 'activities', 'mailCampaign', 'suppliers',
-  'quotations', 'opf', 'calendar', 'funnels', 'renewals', 'reports', 'dataAdmin',
-  'employees', 'companyProfiles', 'inventory', 'purchaseOrders', 'dcTracking', 'billSale',
-];
+const duplicateEmployeeResponses = {
+  email: {
+    code: 'DUPLICATE_EMPLOYEE_EMAIL',
+    message: 'An employee account with this email address already exists. Please use a different email address.',
+  },
+  employeeId: {
+    code: 'DUPLICATE_EMPLOYEE_ID',
+    message: 'This Official Employee ID is already registered. Please enter a different Employee ID.',
+  },
+  conflict: {
+    code: 'EMPLOYEE_CONFLICT',
+    message: 'The employee record conflicts with existing data. Please review the details and try again.',
+  },
+};
 
-const defaultPermissions = () => ({
-  dashboard: false,
-  ...Object.fromEntries(permissionModules.map((moduleName) => [moduleName, {
-    view: false,
-    create: false,
-    edit: false,
-    delete: false,
-  }])),
-});
+const duplicateEmployeeField = (error) => {
+  const fields = Object.keys(error.keyPattern || error.keyValue || {});
+  if (fields.includes('email') || /email_1/.test(error.message || '')) return 'email';
+  if (
+    fields.includes('employeeCode')
+    || fields.includes('officialEmployeeId')
+    || /(?:employeeCode|officialEmployeeId)_1/.test(error.message || '')
+  ) {
+    return 'employeeId';
+  }
+  return null;
+};
 
-const normalizePermissionBlock = (value = {}) => {
-  const source = value && typeof value === 'object' ? value : {};
-  const normalized = defaultPermissions();
-  normalized.dashboard = Boolean(source.dashboard ?? false);
+const normalizeSelections = (value) => (
+  (Array.isArray(value) ? value : value ? [value] : [])
+    .map((item) => String(item).trim().toLowerCase().replace(/[^a-z0-9]/g, ''))
+    .filter(Boolean)
+    .sort()
+);
 
-  permissionModules.forEach((moduleName) => {
-    const block = source[moduleName] && typeof source[moduleName] === 'object' ? source[moduleName] : {};
-    normalized[moduleName] = {
-      view: Boolean(block.view ?? false),
-      create: Boolean(block.create ?? false),
-      edit: Boolean(block.edit ?? false),
-      delete: Boolean(block.delete ?? false),
-    };
+const sameSelections = (first, second) => (
+  JSON.stringify(normalizeSelections(first)) === JSON.stringify(normalizeSelections(second))
+);
+
+const logEmployeePermissionSave = (operation, employee) => {
+  if (process.env.NODE_ENV === 'production') return;
+
+  const permissions = getEmployeePermissions(employee);
+  console.debug(`[Sales employee ${operation} permission diagnostic]`, {
+    moduleSelectionType: Array.isArray(employee.modulesOption) ? 'array' : typeof employee.modulesOption,
+    crudSelectionType: Array.isArray(employee.crudOption) ? 'array' : typeof employee.crudOption,
+    modulesOption: employee.modulesOption || [],
+    crudOption: employee.crudOption || [],
+    dashboard: permissions.dashboard,
+    viewModules: Object.entries(permissions)
+      .filter(([moduleName, value]) => moduleName !== 'dashboard' && value?.view === true)
+      .map(([moduleName]) => moduleName),
   });
-
-  return normalized;
 };
 
 const normaliseEmployeePayload = (body = {}) => {
@@ -61,6 +83,8 @@ const normaliseEmployeePayload = (body = {}) => {
   const employeeCode = payload.employeeCode || payload.officialEmployeeId || '';
   const email = payload.email || payload.emailId || '';
   const phone = payload.phone || payload.contactNo || '';
+  const crudOption = Array.isArray(payload.crudOption) ? payload.crudOption : (payload.crudOption ? [payload.crudOption] : []);
+  const modulesOption = Array.isArray(payload.modulesOption) ? payload.modulesOption : (payload.modulesOption ? [payload.modulesOption] : []);
 
   const next = {
     employeeCode: employeeCode ? String(employeeCode).trim().toUpperCase() : undefined,
@@ -81,13 +105,13 @@ const normaliseEmployeePayload = (body = {}) => {
     reportingTo: payload.reportingTo ? String(payload.reportingTo).trim() : '',
     orderApprovalTo: payload.orderApprovalTo ? String(payload.orderApprovalTo).trim() : '',
     branchCode: payload.branchCode ? String(payload.branchCode).trim() : '',
-    crudOption: Array.isArray(payload.crudOption) ? payload.crudOption : (payload.crudOption ? [payload.crudOption] : []),
-    modulesOption: Array.isArray(payload.modulesOption) ? payload.modulesOption : (payload.modulesOption ? [payload.modulesOption] : []),
+    crudOption,
+    modulesOption,
     address: payload.address ? String(payload.address).trim() : '',
     notes: payload.notes ? String(payload.notes).trim() : '',
     createdBy: payload.createdBy ? String(payload.createdBy).trim() : 'Admin',
     createdById: payload.createdById ? String(payload.createdById).trim() : '',
-    permissions: normalizePermissionBlock(payload.permissions || defaultPermissions()),
+    permissions: getEmployeePermissions({ crudOption, modulesOption }),
   };
 
   if (payload.password) {
@@ -118,6 +142,8 @@ const hashEmployeePassword = async (password) => {
 
 const serializeEmployee = (employee) => {
   const source = employee && employee.toObject ? employee.toObject() : employee || {};
+  const crudOption = Array.isArray(source.crudOption) ? source.crudOption : [];
+  const modulesOption = Array.isArray(source.modulesOption) ? source.modulesOption : [];
   return {
     _id: source._id ? String(source._id) : '',
     employeeCode: source.employeeCode || '',
@@ -141,9 +167,9 @@ const serializeEmployee = (employee) => {
     notes: source.notes || '',
     createdBy: source.createdBy || 'Admin',
     createdById: source.createdById || '',
-    crudOption: Array.isArray(source.crudOption) ? source.crudOption : [],
-    modulesOption: Array.isArray(source.modulesOption) ? source.modulesOption : [],
-    permissions: normalizePermissionBlock(source.permissions || defaultPermissions()),
+    crudOption,
+    modulesOption,
+    permissions: getEmployeePermissions({ crudOption, modulesOption }),
     createdAt: source.createdAt || null,
     updatedAt: source.updatedAt || null,
   };
@@ -216,9 +242,19 @@ exports.getEmployeeById = async (req, res) => {
 
 exports.createEmployee = async (req, res) => {
   try {
+    if (req.user?.role !== 'admin' && (
+      normalizeSelections(req.body?.crudOption).length > 0
+      || normalizeSelections(req.body?.modulesOption).length > 0
+    )) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only an administrator can assign employee module permissions.',
+      });
+    }
+
     const employeeInput = req.user?.role === 'admin'
       ? req.body
-      : { ...req.body, crudOption: [], modulesOption: [], permissions: defaultPermissions() };
+      : { ...req.body, crudOption: [], modulesOption: [] };
     const payload = normaliseEmployeePayload(employeeInput);
     Object.assign(payload, creatorFields(req));
     if (!payload.employeeName || !payload.email) {
@@ -226,6 +262,25 @@ exports.createEmployee = async (req, res) => {
     }
     if (!payload.password || !String(payload.password).trim()) {
       return res.status(400).json({ success: false, message: 'Employee password is required.' });
+    }
+
+    const [existingEmail, existingEmployeeId] = await Promise.all([
+      Employee.exists({ email: payload.email }),
+      payload.officialEmployeeId
+        ? Employee.exists({
+          $or: [
+            { employeeCode: payload.employeeCode },
+            { officialEmployeeId: payload.officialEmployeeId },
+          ],
+        })
+        : Promise.resolve(null),
+    ]);
+
+    if (existingEmail) {
+      return res.status(409).json({ success: false, ...duplicateEmployeeResponses.email });
+    }
+    if (existingEmployeeId) {
+      return res.status(409).json({ success: false, ...duplicateEmployeeResponses.employeeId });
     }
 
     payload.passwordHash = await hashEmployeePassword(payload.password);
@@ -237,6 +292,7 @@ exports.createEmployee = async (req, res) => {
     }
 
     const employee = await Employee.create(payload);
+    logEmployeePermissionSave('create', employee);
     res.status(201).json({ success: true, message: 'Employee created successfully.', data: serializeEmployee(employee) });
   } catch (error) {
     if (error.name === 'ValidationError') {
@@ -244,7 +300,11 @@ exports.createEmployee = async (req, res) => {
       return res.status(400).json({ success: false, message: messages.join(', ') });
     }
     if (error.code === 11000) {
-      return res.status(409).json({ success: false, message: 'An employee with this email or code already exists.' });
+      const duplicateField = duplicateEmployeeField(error);
+      return res.status(409).json({
+        success: false,
+        ...(duplicateField ? duplicateEmployeeResponses[duplicateField] : duplicateEmployeeResponses.conflict),
+      });
     }
     res.status(500).json({ success: false, message: error.message || 'Unable to create employee.' });
   }
@@ -255,17 +315,33 @@ exports.updateEmployee = async (req, res) => {
     let employeeInput = req.body;
     if (req.user?.role !== 'admin') {
       const currentEmployee = await Employee.findById(req.params.id)
-        .select('crudOption modulesOption permissions role status')
+        .select('crudOption modulesOption role status')
         .lean();
       if (!currentEmployee) {
         return res.status(404).json({ success: false, message: 'Employee not found.' });
+      }
+
+      const submittedPermissions = normaliseEmployeePayload(req.body);
+      if (
+        (
+          Object.prototype.hasOwnProperty.call(req.body, 'crudOption')
+          && !sameSelections(submittedPermissions.crudOption, currentEmployee.crudOption)
+        )
+        || (
+          Object.prototype.hasOwnProperty.call(req.body, 'modulesOption')
+          && !sameSelections(submittedPermissions.modulesOption, currentEmployee.modulesOption)
+        )
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: 'Only an administrator can change employee module permissions.',
+        });
       }
 
       employeeInput = {
         ...req.body,
         crudOption: currentEmployee.crudOption,
         modulesOption: currentEmployee.modulesOption,
-        permissions: currentEmployee.permissions,
         role: currentEmployee.role,
         status: currentEmployee.status,
       };
@@ -289,6 +365,7 @@ exports.updateEmployee = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Employee not found.' });
     }
 
+    logEmployeePermissionSave('update', employee);
     res.status(200).json({ success: true, message: 'Employee updated successfully.', data: serializeEmployee(employee) });
   } catch (error) {
     if (error.name === 'ValidationError') {

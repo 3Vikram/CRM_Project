@@ -664,10 +664,14 @@ exports.getCustomers = async (req, res) => {
     const searchValue = regexFromSearch(search);
     if (searchValue) {
       query.$or = [
+        { customerId: searchValue },
         { customerName: searchValue },
         { companyName: searchValue },
         { email: searchValue },
         { phone: searchValue },
+        { 'contacts.name': searchValue },
+        { 'contacts.email': searchValue },
+        { 'contacts.phone': searchValue },
       ];
     }
 

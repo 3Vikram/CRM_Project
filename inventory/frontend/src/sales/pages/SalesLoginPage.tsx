@@ -5,7 +5,7 @@ import { Eye, EyeOff } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import synovLogo from '../assets.png'
-import { setStoredAuth } from '@/sales/lib/auth'
+import { getStoredAuth, setStoredAuth } from '@/sales/lib/auth'
 
 const SALES_AUTH_KEY = 'sales_logged_in'
 const API_BASE_URL = '/api';
@@ -40,6 +40,23 @@ const firstAccessiblePath = (permissions?: Record<string, unknown>) => {
   })?.[1] || '/sales/access-denied'
 }
 
+const getPermissionDiagnostic = (permissions: unknown) => {
+  const source = permissions && typeof permissions === 'object'
+    ? permissions as Record<string, unknown>
+    : null
+  const viewModules = source
+    ? Object.entries(source)
+      .filter(([, value]) => value && typeof value === 'object' && (value as { view?: unknown }).view === true)
+      .map(([moduleName]) => moduleName)
+    : []
+
+  return {
+    permissionShape: Array.isArray(permissions) ? 'array' : typeof permissions,
+    dashboard: source?.dashboard,
+    viewModules,
+  }
+}
+
 export default function SalesLoginPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
@@ -70,11 +87,21 @@ export default function SalesLoginPage() {
         setError(response.data?.message || 'Invalid email or password')
         return
       }
-      setStoredAuth({ token: response.data.token, user: response.data.user }, false)
-      localStorage.setItem(SALES_AUTH_KEY, 'true')
-      const destination = response.data.user.role === 'admin'
+      const loginUser = response.data.user
+      const permissions = loginUser.permissions as Record<string, unknown> | undefined
+      const destination = loginUser.role === 'admin'
         ? '/sales/dashboard'
-        : firstAccessiblePath(response.data.user.permissions as Record<string, unknown> | undefined)
+        : firstAccessiblePath(permissions)
+      setStoredAuth({ token: response.data.token, user: loginUser }, false)
+      localStorage.setItem(SALES_AUTH_KEY, 'true')
+      if (import.meta.env.DEV) {
+        console.debug('[Sales auth diagnostic]', {
+          endpoint: '/api/auth/employee-login',
+          response: getPermissionDiagnostic(permissions),
+          stored: getPermissionDiagnostic(getStoredAuth()?.user.permissions),
+          destination,
+        })
+      }
       navigate(destination, { replace: true })
     } catch (loginError) {
       if (axios.isAxiosError(loginError)) {

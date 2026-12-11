@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
@@ -57,7 +58,7 @@ const PAGE_SIZE = 8
 const tableCellClass = 'px-4 py-3 border-r border-[#D1D5DB]'
 
 export default function LeadsPage({
-  pageTitle = 'Lead Management',
+  pageTitle = 'Leads',
   initialStatusFilter = 'all',
   addButtonLabel = 'Add Lead',
   onAddButtonClick,
@@ -240,7 +241,7 @@ export default function LeadsPage({
       
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="crm-page-heading">{pageTitle}</h1>
+          <PageTitle>{pageTitle}</PageTitle>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {showAddButton && <PermissionGate moduleName="leads" action="create">
@@ -259,16 +260,16 @@ export default function LeadsPage({
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard labelClassName="stat-card-label-increased" icon={BarChart3} label="Total Leads" value={metrics.total} description="All leads in the CRM" iconBg="bg-blue-100" iconColor="text-blue-700" />
-        <StatCard labelClassName="stat-card-label-increased" icon={Sparkles} label="New Leads Today" value={metrics.newToday} description="Freshly created today" iconBg="bg-emerald-100" iconColor="text-emerald-700" />
+        <StatCard labelClassName="stat-card-label-increased" icon={BarChart3} label="Total leads" value={metrics.total} description="All leads in the CRM" iconBg="bg-blue-100" iconColor="text-blue-700" />
+        <StatCard labelClassName="stat-card-label-increased" icon={Sparkles} label="New leads today" value={metrics.newToday} description="Freshly created today" iconBg="bg-emerald-100" iconColor="text-emerald-700" />
         {/* <StatCard icon={Clock3} label="Pending Leads" value={metrics.pending} description="Awaiting attention" iconBg="bg-amber-100" iconColor="text-amber-700" /> */}
         {/* <StatCard icon={Flame} label="Hot Leads" value={metrics.hot} description="Score above 80" iconBg="bg-rose-100" iconColor="text-rose-700" /> */}
-        <StatCard labelClassName="stat-card-label-increased" icon={RefreshCw} label="Follow-ups Today" value={metrics.followUps} description="Scheduled follow ups" iconBg="bg-violet-100" iconColor="text-violet-700" />
-        <StatCard labelClassName="stat-card-label-increased" icon={Activity} label="Total Activities Generated" value={metrics.activities} description="Tracked events" iconBg="bg-sky-100" iconColor="text-sky-700" />
-        <StatCard labelClassName="stat-card-label-increased" icon={Users} label="Total Funnels Generated" value={metrics.funnels} description="Qualified pipeline" iconBg="bg-indigo-100" iconColor="text-indigo-700" />
-        <StatCard labelClassName="stat-card-label-increased" icon={FileText} label="Total Quotations Generated" value={metrics.quotations} description="Proposals sent" iconBg="bg-purple-100" iconColor="text-purple-700" />
-        <StatCard labelClassName="stat-card-label-increased" icon={CheckCircle2} label="Converted Leads" value={metrics.converted} description="Won customers" iconBg="bg-green-100" iconColor="text-green-700" />
-        <StatCard labelClassName="stat-card-label-increased" icon={XCircle} label="Scrapped Leads" value={metrics.scrapped} description="Closed as lost" iconBg="bg-gray-100" iconColor="text-gray-700" />
+        <StatCard labelClassName="stat-card-label-increased" icon={RefreshCw} label="Follow-ups today" value={metrics.followUps} description="Scheduled follow ups" iconBg="bg-violet-100" iconColor="text-violet-700" />
+        <StatCard labelClassName="stat-card-label-increased" icon={Activity} label="Total activities generated" value={metrics.activities} description="Tracked events" iconBg="bg-sky-100" iconColor="text-sky-700" />
+        <StatCard labelClassName="stat-card-label-increased" icon={Users} label="Total funnels generated" value={metrics.funnels} description="Qualified pipeline" iconBg="bg-indigo-100" iconColor="text-indigo-700" />
+        <StatCard labelClassName="stat-card-label-increased" icon={FileText} label="Total quotations generated" value={metrics.quotations} description="Proposals sent" iconBg="bg-purple-100" iconColor="text-purple-700" />
+        <StatCard labelClassName="stat-card-label-increased" icon={CheckCircle2} label="Converted leads" value={metrics.converted} description="Won customers" iconBg="bg-green-100" iconColor="text-green-700" />
+        <StatCard labelClassName="stat-card-label-increased" icon={XCircle} label="Scrapped leads" value={metrics.scrapped} description="Closed as lost" iconBg="bg-gray-100" iconColor="text-gray-700" />
       </div>
 
       <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
@@ -284,7 +285,7 @@ export default function LeadsPage({
             <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Source</span>
             <select className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}>
               <option value="all">All</option>
-              <option value="Mail Campaign">Mail Campaign</option>
+              <option value="Mail Campaign">Mail campaign</option>
               <option value="Manual">Manual</option>
               <option value="Website">Website</option>
               <option value="Referral">Referral</option>
@@ -302,7 +303,7 @@ export default function LeadsPage({
                   <th className={tableCellClass}>Contact</th>
                   <th className={tableCellClass}>Email</th>
                   <th className={tableCellClass}>Source</th>
-                  <th className={tableCellClass}>Assigned To</th>
+                  <th className={tableCellClass}>Assigned to</th>
                   <th className={tableCellClass}>Action</th>
                 </tr>
               </thead>
@@ -409,9 +410,9 @@ export default function LeadsPage({
             aria-modal="true"
             aria-labelledby="schedule-follow-up-title"
           >
-            <h2 id="schedule-follow-up-title" className="text-lg font-semibold text-gray-900">Schedule Follow-up</h2>
+            <h2 id="schedule-follow-up-title" className="text-lg font-semibold text-gray-900">Schedule follow-up</h2>
             <p className="mt-2 text-sm text-gray-600">Please select the date for the next follow-up.</p>
-            <label htmlFor="follow-up-date" className="mt-5 block text-sm font-medium text-gray-700">Follow-up Date</label>
+            <label htmlFor="follow-up-date" className="mt-5 block text-sm font-medium text-gray-700">Follow-up date</label>
             <div className="relative mt-2">
               <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden="true" />
               <input

@@ -2,15 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Plus, Download, Eye, Pencil, Trash2, UserCog } from 'lucide-react'
+import { Search, Plus, Eye, Pencil, Trash2, UserCog } from 'lucide-react'
 import { Modal } from '@/sales/components/modal'
 import { Toast } from '@/sales/components/toast'
 import { deleteEmployee, fetchEmployees, type EmployeeRecord } from '@/sales/lib/employeeApi'
 import { PermissionGate } from '@/sales/components/PermissionGate'
 import { ActionMenu } from '@/sales/components/ActionMenu'
-import { downloadExcelReport } from '@/lib/downloadExcelReport'
-import { toExcelDate } from '@/sales/lib/excelFormat'
-import { PageFilters, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterValues } from '@/sales/components/PageFilters'
 import {
   clearInventorySession,
   getInventorySessionToken,
@@ -289,6 +287,7 @@ export default function EmployeesPage() {
   const [toastType, setToastType] = useState<'success' | 'error' | 'info'>('success')
   const [activeModule, setActiveModule] = useState<'sales' | 'inventory' | 'accounts'>('sales')
   const [employeeFilters, setEmployeeFilters] = useState<PageFilterValues>({})
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
 
   const notify = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToastMessage(message)
@@ -361,48 +360,28 @@ export default function EmployeesPage() {
     }
   }
 
-  const handleDownload = async () => {
-    const headers = ['SL No.', 'Official Employee Id', 'Employee Type', 'Full Name', 'Email Id', 'Contact No', 'Designation', 'Department', 'Date of Join', 'Date of Birth', 'Reporting To', 'Branch Code', 'CRUD Option', 'Modules Option']
-    const rows = visibleEmployees.map((employee, index) => [
-      index + 1,
-      String(employee.officialEmployeeId || employee.employeeCode || ''),
-      employee.employeeType || '',
-      employee.employeeName || '',
-      employee.email || '',
-      (employee.contactNo || employee.phone) ? String(employee.contactNo || employee.phone) : '',
-      employee.designation || '',
-      employee.department || '',
-      toExcelDate(employee.dateOfJoin || employee.joiningDate),
-      toExcelDate(employee.dateOfBirth),
-      employee.reportingTo || '',
-      employee.branchCode || '',
-      employee.crudOption?.join(', ') || '',
-      employee.modulesOption?.join(', ') || '',
-    ])
-
-    try {
-      await downloadExcelReport({
-        fileName: 'employee-report.xlsx',
-        sheetName: 'Employees',
-        headers,
-        rows,
-        textColumns: [1, 4, 5, 8, 9, 11],
-        centerColumns: [0, 1, 5, 8, 9, 11],
-        leftColumns: [2, 3, 4, 6, 7, 10, 12, 13],
-        wrapColumns: [3, 4, 6, 7, 10, 12, 13],
-        wideColumns: [3, 4, 10, 12, 13],
-        columnWidths: [8, 18, 22, 32, 34, 18, 24, 24, 14, 14, 28, 16, 36, 36],
-      })
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Unable to download employee report', 'error')
-    }
-  }
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3">
-        <h1 className="crm-page-heading">Employee List</h1>
-        <div className="flex flex-wrap items-center gap-3">
+        <h1 className="crm-page-heading shrink-0">Employee List</h1>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+          {activeModule === 'sales' ? (
+            <>
+              <div className="w-full sm:w-64">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Search"
+                    className="h-10 w-full rounded border border-[#D1D5DB] bg-white py-2 pl-9 pr-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200"
+                  />
+                </div>
+              </div>
+              <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
+            </>
+          ) : null}
           <div aria-label="Employee module" className="inline-flex rounded border border-[#D1D5DB] bg-white p-1" role="group">
             {(['sales', 'inventory', 'accounts'] as const).map((module) => (
               <button
@@ -428,25 +407,14 @@ export default function EmployeesPage() {
 
       {activeModule === 'sales' ? (
         <>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <button type="button" className="h-10 rounded border border-[#D1D5DB] bg-white px-3 text-xs font-medium text-slate-700">Copy</button>
-        <button type="button" onClick={() => void handleDownload()} className="h-10 rounded border border-[#D1D5DB] bg-white px-3 text-xs font-medium text-slate-700">CSV</button>
-        <button type="button" className="h-10 rounded border border-[#D1D5DB] bg-white px-3 text-xs font-medium text-slate-700">Print</button>
-        <div className="w-full sm:w-64">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search"
-                className="h-10 w-full rounded border border-[#D1D5DB] bg-white py-2 pl-9 pr-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200"
-              />
-            </div>
-        </div>
-        <PageFilters fields={employeeFilterFields} values={employeeFilters} onApply={setEmployeeFilters} onClear={() => setEmployeeFilters({})} />
-      </div>
-
+      <PageFilters
+        fields={employeeFilterFields}
+        values={employeeFilters}
+        isOpen={isFilterPanelOpen}
+        onApply={setEmployeeFilters}
+        onClear={() => setEmployeeFilters({})}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
       <div className="rounded border border-[#E5E7EB] bg-white shadow-sm">
         {isLoading ? (
           <div className="space-y-2 p-4">

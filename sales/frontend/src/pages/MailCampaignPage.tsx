@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus, Download, Search, Mail, FileText, Clock3, Send } from 'lucide-react'
@@ -93,7 +94,7 @@ export default function MailCampaignPage({ statusFilter }: { statusFilter?: Camp
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="crm-page-heading">{statusFilter ? `${statusFilter} Campaigns` : 'Mail Campaigns'}</h1>
+          <PageTitle>{statusFilter ? `${statusFilter} campaigns` : 'Mail campaigns'}</PageTitle>
         </div>
         <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
           <label className="relative w-full sm:w-56">
@@ -112,10 +113,10 @@ export default function MailCampaignPage({ statusFilter }: { statusFilter?: Camp
 
       {!statusFilter ? (
         <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-          <button type="button" onClick={() => navigate('/sales/mail-campaign')} className="text-left"><StatCard labelClassName="stat-card-label-increased" icon={Mail} label="Total Campaigns" value={stats.total} description="All active campaigns" iconBg="bg-[#F2EFE8]" iconColor="text-[#111827]" /></button>
-          <button type="button" onClick={() => navigate('/sales/mail-campaign/drafts')} className="text-left"><StatCard labelClassName="stat-card-label-increased" icon={FileText} label="Draft Campaigns" value={stats.drafts} description="Saved for later review" iconBg="bg-[#F2EFE8]" iconColor="text-gray-700" /></button>
-          <button type="button" onClick={() => navigate('/sales/mail-campaign/scheduled')} className="text-left"><StatCard labelClassName="stat-card-label-increased" icon={Clock3} label="Scheduled Campaigns" value={stats.scheduled} description="Queued for sending" iconBg="bg-[#F2EFE8]" iconColor="text-amber-700" /></button>
-          <button type="button" onClick={() => navigate('/sales/mail-campaign/sent')} className="text-left"><StatCard labelClassName="stat-card-label-increased" icon={Send} label="Sent Campaigns" value={stats.sent} description="Completed campaigns" iconBg="bg-[#F2EFE8]" iconColor="text-green-700" /></button>
+          <button type="button" onClick={() => navigate('/sales/mail-campaign')} className="text-left"><StatCard labelClassName="stat-card-label-increased" icon={Mail} label="Total campaigns" value={stats.total} description="All active campaigns" iconBg="bg-[#F2EFE8]" iconColor="text-[#111827]" /></button>
+          <button type="button" onClick={() => navigate('/sales/mail-campaign/drafts')} className="text-left"><StatCard labelClassName="stat-card-label-increased" icon={FileText} label="Draft campaigns" value={stats.drafts} description="Saved for later review" iconBg="bg-[#F2EFE8]" iconColor="text-gray-700" /></button>
+          <button type="button" onClick={() => navigate('/sales/mail-campaign/scheduled')} className="text-left"><StatCard labelClassName="stat-card-label-increased" icon={Clock3} label="Scheduled campaigns" value={stats.scheduled} description="Queued for sending" iconBg="bg-[#F2EFE8]" iconColor="text-amber-700" /></button>
+          <button type="button" onClick={() => navigate('/sales/mail-campaign/sent')} className="text-left"><StatCard labelClassName="stat-card-label-increased" icon={Send} label="Sent campaigns" value={stats.sent} description="Completed campaigns" iconBg="bg-[#F2EFE8]" iconColor="text-green-700" /></button>
         </div>
       ) : null}
 
@@ -130,14 +131,14 @@ export default function MailCampaignPage({ statusFilter }: { statusFilter?: Camp
           <table className="w-full min-w-[900px] border-separate border-spacing-0 overflow-hidden rounded-lg border border-[#E5E7EB] text-sm">
             <thead>
               <tr className="text-left text-xs font-semibold uppercase tracking-wider">
-                <th className={`${tableHeaderCellClass} w-[7%] text-center`}>Sl No.</th>
+                <th className={`${tableHeaderCellClass} w-[7%] text-center`}>Sl no.</th>
                 <th className={`${tableHeaderCellClass} w-[12%]`}>Campaign ID</th>
-                <th className={`${tableHeaderCellClass} w-[30%]`}>Campaign Name</th>
+                <th className={`${tableHeaderCellClass} w-[30%]`}>Campaign name</th>
                 <th className={`${tableHeaderCellClass} w-[15%]`}>Date</th>
-                <th className={`${tableHeaderCellClass} w-[9%] text-center`}>View Template</th>
-                <th className={`${tableHeaderCellClass} w-[9%] text-center`}>View Report</th>
-                <th className={`${tableHeaderCellClass} w-[7%] text-center`}>Opens (Total)</th>
-                <th className={`${tableHeaderCellClass} w-[6%] text-center`}>Clicks (Total)</th>
+                <th className={`${tableHeaderCellClass} w-[9%] text-center`}>View template</th>
+                <th className={`${tableHeaderCellClass} w-[9%] text-center`}>View report</th>
+                <th className={`${tableHeaderCellClass} w-[7%] text-center`}>Opens (total)</th>
+                <th className={`${tableHeaderCellClass} w-[6%] text-center`}>Clicks (total)</th>
                 <th className={`${tableHeaderCellClass} w-[8%] text-center`}>Action</th>
               </tr>
             </thead>

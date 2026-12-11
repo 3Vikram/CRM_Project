@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import PageTitle from '@/components/PageTitle'
 import {
   Activity,
   BriefcaseBusiness,
@@ -21,15 +22,15 @@ const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: '
 const compactCurrency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 })
 const number = new Intl.NumberFormat('en-IN')
 const periods: Array<{ value: DashboardPeriod; label: string }> = [
-  { value: 'all', label: 'All Time' },
-  { value: 'month', label: 'This Month' },
-  { value: 'quarter', label: 'This Quarter' },
-  { value: 'year', label: 'This Year' },
+  { value: 'all', label: "All time" },
+  { value: 'month', label: "This month" },
+  { value: 'quarter', label: "This quarter" },
+  { value: 'year', label: "This year" },
 ]
 const followUpFilters = [
   { value: 'all', label: 'All' },
   { value: 'overdue', label: 'Overdue' },
-  { value: 'today', label: 'Due Today' },
+  { value: 'today', label: "Due today" },
   { value: 'upcoming', label: 'Upcoming' },
 ] as const
 const chartColors = ['#3966C8', '#31A3A0', '#E3A546', '#8770C7', '#E5776A', '#4E7A8A', '#759455', '#BD78A0']
@@ -141,7 +142,7 @@ export default function SalesDashboardView({ fetchDashboardData }: {
   const cards = data ? [
     { title: 'Opportunities', metric: data.summary.opportunities, icon: BriefcaseBusiness, color: '#4969C8', href: '/sales/leads', extras: `${number.format(data.summary.opportunities.open)} open` },
     { title: 'Quotations', metric: data.summary.quotations, icon: FileText, color: '#25A19A', href: '/sales/quotations', extras: `${number.format(data.summary.quotations.open)} open` },
-    { title: 'OPFs', metric: data.summary.opfs, icon: Handshake, color: '#9A75C7', href: '/sales/opf', extras: 'Order processing forms' },
+    { title: "Opfs", metric: data.summary.opfs, icon: Handshake, color: '#9A75C7', href: '/sales/opf', extras: 'Order processing forms' },
     { title: 'Meetings', metric: data.summary.meetings, icon: CalendarDays, color: '#D99538', href: '/sales/activities', extras: 'Logged meetings' },
   ] : []
 
@@ -174,7 +175,7 @@ export default function SalesDashboardView({ fetchDashboardData }: {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="mb-1 text-sm font-semibold uppercase tracking-[0.16em] text-[#65718A]">Sales workspace</p>
-          <h1 className="text-3xl font-bold tracking-tight text-[#17233B]">Dashboard</h1>
+          <PageTitle>Sales dashboard</PageTitle>
         </div>
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-2 rounded-xl border border-[#E3E7EF] bg-white px-3 py-2 text-sm text-slate-600 shadow-sm">
@@ -245,7 +246,7 @@ export default function SalesDashboardView({ fetchDashboardData }: {
           </section>
 
           <section className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(310px,1fr)]">
-            <Panel title="Monthly Earning" subtitle="Revenue recorded from order processing forms this month" action={<span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">{new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</span>}>
+            <Panel title="Monthly earning" subtitle="Revenue recorded from order processing forms this month" action={<span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">{new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</span>}>
               <div className="grid items-center gap-6 sm:grid-cols-[minmax(0,1fr)_190px]">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="rounded-xl bg-slate-50 p-4">
@@ -276,7 +277,7 @@ export default function SalesDashboardView({ fetchDashboardData }: {
               </div>
             </Panel>
 
-            <Panel title="Open Tasks" subtitle={`${data.openTasks.length} active task${data.openTasks.length === 1 ? '' : 's'}`} action={<button type="button" onClick={() => navigate('/sales/activities')} className="text-sm font-semibold text-blue-700 hover:underline">View activities</button>}>
+            <Panel title="Open tasks" subtitle={`${data.openTasks.length} active task${data.openTasks.length === 1 ? '' : 's'}`} action={<button type="button" onClick={() => navigate('/sales/activities')} className="text-sm font-semibold text-blue-700 hover:underline">View activities</button>}>
               {data.openTasks.length ? (
                 <div className="divide-y divide-slate-100">
                   {data.openTasks.map((task) => (
@@ -334,7 +335,7 @@ export default function SalesDashboardView({ fetchDashboardData }: {
           </Panel>
 
           <section className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(300px,1fr)]">
-            <Panel title="Revenue vs Margin" subtitle="Monthly closed funnels, created funnels, revenue and margin" action={<span className="text-xs font-medium text-slate-500">{periods.find((option) => option.value === period)?.label}</span>}>
+            <Panel title="Revenue vs margin" subtitle="Monthly closed funnels, created funnels, revenue and margin" action={<span className="text-xs font-medium text-slate-500">{periods.find((option) => option.value === period)?.label}</span>}>
               {revenueRows.length ? (
                 <>
                   <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-slate-600">
@@ -376,7 +377,7 @@ export default function SalesDashboardView({ fetchDashboardData }: {
               ) : <p className="py-10 text-center text-sm text-slate-500">No revenue or funnel data for this period.</p>}
             </Panel>
 
-            <Panel title="OEM Wise Sales Analysis" subtitle="Share of recorded OPF revenue">
+            <Panel title="OEM wise sales analysis" subtitle="Share of recorded OPF revenue">
               {donutTotal > 0 ? (
                 <div className="flex flex-col items-center gap-6 sm:flex-row">
                   <div className="relative h-40 w-40 shrink-0 rounded-full" style={donutStyle}>
@@ -396,17 +397,17 @@ export default function SalesDashboardView({ fetchDashboardData }: {
           </section>
 
           <section className="grid gap-5 xl:grid-cols-3">
-            <Panel title="Top Selling Products" subtitle="OPF revenue share">
+            <Panel title="Top selling products" subtitle="OPF revenue share">
               <ShareList rows={data.analytics.topProducts} emptyLabel="No product sales recorded for this period." />
             </Panel>
-            <Panel title="Today's Activity" subtitle="CRM records created today">
+            <Panel title="Today's activity" subtitle="CRM records created today">
               <div className="grid grid-cols-2 gap-3">
                 {[
                   { label: 'Activities', value: data.analytics.today.activities, icon: Activity },
                   { label: 'Customers', value: data.analytics.today.customers, icon: Users },
                   { label: 'Funnels', value: data.analytics.today.funnels, icon: BriefcaseBusiness },
                   { label: 'Quotations', value: data.analytics.today.quotations, icon: FileText },
-                  { label: 'OPFs', value: data.analytics.today.opfs, icon: Handshake },
+                  { label: "Opfs", value: data.analytics.today.opfs, icon: Handshake },
                 ].map(({ label, value, icon: Icon }) => (
                   <div key={label} className="rounded-xl bg-slate-50 p-3">
                     <Icon className="h-4 w-4 text-[#4969C8]" />
@@ -416,12 +417,12 @@ export default function SalesDashboardView({ fetchDashboardData }: {
                 ))}
               </div>
             </Panel>
-            <Panel title="Top Customers" subtitle="Revenue-based customer share">
+            <Panel title="Top customers" subtitle="Revenue-based customer share">
               <ShareList rows={data.analytics.topCustomers} emptyLabel="No customer revenue recorded for this period." />
             </Panel>
           </section>
 
-          <Panel title="Expected Closures" subtitle="Quotation opportunities with a recorded expected closure date" action={<button type="button" onClick={() => navigate('/sales/quotations')} className="text-sm font-semibold text-blue-700 hover:underline">All quotations</button>}>
+          <Panel title="Expected closures" subtitle="Quotation opportunities with a recorded expected closure date" action={<button type="button" onClick={() => navigate('/sales/quotations')} className="text-sm font-semibold text-blue-700 hover:underline">All quotations</button>}>
             {data.expectedClosures.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[900px] border-separate border-spacing-0 text-left text-sm">

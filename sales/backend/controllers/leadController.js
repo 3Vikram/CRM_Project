@@ -107,11 +107,21 @@ exports.getLeads = async (req, res) => {
     const searchValue = regexFromSearch(search);
     if (searchValue) {
       query.$or = [
+        { leadId: searchValue },
+        { quotationId: searchValue },
+        { customerId: searchValue },
         { companyName: searchValue },
         { contactPerson: searchValue },
         { email: searchValue },
         { mobile: searchValue },
+        { assignedTo: searchValue },
+        { createdBy: searchValue },
+        { leadStatus: searchValue },
         { campaignName: searchValue },
+        { 'quotationDetails.stage': searchValue },
+        { 'quotationDetails.expectedClosure': searchValue },
+        { 'products.productName': searchValue },
+        { 'products.productDescription': searchValue },
       ];
     }
     if (status) query.leadStatus = status;

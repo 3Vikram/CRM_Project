@@ -1,3 +1,4 @@
+import PageTitle from '@/components/PageTitle'
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Download, Plus, Search, X } from 'lucide-react';
@@ -13,12 +14,12 @@ const dateOptions = [
   { value: 'All', label: 'All' },
   { value: 'today', label: 'Today' },
   { value: 'yesterday', label: 'Yesterday' },
-  { value: 'this-week', label: 'This Week' },
-  { value: 'this-month', label: 'This Month' },
-  { value: 'this-quarter', label: 'This Quarter' },
-  { value: 'this-year', label: 'This Year' },
-  { value: 'last-year', label: 'Last Year' },
-  { value: 'custom-date', label: 'Custom Date' },
+  { value: 'this-week', label: "This week" },
+  { value: 'this-month', label: "This month" },
+  { value: 'this-quarter', label: "This quarter" },
+  { value: 'this-year', label: "This year" },
+  { value: 'last-year', label: "Last year" },
+  { value: 'custom-date', label: "Custom date" },
 ];
 const activityStatusOptions = [
   'Open',
@@ -232,10 +233,10 @@ export default function ActivityPage() {
   const tableCellClass = 'px-4 py-3 border-r border-[#D1D5DB]';
 
   return (
-    <div className="space-y-6" style={{ fontFamily: '"Times New Roman", Times, serif' }}>
+    <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="crm-page-heading">Activity Dashboard</h1>
+          <PageTitle>Activities</PageTitle>
           {/* <p className="text-sm text-gray-600">Search, filter, review, and export activity records across the CRM.</p> */}
         </div>
         <div className="flex w-full flex-wrap items-center justify-end gap-2 xl:w-auto">
@@ -257,7 +258,7 @@ export default function ActivityPage() {
       <div className="rounded-lg border border-[#EFECE5] bg-white p-4 shadow-sm">
         <div className="grid gap-3 xl:grid-cols-4">
           <label className="space-y-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created By</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created by</span>
             <select value={createdBy} onChange={(event) => {
               setPage(1);
               setCreatedBy(event.target.value);
@@ -276,7 +277,7 @@ export default function ActivityPage() {
           </label>
 
           <label className="space-y-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Customer Name</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Customer name</span>
             <select value={customerName} onChange={(event) => setCustomerName(event.target.value)} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm">
               <option value="All">All</option>
               {customerOptions.map((option) => <option key={option} value={option}>{option}</option>)}
@@ -284,16 +285,16 @@ export default function ActivityPage() {
           </label>
 
           <label className="space-y-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Follow-up Date</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Follow-up date</span>
             <select value={followUpPreset} onChange={(event) => setFollowUpPreset(event.target.value)} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm">
               {dateOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
 
           <label className="space-y-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Activity Status</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Activity status</span>
             <select value={activityStatus} onChange={(event) => { setActivityStatus(event.target.value); setPage(1); }} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm">
-              <option value="All">All Statuses</option>
+              <option value="All">All statuses</option>
               {activityStatusOptions.map((option) => <option key={option} value={option}>{option === 'Overdue' ? 'Overdue Activities' : option}</option>)}
             </select>
           </label>
@@ -306,22 +307,22 @@ export default function ActivityPage() {
           <table className="min-w-full divide-y divide-[#EFECE5] text-sm">
             <thead className="bg-[#F8F7F3] text-left text-xs font-semibold tracking-wider text-gray-600">
               <tr>
-                <th className={tableCellClass}>ACTIVITY ID</th>
-                <th className={tableCellClass}>REPRESENTATIVE</th>
-                <th className={tableCellClass}>COMPANY</th>
-                <th className={tableCellClass}>ACTIVITY TYPE</th>
-                <th className={tableCellClass}>ACTIVITY DATE</th>
+                <th className={tableCellClass}>Activity ID</th>
+                <th className={tableCellClass}>Representative</th>
+                <th className={tableCellClass}>Company</th>
+                <th className={tableCellClass}>Activity type</th>
+                <th className={tableCellClass}>Activity date</th>
                 {/* <th className={tableCellClass}>Activity Time</th> */}
-                <th className={tableCellClass}>FOLLOW-UP DATE</th>
+                <th className={tableCellClass}>Follow-up date</th>
                 {/* <th className={tableCellClass}>Follow-up Time</th> */}
-                <th className={tableCellClass}>PRODUCT</th>
-                <th className={tableCellClass}>REQUIREMENTS</th>
-                <th className={tableCellClass}>REMARKS</th>
-                <th className={tableCellClass}>CONTACT PERSON</th>
-                <th className={tableCellClass}>CONTACT MAIL</th>
-                <th className={tableCellClass}>CONTACT MOBILE</th>
-                <th className={tableCellClass}>ACTIVITY STATUS</th>
-                <th className="px-4 py-3">ACTIONS</th>
+                <th className={tableCellClass}>Product</th>
+                <th className={tableCellClass}>Requirements</th>
+                <th className={tableCellClass}>Remarks</th>
+                <th className={tableCellClass}>Contact person</th>
+                <th className={tableCellClass}>Contact mail</th>
+                <th className={tableCellClass}>Contact mobile</th>
+                <th className={tableCellClass}>Activity status</th>
+                <th className="px-4 py-3">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFECE5] bg-white text-gray-700">
@@ -385,7 +386,7 @@ export default function ActivityPage() {
               <button type="button" onClick={() => setSelectedActivity(null)} className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-medium text-gray-700 transition hover:bg-[#F2EFE8]">
                 <ArrowLeft className="h-4 w-4" /> Back
               </button>
-              <h3 className="text-base font-bold text-gray-900">Activity Details</h3>
+              <h3 className="text-base font-bold text-gray-900">Activity details</h3>
               <button type="button" onClick={() => setSelectedActivity(null)} className="rounded-lg p-2 text-gray-500 hover:bg-[#F2EFE8] hover:text-gray-800" aria-label="Close details drawer">
                 <X className="h-4 w-4" />
               </button>
@@ -398,24 +399,24 @@ export default function ActivityPage() {
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <DetailCard label="Contact Person" value={selectedActivity.contactPerson || 'N/A'} />
+                <DetailCard label="Contact person" value={selectedActivity.contactPerson || 'N/A'} />
                 <DetailCard label="Designation" value={selectedActivity.designation || 'N/A'} />
                 <DetailCard label="Email" value={selectedActivity.email || 'N/A'} />
                 <DetailCard label="Mobile" value={selectedActivity.mobileNo || 'N/A'} />
                 <DetailCard label="Location" value={selectedActivity.location || 'N/A'} />
-                <DetailCard label="Activity Type" value={selectedActivity.activityType || 'N/A'} />
-                <DetailCard label="Activity Date" value={selectedActivity.activityDate || 'N/A'} />
-                <DetailCard label="Follow-up Date" value={selectedActivity.followUpDate || 'N/A'} />
+                <DetailCard label="Activity type" value={selectedActivity.activityType || 'N/A'} />
+                <DetailCard label="Activity date" value={selectedActivity.activityDate || 'N/A'} />
+                <DetailCard label="Follow-up date" value={selectedActivity.followUpDate || 'N/A'} />
                 <DetailCard label="Response" value={selectedActivity.response || 'N/A'} />
                 <DetailCard label="Product" value={selectedActivity.product || 'N/A'} />
-                <DetailCard label="Source of Lead" value={selectedActivity.sourceOfLead || 'N/A'} />
-                <DetailCard label="Assigned User" value={selectedActivity.assignedUser || 'N/A'} />
-                <DetailCard label="Created By" value={selectedActivity.createdBy || 'N/A'} />
-                <DetailCard label="Created Date" value={selectedActivity.createdAt ? DATE_FORMATTER.format(new Date(selectedActivity.createdAt)) : 'N/A'} />
+                <DetailCard label="Source of lead" value={selectedActivity.sourceOfLead || 'N/A'} />
+                <DetailCard label="Assigned user" value={selectedActivity.assignedUser || 'N/A'} />
+                <DetailCard label="Created by" value={selectedActivity.createdBy || 'N/A'} />
+                <DetailCard label="Created date" value={selectedActivity.createdAt ? DATE_FORMATTER.format(new Date(selectedActivity.createdAt)) : 'N/A'} />
               </div>
 
               <div className="rounded-lg border border-[#EFECE5] p-4">
-                <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Customer Requirements</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Customer requirements</div>
                 <div className="mt-2 text-gray-900">{selectedActivity.customerRequirements || 'N/A'}</div>
               </div>
               <div className="rounded-lg border border-[#EFECE5] p-4">
@@ -439,7 +440,7 @@ export default function ActivityPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={() => !deleting && setActivityPendingDeletion(null)}>
           <div role="dialog" aria-modal="true" aria-labelledby="delete-activity-title" className="w-full max-w-md rounded-lg bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-[#EFECE5] px-5 py-4">
-              <h2 id="delete-activity-title" className="text-lg font-bold text-gray-900">Delete Activity</h2>
+              <h2 id="delete-activity-title" className="text-lg font-bold text-gray-900">Delete activity</h2>
               <button type="button" onClick={() => setActivityPendingDeletion(null)} disabled={deleting} className="rounded-lg p-2 text-gray-500 hover:bg-[#F2EFE8] hover:text-gray-800 disabled:opacity-50" aria-label="Close delete confirmation">
                 <X className="h-4 w-4" />
               </button>

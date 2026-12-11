@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useState, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Plus, X } from 'lucide-react'
@@ -409,14 +410,14 @@ export default function OPFGenerateFormPage() {
       </button>
 
       <div>
-        <h1 className="crm-page-heading">Generate OPF</h1>
+        <PageTitle>Generate OPF</PageTitle>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* SECTION 1: QUOTATION DETAILS */}
         <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <FormField label="Quotation No" required error={errors.quotationNumber}>
+            <FormField label="Quotation no" required error={errors.quotationNumber}>
               <SearchableSelect
                 value={quotationNumber}
                 onChange={handleQuotationChange}
@@ -428,7 +429,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Customer Name" required error={errors.customerName}>
+            <FormField label="Customer name" required error={errors.customerName}>
               <input
                 type="text"
                 value={customerName}
@@ -437,7 +438,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Contact Person">
+            <FormField label="Contact person">
               <input
                 type="text"
                 value={contactPerson}
@@ -453,7 +454,7 @@ export default function OPFGenerateFormPage() {
         {/* SECTION 2: SUPPLIER/PRODUCT DETAILS */}
         <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <FormField label="Supplier Name" required error={errors.supplierName}>
+            <FormField label="Supplier name" required error={errors.supplierName}>
               <SearchableSelect
                 value={supplierName}
                 onChange={handleSupplierChange}
@@ -463,7 +464,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Supplier Contact Person" required error={errors.supplierContactPerson}>
+            <FormField label="Supplier contact person" required error={errors.supplierContactPerson}>
               <input
                 type="text"
                 value={supplierContactPerson}
@@ -507,7 +508,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Unit Price" required error={errors.unitPrice}>
+            <FormField label="Unit price" required error={errors.unitPrice}>
               <input
                 type="number"
                 value={unitPrice}
@@ -519,7 +520,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Vendor Price" required error={errors.vendorPrice}>
+            <FormField label="Vendor price" required error={errors.vendorPrice}>
               <input
                 type="number"
                 value={vendorPrice}
@@ -541,7 +542,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Start Date" required error={errors.startDate}>
+            <FormField label="Start date" required error={errors.startDate}>
               <input
                 type="date"
                 value={startDate}
@@ -552,7 +553,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="End Date" required error={errors.endDate}>
+            <FormField label="End date" required error={errors.endDate}>
               <input
                 type="date"
                 value={endDate}
@@ -570,7 +571,7 @@ export default function OPFGenerateFormPage() {
         {/* SECTION 3: SERVICE/PURCHASE/END USER DETAILS */}
         <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <FormField label="Service Name">
+            <FormField label="Service name">
               <input
                 type="text"
                 value={serviceName}
@@ -579,7 +580,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Service Cost">
+            <FormField label="Service cost">
               <input
                 type="number"
                 value={serviceCost}
@@ -589,7 +590,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Service Tax (%)">
+            <FormField label="Service tax (%)">
               <input
                 type="number"
                 value={serviceTax}
@@ -599,7 +600,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Freight Name">
+            <FormField label="Freight name">
               <input
                 type="text"
                 value={freightName}
@@ -608,7 +609,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Freight Cost">
+            <FormField label="Freight cost">
               <input
                 type="number"
                 value={freightCost}
@@ -618,7 +619,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Freight Tax (%)">
+            <FormField label="Freight tax (%)">
               <input
                 type="number"
                 value={freightTax}
@@ -628,7 +629,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="WHT (%)">
+            <FormField label="Wht (%)">
               <input
                 type="number"
                 value={wht}
@@ -638,7 +639,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Conversion Rate">
+            <FormField label="Conversion rate">
               <input
                 type="number"
                 value={conversionRate}
@@ -648,7 +649,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Vendor Currency">
+            <FormField label="Vendor currency">
               <select
                 value={vendorCurrency}
                 onChange={(e) => setVendorCurrency(e.target.value)}
@@ -669,7 +670,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Customer PO No">
+            <FormField label="Customer PO no">
               <input
                 type="text"
                 value={customerPONo}
@@ -678,7 +679,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Customer PO Date">
+            <FormField label="Customer PO date">
               <input
                 type="date"
                 value={customerPODate}
@@ -687,7 +688,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Customer PO File">
+            <FormField label="Customer PO file">
               <input
                 type="file"
                 onChange={(e) => setCustomerPOFile(e.target.files?.[0] || null)}
@@ -699,7 +700,7 @@ export default function OPFGenerateFormPage() {
               )}
             </FormField>
 
-            <FormField label="AMC">
+            <FormField label="Amc">
               <select
                 value={amc}
                 onChange={(e) => {
@@ -719,7 +720,7 @@ export default function OPFGenerateFormPage() {
             </FormField>
 
             {amc === 'Yes' && (
-              <FormField label="AMC Renewal Date" required>
+              <FormField label="Amc renewal date" required>
                 <input
                   type="date"
                   value={amcRenewalDate}
@@ -738,7 +739,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Customer Payment Terms">
+            <FormField label="Customer payment terms">
               <select
                 value={customerPaymentTerms}
                 onChange={(e) => setCustomerPaymentTerms(e.target.value)}
@@ -750,7 +751,7 @@ export default function OPFGenerateFormPage() {
               </select>
             </FormField>
 
-            <FormField label="Supplier Payment Terms">
+            <FormField label="Supplier payment terms">
               <select
                 value={supplierPaymentTerms}
                 onChange={(e) => setSupplierPaymentTerms(e.target.value)}
@@ -762,7 +763,7 @@ export default function OPFGenerateFormPage() {
               </select>
             </FormField>
 
-            <FormField label="Enduser Name">
+            <FormField label="Enduser name">
               <input
                 type="text"
                 value={enduserName}
@@ -771,7 +772,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Enduser Email">
+            <FormField label="Enduser email">
               <input
                 type="email"
                 value={enduserEmail}
@@ -780,7 +781,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Enduser Contact">
+            <FormField label="Enduser contact">
               <input
                 type="text"
                 value={enduserContact}
@@ -789,7 +790,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Enduser Address">
+            <FormField label="Enduser address">
               <textarea
                 value={enduserAddress}
                 onChange={(e) => setEnduserAddress(e.target.value)}
@@ -798,7 +799,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Bill To Address">
+            <FormField label="Bill to address">
               <textarea
                 value={billToAddress}
                 onChange={(e) => setBillToAddress(e.target.value)}
@@ -807,7 +808,7 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Ship To Address">
+            <FormField label="Ship to address">
               <textarea
                 value={shipToAddress}
                 onChange={(e) => setShipToAddress(e.target.value)}
@@ -831,7 +832,7 @@ export default function OPFGenerateFormPage() {
             {uploadedDocuments.map((doc, index) => (
               <div key={index} className="flex items-end gap-3">
                 <div className="flex-1">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Upload Document</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Upload document</label>
                   <input
                     type="file"
                     onChange={(e) => handleDocumentChange(index, e.target.files?.[0] || null)}
@@ -843,7 +844,7 @@ export default function OPFGenerateFormPage() {
                   type="button"
                   onClick={handleAddDocumentRow}
                   className="inline-flex items-center justify-center rounded-lg bg-green-600 p-2.5 text-white hover:bg-green-700 transition"
-                  title="Add Document"
+                  title="Add document"
                 >
                   <Plus className="h-5 w-5" />
                 </button>

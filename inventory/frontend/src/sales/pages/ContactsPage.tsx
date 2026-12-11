@@ -7,7 +7,7 @@ import { Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, B
 import { deleteContact, fetchContacts, fetchEmployeeBatchGroups, moveContactToCustomer, type ContactRecord, type EmployeeBatchGroup } from '@/sales/lib/contactApi'
 import { PermissionGate } from '@/sales/components/PermissionGate'
 import { ActionMenu } from '@/sales/components/ActionMenu'
-import { PageFilters, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
 
 const PAGE_SIZE = 20
 const CONTACTS_FETCH_PAGE_SIZE = 100
@@ -40,6 +40,7 @@ export default function ContactsPage() {
   const [allContacts, setAllContacts] = useState<ContactRecord[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [filters, setFilters] = useState<PageFilterValues>({})
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [employeeGroups, setEmployeeGroups] = useState<EmployeeBatchGroup[]>([])
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('')
   const [batchId, setBatchId] = useState('')
@@ -249,12 +250,7 @@ export default function ContactsPage() {
               </optgroup>
             ))}
           </select>
-          <PageFilters
-            fields={filterFields}
-            values={filters}
-            onApply={(values) => { setFilters(values); setPage(1) }}
-            onClear={() => { setFilters({}); setPage(1) }}
-          />
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           <PermissionGate moduleName="contacts" action="create">
             <button onClick={() => navigate('/sales/contacts/new')} className="contacts-control contacts-add-button flex items-center gap-2 rounded-lg bg-[#172640] px-4 py-2 font-semibold text-white transition hover:bg-[#233958] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7663A8] disabled:cursor-not-allowed">
               <Plus className="h-4 w-4" />
@@ -263,6 +259,15 @@ export default function ContactsPage() {
           </PermissionGate>
         </div>
       </div>
+
+      <PageFilters
+        fields={filterFields}
+        values={filters}
+        isOpen={isFilterPanelOpen}
+        onApply={(values) => { setFilters(values); setPage(1) }}
+        onClear={() => { setFilters({}); setPage(1) }}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
 
       <div
         className="grid w-full grid-cols-2 gap-4"

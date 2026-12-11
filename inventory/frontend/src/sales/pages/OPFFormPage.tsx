@@ -7,6 +7,7 @@ import { Toast } from '@/sales/components/toast'
 import { createOPF, fetchOPFById, updateOPF, type OPFRecord } from '@/sales/lib/opfApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { getStoredAuth } from '@/sales/lib/auth'
+import { FieldError } from '@/sales/components/FieldError'
 
 const approvalStatusOptions = ['Pending', 'Approved', 'Rejected', 'Under Review']
 
@@ -177,7 +178,7 @@ export default function OPFFormPage() {
                 placeholder="E.g., SIQ/S/2026-27/002"
                 className={`crm-input form-control ${errors.quotationNumber ? 'border-red-500' : ''}`}
               />
-              {errors.quotationNumber && <p className="text-xs text-red-600">{errors.quotationNumber}</p>}
+              <FieldError message={errors.quotationNumber} />
             </label>
 
             <label className="space-y-2">
@@ -194,7 +195,7 @@ export default function OPFFormPage() {
                   </option>
                 ))}
               </select>
-              {errors.customerName && <p className="text-xs text-red-600">{errors.customerName}</p>}
+              <FieldError message={errors.customerName} />
             </label>
 
             <label className="space-y-2">
@@ -219,7 +220,7 @@ export default function OPFFormPage() {
                 placeholder="E.g., HP Z2 Workstation"
                 className={`crm-input form-control ${errors.product ? 'border-red-500' : ''}`}
               />
-              {errors.product && <p className="text-xs text-red-600">{errors.product}</p>}
+              <FieldError message={errors.product} />
             </label>
 
             <label className="space-y-2">
@@ -257,7 +258,7 @@ export default function OPFFormPage() {
                 onChange={handleChange}
                 className={`crm-input form-control ${errors.renewalDate ? 'border-red-500' : ''}`}
               />
-              {errors.renewalDate && <p className="text-xs text-red-600">{errors.renewalDate}</p>}
+              <FieldError message={errors.renewalDate} />
             </label>
 
             <label className="space-y-2">

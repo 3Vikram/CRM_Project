@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Plus, MessageCircle, UsersRound, UserRoundCheck, UserRoundX, UserRoundPlus } from 'lucide-react'
@@ -181,10 +182,10 @@ export default function ContactsPage() {
   }, [allContacts, calendarEvents, leads])
 
   const summaryCards = [
-    { label: 'TOTAL CONTACTS', value: isLoading ? '—' : contactCounts.total, icon: UsersRound, color: '#3867E8', background: '#EAF0FF' },
-    { label: 'ACTIVE CONTACTS', value: isLoading || isRelationshipDataLoading || relationshipDataError ? '—' : contactCounts.active, icon: UserRoundCheck, color: '#20B66A', background: '#E8F8F0' },
-    { label: 'INACTIVE CONTACTS', value: isLoading || isRelationshipDataLoading || relationshipDataError ? '—' : contactCounts.inactive, icon: UserRoundX, color: '#E83E8C', background: '#FCEAF2' },
-    { label: 'NEW CONTACTS (THIS MONTH)', value: isLoading ? '—' : contactCounts.newThisMonth, icon: UserRoundPlus, color: '#F5A623', background: '#FFF4E1' },
+    { label: "Total contacts", value: isLoading ? '—' : contactCounts.total, icon: UsersRound, color: '#3867E8', background: '#EAF0FF' },
+    { label: "Active contacts", value: isLoading || isRelationshipDataLoading || relationshipDataError ? '—' : contactCounts.active, icon: UserRoundCheck, color: '#20B66A', background: '#E8F8F0' },
+    { label: "Inactive contacts", value: isLoading || isRelationshipDataLoading || relationshipDataError ? '—' : contactCounts.inactive, icon: UserRoundX, color: '#E83E8C', background: '#FCEAF2' },
+    { label: "New contacts (this month)", value: isLoading ? '—' : contactCounts.newThisMonth, icon: UserRoundPlus, color: '#F5A623', background: '#FFF4E1' },
   ]
 
   const handleDelete = useCallback(async (id: string) => {
@@ -218,34 +219,34 @@ export default function ContactsPage() {
       <style>{`
         .sales-module-typography .contacts-page .contacts-summary-value {
           color: #172640 !important;
-          font-size: 24px !important;
+          font-size: var(--sales-body-size) !important;
           line-height: 1.1 !important;
         }
         .sales-module-typography .contacts-page .contacts-summary-label {
           color: #667085 !important;
-          font-size: 11px !important;
+          font-size: var(--sales-caption-size) !important;
           letter-spacing: 0.045em;
           line-height: 1.25 !important;
         }
         .sales-module-typography .contacts-page .contacts-control {
           color: #344054 !important;
-          font-size: 14px !important;
+          font-size: var(--sales-body-size) !important;
         }
         .sales-module-typography .contacts-page .contacts-table thead th {
           background-color: #EDE7F6 !important;
           color: #172640 !important;
-          font-size: 12px !important;
+          font-size: var(--sales-table-header-size) !important;
           letter-spacing: 0.04em;
           line-height: 1.25 !important;
         }
         .sales-module-typography .contacts-page .contacts-table tbody td {
           color: #344054 !important;
-          font-size: 14px !important;
+          font-size: var(--sales-body-size) !important;
         }
       `}</style>
       <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div className="shrink-0">
-          <h1 className="crm-page-heading">Contacts</h1>
+          <PageTitle>Contacts</PageTitle>
         </div>
         <div className="flex flex-wrap items-center gap-3 xl:justify-end">
           <select value={batchId ? `${selectedEmployeeId}:${batchId}` : ''} onChange={(event) => {
@@ -342,13 +343,13 @@ export default function ContactsPage() {
                 </colgroup>
                 <thead>
                   <tr>
-                    <th className={`${tableCellClass} border-b py-3 font-bold`}>SL. NO</th>
-                    <th className={`${tableCellClass} border-b py-3 font-bold`}>CUSTOMER NAME</th>
-                    <th className={`${tableCellClass} border-b py-3 font-bold`}>CONTACT NAME</th>
-                    <th className={`${tableCellClass} border-b py-3 font-bold`}>DESIGNATION</th>
-                    <th className={`${tableCellClass} border-b py-3 font-bold`}>PHONE NUMBER</th>
-                    <th className={`${tableCellClass} border-b py-3 font-bold`}>EMAIL</th>
-                    <th className={`${tableCellClass} border-b py-3 text-center font-bold`}>ACTIONS</th>
+                    <th className={`${tableCellClass} border-b py-3 font-bold`}>Sl. no</th>
+                    <th className={`${tableCellClass} border-b py-3 font-bold`}>Customer name</th>
+                    <th className={`${tableCellClass} border-b py-3 font-bold`}>Contact name</th>
+                    <th className={`${tableCellClass} border-b py-3 font-bold`}>Designation</th>
+                    <th className={`${tableCellClass} border-b py-3 font-bold`}>Phone number</th>
+                    <th className={`${tableCellClass} border-b py-3 font-bold`}>Email</th>
+                    <th className={`${tableCellClass} border-b py-3 text-center font-bold`}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>

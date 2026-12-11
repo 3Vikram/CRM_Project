@@ -7,6 +7,7 @@ import { Toast } from '@/sales/components/toast'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { fetchEmployees, type EmployeeRecord } from '@/sales/lib/employeeApi'
 import { createLead, fetchLeadById, updateLead, type LeadRecord } from '@/sales/lib/leadApi'
+import { FieldError } from '@/sales/components/FieldError'
 
 const stageOptions = ['New', 'Contacted', 'Follow-up', 'Interested', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost', 'Scrapped']
 const probabilityOptions = ['10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%', '100%']
@@ -300,7 +301,7 @@ export default function FunnelFormPage() {
                   </option>
                 ))}
               </select>
-              {errors.customerName && <span className="text-xs text-red-600">{errors.customerName}</span>}
+              <FieldError message={errors.customerName} />
             </label>
 
             <label className="space-y-2">
@@ -323,7 +324,7 @@ export default function FunnelFormPage() {
                   <option value={selectedCustomer.email}>{selectedCustomer.email}</option>
                 ) : null}
               </select>
-              {errors.contactPerson && <span className="text-xs text-red-600">{errors.contactPerson}</span>}
+              <FieldError message={errors.contactPerson} />
             </label>
 
             <label className="space-y-2">
@@ -335,7 +336,7 @@ export default function FunnelFormPage() {
                 onChange={handleChange}
                 className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               />
-              {errors.meetingDate && <span className="text-xs text-red-600">{errors.meetingDate}</span>}
+              <FieldError message={errors.meetingDate} />
             </label>
 
             <label className="space-y-2 xl:col-span-1">
@@ -346,7 +347,7 @@ export default function FunnelFormPage() {
                 onChange={handleChange}
                 className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               />
-              {errors.detailsOfRequirement && <span className="text-xs text-red-600">{errors.detailsOfRequirement}</span>}
+              <FieldError message={errors.detailsOfRequirement} />
             </label>
           </div>
 
@@ -375,7 +376,7 @@ export default function FunnelFormPage() {
                   <option key={item} value={item} />
                 ))}
               </datalist>
-              {errors.product && <span className="text-xs text-red-600">{errors.product}</span>}
+              <FieldError message={errors.product} />
             </label>
 
             <label className="space-y-2">
@@ -414,7 +415,7 @@ export default function FunnelFormPage() {
                 onChange={handleChange}
                 className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               />
-              {errors.value && <span className="text-xs text-red-600">{errors.value}</span>}
+              <FieldError message={errors.value} />
             </label>
           </div>
 
@@ -471,7 +472,7 @@ export default function FunnelFormPage() {
                 onChange={handleChange}
                 className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               />
-              {errors.marginPercent && <span className="text-xs text-red-600">{errors.marginPercent}</span>}
+              <FieldError message={errors.marginPercent} />
             </label>
 
             <label className="space-y-2">
@@ -544,7 +545,7 @@ export default function FunnelFormPage() {
                 onChange={handleChange}
                 className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               />
-              {errors.expectedDateOfClosure && <span className="text-xs text-red-600">{errors.expectedDateOfClosure}</span>}
+              <FieldError message={errors.expectedDateOfClosure} />
             </label>
 
             <label className="space-y-2">

@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const fs = require('fs');
 const path = require('path');
 const Employee = require('../models/Employee');
+const { getEmployeePermissions } = require('../utils/employeePermissions');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'synov-crm-secret-key-change-me';
 const DEFAULT_SESSION_TTL = '7d';
@@ -38,62 +39,6 @@ const allPermissions = () => {
 };
 
 const normalizeEmail = (value = '') => String(value).trim().toLowerCase();
-
-const employeeModuleLabels = {
-  customers: 'Customer',
-  contacts: 'Contact',
-  leads: 'Lead',
-  activities: 'Activity',
-  mailCampaign: 'Mail Campaign',
-  suppliers: 'Supplier',
-  quotations: 'Quotation',
-  opf: 'OPF',
-  calendar: 'Calendar',
-  funnels: 'Funnel',
-  renewals: 'Renewals',
-  reports: 'Report',
-  dataAdmin: 'Data Admin',
-  employees: 'Employees',
-  companyProfiles: 'Company Profiles',
-  inventory: 'Inventory',
-  purchaseOrders: 'Purchase Orders',
-  dcTracking: 'DC Tracking',
-  billSale: 'Bill Sale',
-};
-
-const employeePermissionActions = {
-  view: ['view', 'read'],
-  create: ['create'],
-  edit: ['edit', 'update'],
-  delete: ['delete'],
-};
-
-const normalizeOption = (value) => String(value).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-
-const getEmployeePermissions = (employee) => {
-  const toSelectionSet = (values) => new Set(
-    (Array.isArray(values) ? values : values ? [values] : [])
-        .map(normalizeOption)
-  );
-  const selectedModules = toSelectionSet(employee.modulesOption);
-  const selectedCrud = toSelectionSet(employee.crudOption);
-  const permissions = {
-    dashboard: selectedModules.has('dashboard') && (selectedCrud.has('view') || selectedCrud.has('read')),
-  };
-
-  Object.entries(employeeModuleLabels).forEach(([moduleName, label]) => {
-    const moduleSelected = selectedModules.has(normalizeOption(moduleName))
-      || selectedModules.has(normalizeOption(label));
-    permissions[moduleName] = Object.fromEntries(
-      Object.entries(employeePermissionActions).map(([action, crudLabels]) => [
-        action,
-        moduleSelected && crudLabels.some((crudLabel) => selectedCrud.has(normalizeOption(crudLabel))),
-      ])
-    );
-  });
-
-  return permissions;
-};
 
 const buildSessionPayload = (employee, role) => ({
   id: String(employee._id),
@@ -299,6 +244,20 @@ exports.employeeLogin = async (req, res) => {
     const isPasswordValid = await bcrypt.compare(password, employee.passwordHash);
     if (!isPasswordValid) return respondInvalidLogin(res);
 
+    const permissions = getEmployeePermissions(employee);
+    if (process.env.NODE_ENV !== 'production') {
+      console.debug('[Sales employee-login permission diagnostic]', {
+        moduleSelectionType: Array.isArray(employee.modulesOption) ? 'array' : typeof employee.modulesOption,
+        crudSelectionType: Array.isArray(employee.crudOption) ? 'array' : typeof employee.crudOption,
+        modulesOption: employee.modulesOption || [],
+        crudOption: employee.crudOption || [],
+        dashboard: permissions.dashboard,
+        viewModules: Object.entries(permissions)
+          .filter(([moduleName, value]) => moduleName !== 'dashboard' && value?.view === true)
+          .map(([moduleName]) => moduleName),
+      });
+    }
+
     const token = createToken(employee, 'employee');
     return res.status(200).json({
       success: true,
@@ -309,7 +268,7 @@ exports.employeeLogin = async (req, res) => {
         role: 'employee',
         employeeRole: String(employee.role || '').trim(),
         employeeType: String(employee.employeeType || '').trim(),
-        permissions: getEmployeePermissions(employee),
+        permissions,
       },
       token,
     });

@@ -168,11 +168,9 @@ export function SearchableSelect({
                 type="button"
                 onClick={() => handleSelect(option)}
                 onMouseEnter={() => setHighlightedIndex(index)}
-                className={`w-full text-left px-3 py-2.5 text-sm transition ${
-                  index === highlightedIndex
-                    ? 'bg-[#94A3B8] text-[#0f172a]'
-                    : 'text-gray-700 hover:bg-[#94A3B8] hover:text-[#0f172a]'
-                } ${value === option ? 'bg-[#94A3B8] text-[#0f172a] font-medium' : ''}`}
+                className={`sales-searchable-select-option w-full text-left px-3 py-2.5 text-sm text-gray-700 transition ${
+                  index === highlightedIndex || value === option ? 'is-active font-medium' : ''
+                }`}
               >
                 {option}
               </button>

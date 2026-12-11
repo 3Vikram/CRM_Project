@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { Link } from 'react-router-dom'
 import { Construction, ArrowLeft } from 'lucide-react'
 
@@ -11,9 +12,9 @@ export default function PlaceholderPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="crm-page-heading">
+        <PageTitle>
           {module} module
-        </h1>
+        </PageTitle>
         <p className="text-gray-600">
           This workspace is coming soon.
         </p>

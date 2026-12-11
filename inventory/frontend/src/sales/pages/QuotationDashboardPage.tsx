@@ -13,7 +13,7 @@ import { Toast } from '@/sales/components/toast'
 import { deleteLead, fetchLeads, type LeadRecord } from '@/sales/lib/leadApi'
 import { PermissionGate } from '@/sales/components/PermissionGate'
 import { ActionMenu } from '@/sales/components/ActionMenu'
-import { PageFilters, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
 import { downloadExcelReport } from '@/lib/downloadExcelReport'
 import { toExcelDate } from '@/sales/lib/excelFormat'
 
@@ -81,6 +81,7 @@ export default function QuotationDashboardPage({
   const { type } = useParams<{ type?: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
   const selectedRecordId = searchParams.get('recordId')
+  const searchParam = searchParams.get('search') || ''
   const queryType = searchParams.get('type')
   const requestedType = type || queryType
   const quotationType: 'rent' | 'sold' | 'all' = quotationTypeOverride || (requestedType === 'sold' || requestedType === 'rent' ? requestedType : requestedType === 'all' ? 'all' : 'rent')
@@ -91,9 +92,15 @@ export default function QuotationDashboardPage({
   const [quotationPendingDeletion, setQuotationPendingDeletion] = useState<string | null>(null)
   const [isDeletingQuotation, setIsDeletingQuotation] = useState(false)
   const [filters, setFilters] = useState<PageFilterValues>({})
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [entriesPerPage, setEntriesPerPage] = useState(10)
   const [page, setPage] = useState(1)
   const [searchQuery, setSearchQuery] = useState('')
+
+  useEffect(() => {
+    setSearchQuery(searchParam)
+    setPage(1)
+  }, [searchParam])
 
   useEffect(() => {
     const loadQuotations = async () => {
@@ -144,10 +151,17 @@ export default function QuotationDashboardPage({
       const search = searchQuery.trim().toLowerCase()
       return [
         quote.quotationId || quote.leadId,
+        quote.customerId,
         quote.createdBy,
         quote.companyName,
         quote.contactPerson,
         quote.email,
+        quote.mobile,
+        quote.assignedTo,
+        quote.leadStatus,
+        quote.quotationDetails?.stage,
+        quote.quotationDetails?.expectedClosure,
+        ...(quote.products || []).flatMap((product) => [product.productName, product.productDescription]),
       ]
         .filter(Boolean)
         .some((value) => value!.toLowerCase().includes(search))
@@ -271,12 +285,7 @@ export default function QuotationDashboardPage({
                 </select>
                 <span>entries</span>
               </div>
-              <PageFilters
-                fields={filterFields}
-                values={filters}
-                onApply={(values) => { setFilters(values); setPage(1) }}
-                onClear={() => { setFilters({}); setPage(1) }}
-              />
+              <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
               <button
                 type="button"
                 onClick={downloadReport}
@@ -324,12 +333,7 @@ export default function QuotationDashboardPage({
               </select>
               <span>entries</span>
             </div>
-            <PageFilters
-              fields={filterFields}
-              values={filters}
-              onApply={(values) => { setFilters(values); setPage(1) }}
-              onClear={() => { setFilters({}); setPage(1) }}
-            />
+            <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
             <button
               type="button"
               onClick={downloadReport}
@@ -340,6 +344,15 @@ export default function QuotationDashboardPage({
           </div>
         </div>
       ) : null}
+
+      <PageFilters
+        fields={filterFields}
+        values={filters}
+        isOpen={isFilterPanelOpen}
+        onApply={(values) => { setFilters(values); setPage(1) }}
+        onClear={() => { setFilters({}); setPage(1) }}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
 
       {tabs}
 

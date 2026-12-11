@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { useState } from 'react'
 import { Sidebar } from '@/components/sidebar'
 import { TopBar } from '@/components/top-bar'
+import PageTitle from '@/components/PageTitle'
 import { getStoredAuth } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import AdminLoginPage from '@/pages/AdminLoginPage'
@@ -77,7 +78,7 @@ const getRoutePermission = (pathname: string) => {
 }
 
 function AccessDeniedPage() {
-  return <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center"><div className="rounded-lg border border-[#E7E3DA] bg-white px-8 py-10 text-center shadow-sm"><h1 className="text-2xl font-semibold text-[#1F1D1A]">Access denied</h1><p className="mt-2 text-sm text-[#6B6657]">You do not have permission to view this module.</p></div></div>
+  return <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center"><div className="rounded-lg border border-[#E7E3DA] bg-white px-8 py-10 text-center shadow-sm"><PageTitle>Access denied</PageTitle><p className="mt-2 text-sm text-[#6B6657]">You do not have permission to view this module.</p></div></div>
 }
 
 function SalesLayout({ children }: { children: React.ReactNode }) {

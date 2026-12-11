@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useState } from 'react'
 import { StatCard } from '@/components/stat-card'
 import { InventoryItem } from '@/components/inventory-item'
@@ -71,9 +72,9 @@ export default function InventoryPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="crm-page-heading">
+        <PageTitle>
           Inventory
-        </h1>
+        </PageTitle>
         <p className="text-gray-600">
           What&apos;s on the shelf. What&apos;s in the field.
         </p>
@@ -83,21 +84,21 @@ export default function InventoryPage() {
       <div className="grid grid-cols-3 gap-6">
         <StatCard
           icon={Package}
-          label="Total Fleet"
+          label="Total fleet"
           value={stats.totalFleet}
           iconBg="bg-emerald-100"
           iconColor="text-emerald-700"
         />
         <StatCard
           icon={Package}
-          label="Rented Out"
+          label="Rented out"
           value={stats.rentedOut}
           iconBg="bg-amber-100"
           iconColor="text-amber-700"
         />
         <StatCard
           icon={Package}
-          label="Available Now"
+          label="Available now"
           value={stats.availableNow}
           iconBg="bg-green-100"
           iconColor="text-green-700"

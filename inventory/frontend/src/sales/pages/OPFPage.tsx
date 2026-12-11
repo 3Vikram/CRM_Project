@@ -13,7 +13,7 @@ import { Toast } from '@/sales/components/toast'
 import { fetchOPFById, fetchOPFs, deleteOPF, type OPFRecord } from '@/sales/lib/opfApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { ActionMenu } from '@/sales/components/ActionMenu'
-import { PageFilters, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
 import { downloadExcelReport } from '@/lib/downloadExcelReport'
 import { toExcelDate } from '@/sales/lib/excelFormat'
 
@@ -81,6 +81,7 @@ export default function OPFPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [filters, setFilters] = useState<PageFilterValues>({})
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [entriesPerPage, setEntriesPerPage] = useState(10)
   const [page, setPage] = useState(1)
   const [searchQuery, setSearchQuery] = useState('')
@@ -259,12 +260,7 @@ export default function OPFPage() {
               {entriesOptions.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
-          <PageFilters
-            fields={filterFields}
-            values={filters}
-            onApply={(values) => { void applyFilters(values) }}
-            onClear={() => { filterRequestId.current += 1; setFilters({}); setServerFilteredOPFs(null); setIsLoading(false); setPage(1) }}
-          />
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           <button type="button" onClick={downloadReport} className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-3 text-sm font-medium text-gray-700 transition hover:bg-[#E7E3DA]">
             <Download className="h-4 w-4" /> Download Report
           </button>
@@ -282,6 +278,15 @@ export default function OPFPage() {
           </button>
         </div>
       </div>
+
+      <PageFilters
+        fields={filterFields}
+        values={filters}
+        isOpen={isFilterPanelOpen}
+        onApply={(values) => { void applyFilters(values) }}
+        onClear={() => { filterRequestId.current += 1; setFilters({}); setServerFilteredOPFs(null); setIsLoading(false); setPage(1) }}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
 
       <div className="overflow-x-auto rounded-lg border border-[#EFECE5] bg-white shadow-sm">
         <table className="min-w-full text-sm">

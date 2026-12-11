@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useState } from 'react'
 import { Search, FileText } from 'lucide-react'
 
@@ -36,9 +37,9 @@ export default function BillSalePage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="crm-page-heading">
-          Bills & Sales
-        </h1>
+        <PageTitle>
+          Bills & sales
+        </PageTitle>
         <p className="text-gray-600">
           Track all invoices and payment status.
         </p>
@@ -48,7 +49,7 @@ export default function BillSalePage() {
       <div className="grid grid-cols-3 gap-6">
         <div className="bg-white rounded-lg border border-[#EFECE5] p-6 shadow-sm">
           <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
-            Total Invoiced
+            Total invoiced
           </div>
           <div className="text-3xl font-bold text-gray-900">
             ₹{(totalAmount / 100000).toFixed(1)}L
@@ -56,7 +57,7 @@ export default function BillSalePage() {
         </div>
         <div className="bg-white rounded-lg border border-[#EFECE5] p-6 shadow-sm">
           <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
-            Amount Collected
+            Amount collected
           </div>
           <div className="text-3xl font-bold text-green-600">
             ₹{(paidAmount / 100000).toFixed(1)}L
@@ -99,7 +100,7 @@ export default function BillSalePage() {
                 Amount
               </th>
               <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                Due Date
+                Due date
               </th>
               <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                 Status

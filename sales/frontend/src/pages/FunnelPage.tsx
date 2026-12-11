@@ -1,5 +1,6 @@
 "use client"
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -169,7 +170,7 @@ export default function FunnelPage() {
   }
 
   const downloadReport = () => {
-    const headers = ['SL No', 'Created By', 'Funnel Id', 'Created Date', 'Company', 'Account Type', 'OEM', 'Products', 'SBU', 'Revenue', 'Bottom Line', 'Expected Closure', 'Stage', 'Remark']
+    const headers = ['Sl no', 'Created by', 'Funnel ID', 'Created date', 'Company', 'Account type', 'OEM', 'Products', 'SBU', 'Revenue', 'Bottom line', 'Expected closure', 'Stage', 'Remark']
     const rows = filteredFunnels.map((row, index) => [
       String(index + 1),
       row.createdBy || 'System',
@@ -205,7 +206,7 @@ export default function FunnelPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="crm-page-heading">Funnel Dashboard</h1>
+        <PageTitle>Funnels</PageTitle>
         <div className="flex w-full flex-wrap items-center justify-end gap-2 xl:w-auto">
           <label className="relative w-full sm:w-48">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -224,7 +225,7 @@ export default function FunnelPage() {
 
       {filtersOpen ? <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
         <label className="space-y-1.5">
-          <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Created By</span>
+          <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Created by</span>
           <select
             value={createdBy}
             onChange={(event) => { setCreatedBy(event.target.value); setPage(1) }}
@@ -238,7 +239,7 @@ export default function FunnelPage() {
         </label>
 
         <label className="space-y-1.5">
-          <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Created Date</span>
+          <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Created date</span>
           <select
             value={createdDate}
             onChange={(event) => { setCreatedDate(event.target.value); setPage(1) }}
@@ -252,7 +253,7 @@ export default function FunnelPage() {
         </label>
 
         <label className="space-y-1.5">
-          <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Expected Closure</span>
+          <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Expected closure</span>
           <select
             value={expectedClosure}
             onChange={(event) => { setExpectedClosure(event.target.value); setPage(1) }}
@@ -266,7 +267,7 @@ export default function FunnelPage() {
         </label>
 
         <label className="space-y-1.5">
-          <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Customer Name</span>
+          <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Customer name</span>
           <select
             value={customerName}
             onChange={(event) => { setCustomerName(event.target.value); setPage(1) }}
@@ -294,7 +295,7 @@ export default function FunnelPage() {
         </label>
 
         <label className="space-y-1.5">
-          <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Account Type</span>
+          <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Account type</span>
           <select
             value={accountTypeFilter}
             onChange={(event) => { setAccountTypeFilter(event.target.value); setPage(1) }}
@@ -312,18 +313,18 @@ export default function FunnelPage() {
         <table className="min-w-[1500px] w-full border-collapse text-[12px] text-gray-700">
           <thead className="bg-[#F6F3EE] text-left text-[11px] font-semibold uppercase tracking-wide text-gray-600">
             <tr>
-              <th className="border-r border-[#D9D4CA] px-2 py-2.5">SL No.</th>
-              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Created By</th>
-              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Funnel Id</th>
-              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Created Date</th>
+              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Sl no.</th>
+              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Created by</th>
+              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Funnel ID</th>
+              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Created date</th>
               <th className="border-r border-[#D9D4CA] px-2 py-2.5">Company</th>
-              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Account Type</th>
+              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Account type</th>
               <th className="border-r border-[#D9D4CA] px-2 py-2.5">OEM</th>
               <th className="border-r border-[#D9D4CA] px-2 py-2.5">Products</th>
               <th className="border-r border-[#D9D4CA] px-2 py-2.5">SBU</th>
               <th className="border-r border-[#D9D4CA] px-2 py-2.5">Revenue</th>
-              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Bottom Line</th>
-              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Expected Closure</th>
+              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Bottom line</th>
+              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Expected closure</th>
               <th className="border-r border-[#D9D4CA] px-2 py-2.5">Stage</th>
               <th className="border-r border-[#D9D4CA] px-2 py-2.5">Remark</th>
               <th className="px-2 py-2.5">Action</th>

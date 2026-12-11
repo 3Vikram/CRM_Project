@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -269,7 +270,7 @@ export default function CalendarPage() {
     return [
       {
         key: 'today-events' as DashboardDrawerKey,
-        title: 'Today\'s Events',
+        title: "Today's events",
         count: todaysCount,
         icon: CalendarDays,
         subtitle: 'Scheduled today',
@@ -277,7 +278,7 @@ export default function CalendarPage() {
       },
       {
         key: 'upcoming-events' as DashboardDrawerKey,
-        title: 'Upcoming Events',
+        title: "Upcoming events",
         count: upcomingCount,
         icon: Clock3,
         subtitle: 'Next in queue',
@@ -285,7 +286,7 @@ export default function CalendarPage() {
       },
       {
         key: 'overdue-activities' as DashboardDrawerKey,
-        title: 'Overdue Activities',
+        title: "Overdue activities",
         count: overdueCount,
         icon: AlertTriangle,
         subtitle: 'Need attention',
@@ -293,7 +294,7 @@ export default function CalendarPage() {
       },
       {
         key: 'meetings-today' as DashboardDrawerKey,
-        title: 'Meetings Today',
+        title: "Meetings today",
         count: meetingsTodayCount,
         icon: Users,
         subtitle: 'Calls and reviews',
@@ -330,21 +331,21 @@ export default function CalendarPage() {
         }),
       },
       {
-        label: 'This Week',
+        label: "This week",
         items: filteredEvents.filter((event) => {
           const eventDate = new Date(`${event.date}T${event.time}:00`)
           return eventDate > today && eventDate <= new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
         }),
       },
       {
-        label: 'Next Week',
+        label: "Next week",
         items: filteredEvents.filter((event) => {
           const eventDate = new Date(`${event.date}T${event.time}:00`)
           return eventDate > new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000) && eventDate <= new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000)
         }),
       },
       {
-        label: 'This Month',
+        label: "This month",
         items: filteredEvents.filter((event) => {
           const eventDate = new Date(`${event.date}T${event.time}:00`)
           return eventDate > today && eventDate <= nextMonth
@@ -522,16 +523,16 @@ export default function CalendarPage() {
     <div className="space-y-8">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
-          <h1 className="crm-page-heading">Calendar</h1>
+          <PageTitle>Calendar</PageTitle>
           {/* <p className="text-gray-600">Manage meetings, follow-ups, reminders, campaigns and business activities from one place.</p> */}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { label: '+ Add Event', primary: true, onClick: () => setIsAddEventOpen(true) },
+            { label: "+ Add event", primary: true, onClick: () => setIsAddEventOpen(true) },
             { label: 'Today', primary: false, onClick: goToToday },
             { label: 'Refresh', primary: false, onClick: () => setCurrentDate(new Date(currentDate)) },
-            { label: 'Export Calendar', primary: false, onClick: () => null },
+            { label: "Export calendar", primary: false, onClick: () => null },
           ].map((action) => (
             <button
               key={action.label}
@@ -738,7 +739,7 @@ export default function CalendarPage() {
         <aside className="space-y-6">
           <div className="rounded-xl border border-[#EFECE5] bg-white p-5 shadow-sm">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-serif font-bold text-gray-900">Today&apos;s Schedule</h3>
+              <h3 className="text-lg font-serif font-bold text-gray-900">Today&apos;s schedule</h3>
               <BellRing className="h-4 w-4 text-[#111827]" />
             </div>
 
@@ -767,7 +768,7 @@ export default function CalendarPage() {
           </div>
 
           <div className="rounded-xl border border-[#EFECE5] bg-white p-5 shadow-sm">
-            <h3 className="mb-4 text-lg font-serif font-bold text-gray-900">Upcoming Events</h3>
+            <h3 className="mb-4 text-lg font-serif font-bold text-gray-900">Upcoming events</h3>
             <div className="space-y-4">
               {sidebarEvents.map((section) => (
                 <div key={section.label}>
@@ -859,7 +860,7 @@ export default function CalendarPage() {
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div className="rounded-lg border border-[#EFECE5] p-3">
-                          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Assigned User</div>
+                          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Assigned user</div>
                           <div className="mt-2 font-medium text-gray-900">{selectedEvent.assignedTo}</div>
                         </div>
                         <div className="rounded-lg border border-[#EFECE5] p-3">
@@ -1077,7 +1078,7 @@ export default function CalendarPage() {
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4" onClick={() => !isEventActionLoading && setEventPendingDeletion(null)}>
           <div role="dialog" aria-modal="true" aria-labelledby="delete-event-title" className="w-full max-w-md rounded-lg bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-[#EFECE5] px-5 py-4">
-              <h2 id="delete-event-title" className="text-lg font-bold text-gray-900">Delete Event</h2>
+              <h2 id="delete-event-title" className="text-lg font-bold text-gray-900">Delete event</h2>
               <button type="button" onClick={() => setEventPendingDeletion(null)} disabled={isEventActionLoading} className="rounded-lg p-2 text-gray-500 hover:bg-[#F2EFE8] disabled:opacity-50" aria-label="Close delete event confirmation"><X className="h-4 w-4" /></button>
             </div>
             <div className="px-5 py-6 text-sm text-gray-700">Are you sure to want to delete this event?</div>
@@ -1094,7 +1095,7 @@ export default function CalendarPage() {
       <Modal
         isOpen={isAddEventOpen}
         onClose={() => setIsAddEventOpen(false)}
-        title="Add Event"
+        title="Add event"
         footer={
           <div className="flex justify-end gap-3">
             <button type="button" onClick={() => setIsAddEventOpen(false)} className="rounded-lg border border-[#EFECE5] bg-white px-4 py-2 text-sm font-medium text-gray-700">
@@ -1128,7 +1129,7 @@ export default function CalendarPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Related Module</label>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Related module</label>
               <select
                 value={newEvent.module}
                 onChange={(event) => setNewEvent((current) => ({ ...current, module: event.target.value as Exclude<ModuleFilter, 'All'> }))}
@@ -1226,7 +1227,7 @@ export default function CalendarPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">End Time</label>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">End time</label>
               <input
                 type="time"
                 value={newEvent.endTime}
@@ -1238,7 +1239,7 @@ export default function CalendarPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Assigned To</label>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Assigned to</label>
               <input
                 value={newEvent.assignedTo}
                 onChange={(event) => setNewEvent((current) => ({ ...current, assignedTo: event.target.value }))}
@@ -1257,7 +1258,7 @@ export default function CalendarPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Reminder Before</label>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Reminder before</label>
               <select
                 value={newEvent.reminderBefore}
                 onChange={(event) => setNewEvent((current) => ({ ...current, reminderBefore: event.target.value }))}

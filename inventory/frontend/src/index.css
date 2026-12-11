@@ -11,6 +11,7 @@
 
 :root {
   color-scheme: light;
+  --select-highlight: #F8F7F3;
   font-family: "Times New Roman", Times, serif;
   line-height: 1.5;
   font-weight: 400;
@@ -477,16 +478,14 @@ aside a {
   line-height: 1.4;
 }
 
-.customer-form .customer-form-steps > button {
+.customer-form .sales-form-tabs > button,
+.sales-module-typography .sales-form-tabs > button {
   font-size: 14px !important;
 }
 
-.customer-form .customer-form-steps > button > span:first-child {
+.customer-form .sales-form-tabs > button > .sales-tab-label,
+.sales-module-typography .sales-form-tabs > button > .sales-tab-label {
   font-size: 14px !important;
-}
-
-.customer-form .customer-form-steps > button > span:last-child {
-  font-size: 15px !important;
   font-weight: 600 !important;
 }
 
@@ -610,7 +609,7 @@ aside a {
   font-weight: inherit !important;
 }
 
-/* Sales module: dark highlight in dropdown lists (same colour as the "Add New" button) */
+/* Sales module dropdown option highlight */
 @supports (appearance: base-select) {
   .sales-module-typography select,
   .sales-module-typography select::picker(select) {
@@ -651,9 +650,16 @@ aside a {
   }
 
   .sales-module-typography select option:hover,
+  .sales-module-typography select option:focus,
   .sales-module-typography select option:focus-visible,
   .sales-module-typography select option:checked {
-    background: #94A3B8;
-    color: #0f172a;
+    background: var(--select-highlight);
+    color: #1f1d1a;
   }
+}
+
+.sales-searchable-select-option:hover,
+.sales-searchable-select-option.is-active {
+  background-color: var(--select-highlight);
+  color: #1f1d1a;
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ImagePlus, X } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -153,7 +154,7 @@ export default function MailCampaignFormPage() {
   const logoBeforeBody = imageAlignment === 'Image Before Text' || imageAlignment === 'Image Above Text'
   const campaignImageBeforeBody = imageAlignment === 'Image Before Text' || imageAlignment === 'Image Above Text'
   const previewContent = (
-    <div className="mx-auto max-w-2xl bg-white p-8 text-gray-800 shadow-sm" style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: '16px', lineHeight: 1.5 }}>
+    <div className="mx-auto max-w-2xl bg-white p-8 text-gray-800 shadow-sm" style={{ fontFamily: 'var(--sales-font-family)', fontSize: 'var(--sales-body-size)', lineHeight: 1.5 }}>
       {logoBeforeBody && logoUrl ? <img src={logoUrl} alt="Synov company logo" className="mb-5 block h-auto w-[120px] object-contain" /> : null}
       {campaignImageBeforeBody && campaignImageUrl ? <img src={campaignImageUrl} alt="Campaign image" className="mb-5 block max-h-80 w-full object-contain" /> : null}
       <div className="[&_p]:m-0 [&_p]:mb-4 [&_p:empty]:min-h-[1.5em]" dangerouslySetInnerHTML={{ __html: campaignBodyPreview || '<p>Campaign body</p>' }} />
@@ -167,12 +168,12 @@ export default function MailCampaignFormPage() {
     <div className="space-y-6">
       <button type="button" onClick={() => navigate('/sales/mail-campaign')} className="inline-flex items-center gap-2 text-sm font-semibold text-[#111827]"><ArrowLeft className="h-4 w-4" /> Back to Mail Campaigns</button>
       <div className="rounded-xl border border-[#EFECE5] bg-white p-8 shadow-sm">
-        <h1 className="crm-page-heading">{id ? 'Edit Campaign' : 'Create Campaign'}</h1>
+        <PageTitle>{id ? 'Edit campaign' : 'Create campaign'}</PageTitle>
         {error ? <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
         <form onSubmit={(event) => void saveCampaign(event, 'Sent')} className="space-y-8">
           <div className="grid gap-6 md:grid-cols-2">
             <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-gray-700">Campaign Name</span>
+              <span className="mb-2 block text-sm font-semibold text-gray-700">Campaign name</span>
               <input value={campaignName} onChange={(event) => setCampaignName(event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-[#FAF8F2] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#CEC9BD]" placeholder="Campaign name" />
             </label>
             <label className="block">
@@ -180,13 +181,13 @@ export default function MailCampaignFormPage() {
               <input value={subject} onChange={(event) => setSubject(event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-[#FAF8F2] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#CEC9BD]" placeholder="Email subject" />
             </label>
             <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-gray-700">Campaign Image Alignment</span>
+              <span className="mb-2 block text-sm font-semibold text-gray-700">Campaign image alignment</span>
               <select value={imageAlignment} onChange={(event) => setImageAlignment(event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-[#FAF8F2] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#CEC9BD]">
                 {alignmentOptions.map((option) => <option key={option} value={option}>{option}</option>)}
               </select>
             </label>
             <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-gray-700">Employee / Batch</span>
+              <span className="mb-2 block text-sm font-semibold text-gray-700">Employee / batch</span>
               <select value={batchId} onChange={(event) => {
                 const selectedGroup = employeeGroups.find((group) => group.batches.some((batch) => batch._id === event.target.value))
                 const selectedBatch = selectedGroup?.batches.find((batch) => batch._id === event.target.value)
@@ -199,7 +200,7 @@ export default function MailCampaignFormPage() {
                 <option value="">Select employee / batch</option>
                 {employeeGroups.map((group) => (
                   <optgroup key={group.employeeId} label={`${group.employeeName} (${group.customerCount})`}>
-                    {group.batches.map((batch) => <option key={batch._id || `${group.employeeId}:${batch.batchNumber}`} value={batch._id || ''}>{batch.name} ({batch.customerCount} contacts)</option>)}
+                    {group.batches.map((batch) => <option key={batch._id || `${group.employeeId}:${batch.batchNumber}`} value={batch._id || ''}>{batch.name} ({batch.customerCount} Contacts)</option>)}
                   </optgroup>
                 ))}
               </select>
@@ -207,12 +208,12 @@ export default function MailCampaignFormPage() {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-gray-700">Campaign Body</label>
+            <label className="mb-2 block text-sm font-semibold text-gray-700">Campaign body</label>
             <TiptapEditor value={campaignBody} onChange={setCampaignBody} placeholder="Write your campaign body" companyLogoUrl={logoUrl} />
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-gray-700">Image Upload</label>
+            <label className="mb-2 block text-sm font-semibold text-gray-700">Image upload</label>
             <div className="flex flex-wrap items-center gap-3">
               <input ref={imageInputRef} type="file" accept="image/*" onChange={(event) => handleImageChange(event.target.files?.[0] || null)} className="block flex-1 rounded-lg border border-[#EFECE5] bg-[#FAF8F2] px-3 py-2 text-sm text-gray-700" />
               <button type="button" onClick={() => imageInputRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg border border-[#111827] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] hover:bg-[#F2EFE8]"><ImagePlus className="h-4 w-4" /> Add New Image</button>
@@ -237,7 +238,7 @@ export default function MailCampaignFormPage() {
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Campaign preview">
           <div className="mx-auto my-8 max-w-4xl rounded-xl bg-[#F7F5EF] p-5">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-xl font-semibold text-gray-900">Campaign Preview</h2>
+              <h2 className="text-xl font-semibold text-gray-900">Campaign preview</h2>
               <button type="button" onClick={() => setIsPreviewOpen(false)} aria-label="Close preview" className="rounded p-2 text-gray-600 hover:bg-white"><X className="h-5 w-5" /></button>
             </div>
             {previewContent}

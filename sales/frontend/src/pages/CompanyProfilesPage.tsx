@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Search, Eye, Pencil, Trash2 } from 'lucide-react'
@@ -59,9 +60,9 @@ export default function CompanyProfilesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="crm-page-heading">Company Details
+          <PageTitle>Company profiles
             
-          </h1>
+          </PageTitle>
           {/* <p className="text-gray-600">View all saved company profiles and quotation integration settings.</p> */}
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -98,38 +99,38 @@ export default function CompanyProfilesPage() {
           <table className="min-w-[4200px] table-fixed border-collapse text-xs text-gray-700">
             <thead className="bg-[#F8F7F3] text-left uppercase tracking-wider text-gray-600">
               <tr>
-                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Director Name</th>
-                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Director Designation</th>
-                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Company Name</th>
-                <th className="w-[160px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Branch Name</th>
-                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Branch Code</th>
-                <th className="w-[220px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Registered Address</th>
+                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Director name</th>
+                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Director designation</th>
+                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Company name</th>
+                <th className="w-[160px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Branch name</th>
+                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Branch code</th>
+                <th className="w-[220px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Registered address</th>
                 <th className="w-[220px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Address</th>
                 <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">City</th>
                 <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">State</th>
-                <th className="w-[100px] border border-[#D1D5DB] px-3 py-3 align-top break-words">PIN</th>
+                <th className="w-[100px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Pin</th>
                 <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Country</th>
-                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Contact No.</th>
+                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Contact no.</th>
                 <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Website</th>
-                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">GST No.</th>
-                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">PAN No.</th>
-                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Bank Name</th>
-                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Account Holder Name</th>
-                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Account No.</th>
-                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">IFSC Code</th>
-                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Swift Code</th>
+                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">GST no.</th>
+                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">PAN no.</th>
+                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Bank name</th>
+                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Account holder name</th>
+                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Account no.</th>
+                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Ifsc code</th>
+                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Swift code</th>
                 <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Email</th>
-                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Quotation Format</th>
-                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">ID No. Format</th>
-                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">OPF Format</th>
-                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">PO Format</th>
-                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">PI Format</th>
-                <th className="w-[160px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Invoice Format</th>
-                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">PR Format</th>
-                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Enquiry Format</th>
-                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Challan Format</th>
-                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">CIN</th>
-                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">IEC</th>
+                <th className="w-[180px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Quotation format</th>
+                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">ID no. format</th>
+                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">OPF format</th>
+                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">PO format</th>
+                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Pi format</th>
+                <th className="w-[160px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Invoice format</th>
+                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Pr format</th>
+                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Enquiry format</th>
+                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Challan format</th>
+                <th className="w-[140px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Cin</th>
+                <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Iec</th>
                 <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Update</th>
                 <th className="w-[120px] border border-[#D1D5DB] px-3 py-3 align-top break-words">Remove</th>
               </tr>

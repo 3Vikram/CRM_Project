@@ -15,7 +15,6 @@ export const hasPermission = (
     && (['admin', 'manager'].includes(String(session?.user.employeeType || '').trim().toLowerCase())
       || String(session?.user.employeeRole || '').trim().toLowerCase() === 'sales manager')
   ) return true
-  if (moduleName === 'employees') return false
   const source = permissions || session?.user.permissions
   if (!source) return false
   if (moduleName === 'dashboard') return action === 'view' && source.dashboard === true

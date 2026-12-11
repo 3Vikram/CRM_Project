@@ -1,3 +1,4 @@
+import PageTitle from '@/components/PageTitle'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -166,7 +167,7 @@ export default function RenewalsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="crm-page-heading">Renewals</h1>
+          <PageTitle>Renewals</PageTitle>
           {/* <p className="text-sm text-slate-500">Renewal information from saved OPF records</p> */}
         </div>
         <button type="button" onClick={() => void loadRenewals()} className="inline-flex items-center gap-2 rounded-lg border border-[#EFECE5] bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-[#F2EFE8]">
@@ -176,15 +177,15 @@ export default function RenewalsPage() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div className="space-y-2">
-          <label className="text-sm font-medium text-gray-700">Created By</label>
+          <label className="text-sm font-medium text-gray-700">Created by</label>
           <SearchableSelect value={createdByFilter} onChange={setCreatedByFilter} options={createdByOptions} placeholder="Created By" />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium text-gray-700">Due Date</label>
+          <label className="text-sm font-medium text-gray-700">Due date</label>
           <SearchableSelect value={dueDateFilter} onChange={setDueDateFilter} options={dueDateOptions} placeholder="Due Date" />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium text-gray-700">Customer Name</label>
+          <label className="text-sm font-medium text-gray-700">Customer name</label>
           <SearchableSelect value={customerFilter} onChange={setCustomerFilter} options={['All', ...customerOptions]} placeholder="Customer Name" />
         </div>
         <div className="space-y-2">
@@ -198,7 +199,7 @@ export default function RenewalsPage() {
         <table className="min-w-[1700px] text-sm">
           <thead className="bg-[#F2EFE8] text-left text-xs font-semibold uppercase tracking-wider text-gray-600">
             <tr>
-              {['OPF No', 'Created By', 'Customer Name', 'Contact Person', 'Product', 'Revenue', 'Margin', 'Created Date', 'Renewal Date', 'OD Days', 'Remarks', 'Renewal Status', 'History', 'Action'].map((heading) => <th key={heading} className="border-r border-[#D1D5DB] px-4 py-3">{heading}</th>)}
+              {['OPF no', 'Created by', 'Customer name', 'Contact person', 'Product', 'Revenue', 'Margin', 'Created date', 'Renewal date', 'OD days', 'Remarks', 'Renewal status', 'History', 'Action'].map((heading) => <th key={heading} className="border-r border-[#D1D5DB] px-4 py-3">{heading}</th>)}
             </tr>
           </thead>
           <tbody>
