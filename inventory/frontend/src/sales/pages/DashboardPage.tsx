@@ -79,6 +79,34 @@ type ActivityPeriod = 'All' | 'Customer' | 'Funnel' | 'Quotation' | 'OPF'
 type SalesPeriod = 'all' | 'year' | 'quarter' | 'month'
 
 const EMPTY_RECORDS: DashboardRecords = { leads: [], customers: [], opfs: [], activities: [] }
+const isPermissionDenied = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') return false
+
+  if ('response' in error) {
+    const response = error.response
+    if (response && typeof response === 'object' && 'status' in response && response.status === 403) {
+      return true
+    }
+  }
+
+  return error instanceof Error && error.message === 'You do not have permission to perform this action.'
+}
+
+const loadDashboardRecords = async <T,>(
+  endpoint: string,
+  request: () => Promise<{ data?: T[] }>,
+): Promise<T[]> => {
+  try {
+    const response = await request()
+    return response.data || []
+  } catch (error) {
+    if (!isPermissionDenied(error)) throw error
+
+    console.info(`Dashboard data skipped after permission denial: GET ${endpoint}`)
+    return []
+  }
+}
+
 const periodGroups: Array<{ title: string; options: Array<{ value: Period; label: string }> }> = [
   { title: 'CURRENT', options: [
     { value: 'today', label: 'Today' },
@@ -279,18 +307,13 @@ export default function DashboardPage() {
     else setLoading(true)
     setError('')
     try {
-      const [leadResponse, customerResponse, opfResponse, activityResponse] = await Promise.all([
-        fetchLeads({ limit: 1000 }),
-        fetchCustomers({ limit: 1000 }),
-        fetchOPFs({ limit: 1000 }),
-        fetchActivities({ limit: 1000 }),
+      const [leads, customers, opfs, activities] = await Promise.all([
+        loadDashboardRecords('/api/leads', () => fetchLeads({ limit: 1000 })),
+        loadDashboardRecords('/api/customers', () => fetchCustomers({ limit: 1000 })),
+        loadDashboardRecords('/api/opf', () => fetchOPFs({ limit: 1000 })),
+        loadDashboardRecords('/api/activities', () => fetchActivities({ limit: 1000 })),
       ])
-      setRecords({
-        leads: leadResponse.data || [],
-        customers: customerResponse.data || [],
-        opfs: opfResponse.data || [],
-        activities: activityResponse.data || [],
-      })
+      setRecords({ leads, customers, opfs, activities })
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Unable to load Sales dashboard data.')
     } finally {

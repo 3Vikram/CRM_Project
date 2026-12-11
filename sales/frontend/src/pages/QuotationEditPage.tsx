@@ -428,17 +428,14 @@ export default function QuotationEditPage() {
       }
 
       // Call API to update quotation
-      await updateLead(id, payload)
+      const updatedQuotation = await updateLead(id, payload)
       setErrors({})
-      setToast('Quotation updated successfully')
       
       // Clear API cache to ensure fresh data loads
       clearApiCache()
 
-      // Navigate to quotation view page after a short delay
-      setTimeout(() => {
-        navigate(`/sales/quotations/view/${id}`)
-      }, 1500)
+      const updatedId = updatedQuotation?.data?._id || id
+      navigate(`/sales/quotations/view/${updatedId}`)
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to update quotation'
       setToast(errorMessage)

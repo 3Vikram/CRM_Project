@@ -127,14 +127,16 @@ export async function fetchLeads(params: { page?: number; limit?: number; search
   }, 30_000);
 }
 
-export async function fetchLeadById(id: string) {
+export async function fetchLeadById(id: string, options: { fresh?: boolean } = {}) {
   const cacheKey = `lead:${id}`;
-  return getCachedResponse<LeadRecord | null>(cacheKey, async () => {
+  const loadLead = async () => {
     const response = await axios.get(`${API_BASE_URL}/leads/${id}`, {
       headers: getAuthHeaders(),
     });
     return response.data?.data ?? null;
-  }, 30_000);
+  };
+  if (options.fresh) return loadLead();
+  return getCachedResponse<LeadRecord | null>(cacheKey, loadLead, 30_000);
 }
 
 export async function createLead(payload: Partial<LeadRecord>) {

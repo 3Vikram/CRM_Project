@@ -43,12 +43,16 @@ export interface LeadRecord {
   reason?: string;
   products?: Array<{
     productName?: string;
+    sbu?: string;
     productDescription?: string;
     hsnSac?: string;
+    uom?: string;
     quantity?: string | number;
     expectedVendorPrice?: string | number;
     unitPrice?: string | number;
     tax?: string;
+    optionGroup?: 'primary' | 'alternative';
+    lineItems?: { fileName?: string; filePath?: string } | string;
   }>;
   quotationDetails?: {
     subject?: string;
@@ -179,14 +183,16 @@ export async function fetchLeads(params: { page?: number; limit?: number; search
   }, 30_000);
 }
 
-export async function fetchLeadById(id: string) {
+export async function fetchLeadById(id: string, options: { fresh?: boolean } = {}) {
   const cacheKey = `lead:${id}`;
-  return getCachedResponse<LeadRecord | null>(cacheKey, async () => {
+  const loadLead = async () => {
     const response = await axios.get(`${API_BASE_URL}/leads/${id}`, {
       headers: getAuthHeaders(),
     });
     return response.data?.data ?? null;
-  }, 30_000);
+  };
+  if (options.fresh) return loadLead();
+  return getCachedResponse<LeadRecord | null>(cacheKey, loadLead, 30_000);
 }
 
 export async function createLead(payload: Partial<LeadRecord>) {
@@ -197,7 +203,7 @@ export async function createLead(payload: Partial<LeadRecord>) {
   return response.data;
 }
 
-export async function updateLead(id: string, payload: Partial<LeadRecord>) {
+export async function updateLead(id: string, payload: Partial<LeadRecord> | FormData) {
   const response = await axios.put(`${API_BASE_URL}/leads/${id}`, payload, {
     headers: getAuthHeaders(),
   });

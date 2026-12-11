@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { RefreshCcw } from 'lucide-react'
+import { Minus, Plus, RefreshCcw } from 'lucide-react'
 import { Toast } from '@/sales/components/toast'
-import { fetchLeadById, updateLead } from '@/sales/lib/leadApi'
+import { fetchLeadById, updateLead, type LeadRecord } from '@/sales/lib/leadApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { clearApiCache } from '@/sales/lib/apiCache'
 
@@ -28,21 +28,6 @@ const initialForm = {
   email: '',
   mobile: '',
   subject: '',
-  productName: '',
-  productDescription: '',
-  hsnSac: '',
-  quantity: '',
-  expectedVendorPrice: '',
-  unitPrice: '',
-  tax: '',
-  orOption: 'No',
-  product2Name: '',
-  product2Description: '',
-  product2HsnSac: '',
-  product2Quantity: '',
-  product2ExpectedVendorPrice: '',
-  product2UnitPrice: '',
-  product2Tax: '',
   serviceName: '',
   serviceCost: '',
   serviceTax: '',
@@ -63,6 +48,69 @@ const initialForm = {
   signatureRequired: false,
 }
 
+type ProductOptionGroup = 'primary' | 'alternative'
+
+type LineItemDocument = {
+  fileName?: string
+  filePath?: string
+}
+
+type QuotationProductDraft = {
+  id: string
+  productName: string
+  sbu: string
+  productDescription: string
+  hsnSac: string
+  uom: string
+  quantity: string
+  expectedVendorPrice: string
+  unitPrice: string
+  tax: string
+  optionGroup: ProductOptionGroup
+  lineItems?: LineItemDocument | string
+  lineItemsFile: File | null
+}
+
+const createEmptyProduct = (optionGroup: ProductOptionGroup = 'primary'): QuotationProductDraft => ({
+  id: `product-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  productName: '',
+  sbu: '',
+  productDescription: '',
+  hsnSac: '',
+  uom: '',
+  quantity: '',
+  expectedVendorPrice: '',
+  unitPrice: '',
+  tax: '',
+  optionGroup,
+  lineItemsFile: null,
+})
+
+const createProductRows = (products: NonNullable<LeadRecord['products']> = []) => {
+  const hasOptionGroups = products.some((product) => product.optionGroup === 'primary' || product.optionGroup === 'alternative')
+  const rows = products.map((product, index) => {
+    const optionGroup = product.optionGroup || (hasOptionGroups ? 'primary' : index === 0 ? 'primary' : 'alternative')
+    return {
+      id: `saved-product-${index}-${Math.random().toString(36).slice(2, 8)}`,
+      productName: product.productName || '',
+      sbu: product.sbu || '',
+      productDescription: product.productDescription || '',
+      hsnSac: product.hsnSac || '',
+      uom: product.uom || '',
+      quantity: product.quantity === undefined || product.quantity === null ? '' : String(product.quantity),
+      expectedVendorPrice: product.expectedVendorPrice === undefined || product.expectedVendorPrice === null ? '' : String(product.expectedVendorPrice),
+      unitPrice: product.unitPrice === undefined || product.unitPrice === null ? '' : String(product.unitPrice),
+      tax: product.tax || '',
+      optionGroup,
+      lineItems: product.lineItems,
+      lineItemsFile: null,
+    }
+  })
+
+  if (rows.length === 0) rows.push(createEmptyProduct())
+  return rows
+}
+
 export default function QuotationEditPage() {
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
@@ -73,12 +121,10 @@ export default function QuotationEditPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [returnType, setReturnType] = useState<'rent' | 'sold'>('rent')
   const [customers, setCustomers] = useState<CustomerApiRecord[]>([])
-  const [taxDropdownOpen, setTaxDropdownOpen] = useState(false)
+  const [productRows, setProductRows] = useState<QuotationProductDraft[]>(() => createProductRows())
+  const [openTaxDropdownId, setOpenTaxDropdownId] = useState<string | null>(null)
   const [taxSearch, setTaxSearch] = useState('')
-  const [tax2DropdownOpen, setTax2DropdownOpen] = useState(false)
-  const [tax2Search, setTax2Search] = useState('')
   const taxDropdownRef = useRef<HTMLDivElement | null>(null)
-  const tax2DropdownRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const loadCustomers = async () => {
@@ -107,22 +153,11 @@ export default function QuotationEditPage() {
     }))
   }, [customers, form.customerId, form.customerName])
 
-  const getTaxRate = (taxValue: string) => {
-    const match = taxValue.match(/(\d+(?:\.\d+)?)/)
-    return match ? Number(match[1]) : Number.NaN
-  }
-
   const filteredTaxOptions = useMemo(() => {
     const normalized = taxSearch.trim().toLowerCase()
     if (!normalized) return taxOptions
     return taxOptions.filter((option) => option.toLowerCase().includes(normalized))
   }, [taxSearch])
-
-  const filteredTax2Options = useMemo(() => {
-    const normalized = tax2Search.trim().toLowerCase()
-    if (!normalized) return taxOptions
-    return taxOptions.filter((option) => option.toLowerCase().includes(normalized))
-  }, [tax2Search])
 
   // Load quotation data
   useEffect(() => {
@@ -177,33 +212,10 @@ export default function QuotationEditPage() {
         newForm.addressRequired = qDetails.addressRequired || false
         newForm.signatureRequired = qDetails.signatureRequired || false
 
-        // Load products
-        const products = quotation.products || []
-        if (products.length > 0) {
-          const product1 = products[0]
-          newForm.productName = product1.productName || ''
-          newForm.productDescription = product1.productDescription || ''
-          newForm.hsnSac = product1.hsnSac || ''
-          newForm.quantity = String(product1.quantity || '')
-          newForm.expectedVendorPrice = String(product1.expectedVendorPrice || '')
-          newForm.unitPrice = String(product1.unitPrice || '')
-          newForm.tax = product1.tax || ''
-
-          // Load product 2 if exists
-          if (products.length > 1) {
-            newForm.orOption = 'Yes'
-            const product2 = products[1]
-            newForm.product2Name = product2.productName || ''
-            newForm.product2Description = product2.productDescription || ''
-            newForm.product2HsnSac = product2.hsnSac || ''
-            newForm.product2Quantity = String(product2.quantity || '')
-            newForm.product2ExpectedVendorPrice = String(product2.expectedVendorPrice || '')
-            newForm.product2UnitPrice = String(product2.unitPrice || '')
-            newForm.product2Tax = product2.tax || ''
-          }
-        }
+        const loadedProductRows = createProductRows(quotation.products || [])
 
         setForm(newForm)
+        setProductRows(loadedProductRows)
         setIsLoading(false)
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : 'Failed to load quotation'
@@ -219,10 +231,7 @@ export default function QuotationEditPage() {
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (taxDropdownRef.current && !taxDropdownRef.current.contains(event.target as Node)) {
-        setTaxDropdownOpen(false)
-      }
-      if (tax2DropdownRef.current && !tax2DropdownRef.current.contains(event.target as Node)) {
-        setTax2DropdownOpen(false)
+        setOpenTaxDropdownId(null)
       }
     }
 
@@ -240,66 +249,27 @@ export default function QuotationEditPage() {
       nextErrors.customerName = 'Customer Name is required'
     }
 
-    // Product 1 Section
-    if (!form.productName.trim()) {
-      nextErrors.productName = 'Product is required'
-    }
-
-    if (!form.productDescription.trim()) {
-      nextErrors.productDescription = 'Description is required'
-    }
-
-    if (!form.quantity.trim() || Number.isNaN(Number(form.quantity)) || Number(form.quantity) <= 0) {
-      nextErrors.quantity = 'Quantity must be a number greater than zero'
-    }
-
-    // At least one price is required (either expectedVendorPrice or unitPrice)
-    const hasExpectedVendorPrice =
-      form.expectedVendorPrice.trim() &&
-      !Number.isNaN(Number(form.expectedVendorPrice)) &&
-      Number(form.expectedVendorPrice) > 0
-    const hasUnitPrice =
-      form.unitPrice.trim() && !Number.isNaN(Number(form.unitPrice)) && Number(form.unitPrice) > 0
-
-    if (!hasExpectedVendorPrice && !hasUnitPrice) {
-      nextErrors.unitPrice = 'At least one price (Unit Price or Expected Vendor Price) is required'
-    }
-
-    if (!form.tax.trim() || form.tax === '--Select--') {
-      nextErrors.tax = 'Tax is required'
-    }
-
-    // Product 2 validation when Or Option = Yes
-    if (form.orOption === 'Yes') {
-      if (!form.product2Name.trim()) {
-        nextErrors.product2Name = 'Product is required'
+    productRows.forEach((product) => {
+      const errorKey = (field: string) => `${product.id}.${field}`
+      if (!product.productName.trim()) nextErrors[errorKey('productName')] = 'Product is required'
+      if (!product.productDescription.trim()) nextErrors[errorKey('productDescription')] = 'Description is required'
+      if (!product.quantity.trim() || Number.isNaN(Number(product.quantity)) || Number(product.quantity) <= 0) {
+        nextErrors[errorKey('quantity')] = 'Quantity must be a number greater than zero'
       }
 
-      if (!form.product2Description.trim()) {
-        nextErrors.product2Description = 'Description is required'
+      const hasExpectedVendorPrice = product.expectedVendorPrice.trim()
+        && !Number.isNaN(Number(product.expectedVendorPrice))
+        && Number(product.expectedVendorPrice) > 0
+      const hasUnitPrice = product.unitPrice.trim()
+        && !Number.isNaN(Number(product.unitPrice))
+        && Number(product.unitPrice) > 0
+      if (!hasExpectedVendorPrice && !hasUnitPrice) {
+        nextErrors[errorKey('unitPrice')] = 'At least one price (Unit Price or Expected Vendor Price) is required'
       }
-
-      if (!form.product2Quantity.trim() || Number.isNaN(Number(form.product2Quantity)) || Number(form.product2Quantity) <= 0) {
-        nextErrors.product2Quantity = 'Quantity must be a number greater than zero'
+      if (!product.tax.trim() || product.tax === '--Select--') {
+        nextErrors[errorKey('tax')] = 'Tax is required'
       }
-
-      const hasProduct2ExpectedVendorPrice =
-        form.product2ExpectedVendorPrice.trim() &&
-        !Number.isNaN(Number(form.product2ExpectedVendorPrice)) &&
-        Number(form.product2ExpectedVendorPrice) > 0
-      const hasProduct2UnitPrice =
-        form.product2UnitPrice.trim() &&
-        !Number.isNaN(Number(form.product2UnitPrice)) &&
-        Number(form.product2UnitPrice) > 0
-
-      if (!hasProduct2ExpectedVendorPrice && !hasProduct2UnitPrice) {
-        nextErrors.product2UnitPrice = 'At least one price (Unit Price or Expected Vendor Price) is required'
-      }
-
-      if (!form.product2Tax.trim() || form.product2Tax === '--Select--') {
-        nextErrors.product2Tax = 'Tax is required'
-      }
-    }
+    })
 
     // Commercial Section - Fields marked with "*"
     if (!form.currency.trim() || form.currency === '') {
@@ -319,7 +289,7 @@ export default function QuotationEditPage() {
     }
 
     return nextErrors
-  }, [form])
+  }, [form, productRows])
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, type, value, checked } = event.target as HTMLInputElement
@@ -342,17 +312,246 @@ export default function QuotationEditPage() {
     }))
   }
 
-  const handleTaxSelect = (option: string) => {
-    setForm((prev) => ({ ...prev, tax: option }))
-    setTaxSearch('')
-    setTaxDropdownOpen(false)
+  const updateProductField = <Field extends keyof Omit<QuotationProductDraft, 'id'>>(
+    productId: string,
+    field: Field,
+    value: QuotationProductDraft[Field]
+  ) => {
+    setProductRows((previous) => previous.map((product) => (
+      product.id === productId ? { ...product, [field]: value } : product
+    )))
   }
 
-  const handleTax2Select = (option: string) => {
-    setForm((prev) => ({ ...prev, product2Tax: option }))
-    setTax2Search('')
-    setTax2DropdownOpen(false)
+  const handleOptionChange = (productId: string, value: string) => {
+    updateProductField(productId, 'optionGroup', value === 'Yes' ? 'alternative' : 'primary')
   }
+
+  const addProduct = (afterProductId: string) => {
+    setProductRows((previous) => {
+      const productIndex = previous.findIndex((product) => product.id === afterProductId)
+      const insertionIndex = productIndex < 0 ? previous.length : productIndex + 1
+      return [
+        ...previous.slice(0, insertionIndex),
+        createEmptyProduct(),
+        ...previous.slice(insertionIndex),
+      ]
+    })
+  }
+
+  const removeProduct = (productId: string) => {
+    setProductRows((previous) => previous.length > 1
+      ? previous.filter((product) => product.id !== productId)
+      : previous)
+  }
+
+  const handleTaxSelect = (productId: string, option: string) => {
+    updateProductField(productId, 'tax', option)
+    setTaxSearch('')
+    setOpenTaxDropdownId(null)
+  }
+
+  const renderProductRows = () => productRows.map((product, index) => {
+    const productError = (field: string) => errors[`${product.id}.${field}`]
+    const lineItemsFileName = typeof product.lineItems === 'string'
+      ? product.lineItems.split('/').pop() || product.lineItems
+      : product.lineItems?.fileName || product.lineItems?.filePath?.split('/').pop()
+    return (
+      <div key={product.id} data-product-row={product.id} className="mb-3 rounded-lg border border-[#E5E7EB] p-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-[1.15fr_0.7fr_1.35fr_0.9fr_0.65fr_0.7fr]">
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs font-semibold uppercase text-gray-500">Product <span className="required-asterisk">*</span></span>
+            <input
+              value={product.productName}
+              onChange={(event) => updateProductField(product.id, 'productName', event.target.value)}
+              className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${productError('productName') ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
+              placeholder="Product name"
+            />
+            {productError('productName') && <p className="text-xs text-red-600">{productError('productName')}</p>}
+          </label>
+
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs font-semibold uppercase text-gray-500">SBU</span>
+            <input
+              value={product.sbu}
+              onChange={(event) => updateProductField(product.id, 'sbu', event.target.value)}
+              className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
+              placeholder="SBU"
+            />
+          </label>
+
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs font-semibold uppercase text-gray-500">Description <span className="required-asterisk">*</span></span>
+            <input
+              value={product.productDescription}
+              onChange={(event) => updateProductField(product.id, 'productDescription', event.target.value)}
+              className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${productError('productDescription') ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
+              placeholder="Product description"
+            />
+            {productError('productDescription') && <p className="text-xs text-red-600">{productError('productDescription')}</p>}
+          </label>
+
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs font-semibold uppercase text-gray-500">HSN/SAC</span>
+            <input
+              value={product.hsnSac}
+              onChange={(event) => updateProductField(product.id, 'hsnSac', event.target.value)}
+              className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
+              placeholder="HSN or SAC code"
+            />
+          </label>
+
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs font-semibold uppercase text-gray-500">UOM</span>
+            <input
+              value={product.uom}
+              onChange={(event) => updateProductField(product.id, 'uom', event.target.value)}
+              className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
+              placeholder="UOM"
+            />
+          </label>
+
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs font-semibold uppercase text-gray-500">Quantity <span className="required-asterisk">*</span></span>
+            <input
+              value={product.quantity}
+              onChange={(event) => updateProductField(product.id, 'quantity', event.target.value)}
+              type="number"
+              min="0"
+              className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${productError('quantity') ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
+              placeholder="0"
+            />
+            {productError('quantity') && <p className="text-xs text-red-600">{productError('quantity')}</p>}
+          </label>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 items-end gap-3 md:grid-cols-[1fr_1fr_1fr_1.25fr_0.9fr_auto_auto]">
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs font-semibold uppercase text-gray-500">Expected Vendor Price <span className="required-asterisk">*</span></span>
+            <input
+              value={product.expectedVendorPrice}
+              onChange={(event) => updateProductField(product.id, 'expectedVendorPrice', event.target.value)}
+              type="number"
+              min="0"
+              step="0.01"
+              className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${productError('unitPrice') ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
+              placeholder="0.00"
+            />
+          </label>
+
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs font-semibold uppercase text-gray-500">Unit Price <span className="required-asterisk">*</span></span>
+            <input
+              value={product.unitPrice}
+              onChange={(event) => updateProductField(product.id, 'unitPrice', event.target.value)}
+              type="number"
+              min="0"
+              step="0.01"
+              className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${productError('unitPrice') ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
+              placeholder="0.00"
+            />
+            {productError('unitPrice') && <p className="text-xs text-red-600">{productError('unitPrice')}</p>}
+          </label>
+
+          <div
+            ref={openTaxDropdownId === product.id ? taxDropdownRef : null}
+            className="relative space-y-1"
+          >
+            <span className="text-xs font-semibold uppercase text-gray-500">Tax <span className="required-asterisk">*</span></span>
+            <input
+              readOnly
+              value={product.tax}
+              onClick={() => setOpenTaxDropdownId(product.id)}
+              onFocus={() => setOpenTaxDropdownId(product.id)}
+              onMouseDown={(event) => event.preventDefault()}
+              placeholder="--Select--"
+              className={`cursor-pointer w-full rounded-lg border px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 ${productError('tax') ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
+              aria-label={`Tax for product ${index + 1}`}
+            />
+            <span className="pointer-events-none absolute right-3 top-[38px] text-gray-400">▼</span>
+            {openTaxDropdownId === product.id && (
+              <div className="absolute z-20 mt-1 w-full rounded-lg border border-[#E5E7EB] bg-white shadow-lg">
+                <div className="border-b border-[#EFECE5] p-2">
+                  <input
+                    autoFocus
+                    value={taxSearch}
+                    onChange={(event) => setTaxSearch(event.target.value)}
+                    placeholder="Search tax"
+                    className="w-full rounded-md border border-[#E5E7EB] px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
+                    aria-label={`Search tax for product ${index + 1}`}
+                  />
+                </div>
+                <div className="max-h-52 overflow-y-auto">
+                  {filteredTaxOptions.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => handleTaxSelect(product.id, option)}
+                      className={`block w-full px-3 py-2 text-left text-sm hover:bg-[#F2EFE8] ${product.tax === option ? 'bg-[#F2EFE8] font-medium text-gray-900' : 'text-gray-700'}`}
+                    >
+                      {option}
+                    </button>
+                  ))}
+                  {filteredTaxOptions.length === 0 && (
+                    <div className="px-3 py-2 text-sm text-gray-500">No tax option found.</div>
+                  )}
+                </div>
+              </div>
+            )}
+            {productError('tax') && <p className="text-xs text-red-600">{productError('tax')}</p>}
+          </div>
+
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs font-semibold uppercase text-gray-500">Add LineItems</span>
+            <input
+              type="file"
+              accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+              onChange={(event) => updateProductField(product.id, 'lineItemsFile', event.target.files?.[0] || null)}
+              className="w-full rounded-lg border border-[#E5E7EB] px-2 py-[7px] text-xs file:mr-2 file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-xs"
+              aria-label={`Add LineItems for product ${index + 1}`}
+            />
+            {(product.lineItemsFile?.name || lineItemsFileName) && (
+              <span className="block truncate text-[11px] text-gray-500" title={product.lineItemsFile?.name || lineItemsFileName}>
+                {product.lineItemsFile?.name || lineItemsFileName}
+              </span>
+            )}
+          </label>
+
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs font-semibold uppercase text-gray-500">OR Option</span>
+            <select
+              value={product.optionGroup === 'alternative' ? 'Yes' : 'No'}
+              onChange={(event) => handleOptionChange(product.id, event.target.value)}
+              className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
+              aria-label={`OR Option for product ${index + 1}`}
+            >
+              <option value="No">No</option>
+              <option value="Yes">Yes</option>
+            </select>
+          </label>
+
+          <button
+            type="button"
+            onClick={() => addProduct(product.id)}
+            className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-md bg-[#0F9F8A] text-white hover:bg-[#0D8A78]"
+            aria-label={`Add product after item ${index + 1}`}
+            title="Add product"
+          >
+            <Plus className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => removeProduct(product.id)}
+            disabled={productRows.length <= 1}
+            className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-md bg-[#E36B6B] text-white hover:bg-[#CE5E5E] disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label={`Remove product ${index + 1}`}
+            title="Remove product"
+          >
+            <Minus className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
+    )
+  })
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -369,31 +568,13 @@ export default function QuotationEditPage() {
         throw new Error('Quotation ID not found')
       }
 
-      // Build products array with all available data
-      const products = [
-        {
-          productName: form.productName,
-          productDescription: form.productDescription || '',
-          hsnSac: form.hsnSac || '',
-          quantity: form.quantity,
-          expectedVendorPrice: form.expectedVendorPrice || '',
-          unitPrice: form.unitPrice || '',
-          tax: form.tax || '',
-        },
-      ]
-
-      // Add product 2 if Or Option = Yes
-      if (form.orOption === 'Yes') {
-        products.push({
-          productName: form.product2Name,
-          productDescription: form.product2Description || '',
-          hsnSac: form.product2HsnSac || '',
-          quantity: form.product2Quantity,
-          expectedVendorPrice: form.product2ExpectedVendorPrice || '',
-          unitPrice: form.product2UnitPrice || '',
-          tax: form.product2Tax || '',
-        })
-      }
+      const uploadedLineItems: File[] = []
+      const products = productRows.map((product) => {
+        const { id: _id, lineItemsFile, ...productData } = product
+        if (!lineItemsFile) return productData
+        const lineItemsUploadIndex = uploadedLineItems.push(lineItemsFile) - 1
+        return { ...productData, lineItemsUploadIndex }
+      })
 
       // Create quotation payload with all available data
       const payload = {
@@ -428,17 +609,26 @@ export default function QuotationEditPage() {
       }
 
       // Call API to update quotation
-      await updateLead(id, payload)
+      let updatePayload: Partial<LeadRecord> | FormData = payload
+      if (uploadedLineItems.length > 0) {
+        const formData = new FormData()
+        formData.append('products', JSON.stringify(products))
+        formData.append('quotationDetails', JSON.stringify(payload.quotationDetails))
+        Object.entries(payload).forEach(([key, value]) => {
+          if (key !== 'products' && key !== 'quotationDetails') formData.append(key, String(value))
+        })
+        uploadedLineItems.forEach((file) => formData.append('quotationLineItems', file))
+        updatePayload = formData
+      }
+
+      const updatedQuotation = await updateLead(id, updatePayload)
       setErrors({})
-      setToast('Quotation updated successfully')
       
       // Clear API cache to ensure fresh data loads
       clearApiCache()
 
-      // Navigate to quotation view page after a short delay
-      setTimeout(() => {
-        navigate(`/sales/quotations/view/${id}`)
-      }, 1500)
+      const updatedId = updatedQuotation?.data?._id || id
+      navigate(`/sales/quotations/view/${updatedId}`)
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to update quotation'
       setToast(errorMessage)
@@ -450,8 +640,10 @@ export default function QuotationEditPage() {
 
   const handleReset = () => {
     setForm(initialForm)
+    setProductRows(createProductRows())
     setErrors({})
     setToast(null)
+    setOpenTaxDropdownId(null)
   }
 
   if (isLoading) {
@@ -521,275 +713,12 @@ export default function QuotationEditPage() {
             </label>
           </div>
 
-          {/* Product 1 Section - Row 1 */}
-          <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4">
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Product <span className="required-asterisk">*</span></span>
-              <input
-                name="productName"
-                value={form.productName}
-                onChange={handleChange}
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.productName ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="Product name"
-              />
-              {errors.productName && <p className="text-xs text-red-600">{errors.productName}</p>}
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Description <span className="required-asterisk">*</span></span>
-              <input
-                name="productDescription"
-                value={form.productDescription}
-                onChange={handleChange}
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.productDescription ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="Product description"
-              />
-              {errors.productDescription && <p className="text-xs text-red-600">{errors.productDescription}</p>}
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">HSN/SAC</span>
-              <input
-                name="hsnSac"
-                value={form.hsnSac}
-                onChange={handleChange}
-                className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                placeholder="HSN or SAC code"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Quantity <span className="required-asterisk">*</span></span>
-              <input
-                name="quantity"
-                value={form.quantity}
-                onChange={handleChange}
-                type="number"
-                min="0"
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.quantity ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="0"
-              />
-              {errors.quantity && <p className="text-xs text-red-600">{errors.quantity}</p>}
-            </label>
-          </div>
-
-          {/* Product 1 Section - Row 2 (Prices and Tax) */}
-          <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4 border-b border-[#D1D5DB]">
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Expected Vendor Price <span className="required-asterisk">*</span></span>
-              <input
-                name="expectedVendorPrice"
-                value={form.expectedVendorPrice}
-                onChange={handleChange}
-                type="number"
-                min="0"
-                step="0.01"
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.unitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="0.00"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Unit Price <span className="required-asterisk">*</span></span>
-              <input
-                name="unitPrice"
-                value={form.unitPrice}
-                onChange={handleChange}
-                type="number"
-                min="0"
-                step="0.01"
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.unitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="0.00"
-              />
-              {errors.unitPrice && <p className="text-xs text-red-600">{errors.unitPrice}</p>}
-            </label>
-
-            <div ref={taxDropdownRef} className="relative space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Tax <span className="required-asterisk">*</span></span>
-              <input
-                readOnly
-                value={form.tax}
-                onClick={() => setTaxDropdownOpen(true)}
-                onFocus={() => setTaxDropdownOpen(true)}
-                onMouseDown={(event) => event.preventDefault()}
-                placeholder="--Select--"
-                className={`cursor-pointer w-full rounded-lg border px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 ${errors.tax ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-              />
-              <span className="pointer-events-none absolute right-3 top-[38px] text-gray-400">▼</span>
-              {taxDropdownOpen && (
-                <div className="absolute z-20 mt-1 w-full rounded-lg border border-[#E5E7EB] bg-white shadow-lg">
-                  <div className="border-b border-[#EFECE5] p-2">
-                    <input
-                      autoFocus
-                      value={taxSearch}
-                      onChange={(event) => setTaxSearch(event.target.value)}
-                      placeholder="Search tax"
-                      className="cursor-pointer w-full rounded-md border border-[#E5E7EB] px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                    />
-                  </div>
-                  <div className="max-h-52 overflow-y-auto">
-                    {filteredTaxOptions.map((option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        onClick={() => handleTaxSelect(option)}
-                        className={`cursor-pointer block w-full px-3 py-2 text-left text-sm hover:bg-[#F2EFE8] ${form.tax === option ? 'bg-[#F2EFE8] font-medium text-gray-900' : 'text-gray-700'}`}
-                      >
-                        {option}
-                      </button>
-                    ))}
-                    {filteredTaxOptions.length === 0 && (
-                      <div className="px-3 py-2 text-sm text-gray-500">No tax option found.</div>
-                    )}
-                  </div>
-                </div>
-              )}
-              {errors.tax && <p className="text-xs text-red-600">{errors.tax}</p>}
+          <section aria-label="Quotation products" className="pb-2">
+            <div className="mb-3">
+              <h2 className="text-sm font-bold uppercase text-gray-700">Products</h2>
             </div>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Or Option</span>
-              <select
-                name="orOption"
-                value={form.orOption}
-                onChange={handleChange}
-                className="cursor-pointer w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-              >
-                <option value="No">No</option>
-                <option value="Yes">Yes</option>
-              </select>
-            </label>
-          </div>
-
-          {/* Product 2 Section - Only show when Or Option = Yes */}
-          {form.orOption === 'Yes' && (
-            <>
-              <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4">
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Product 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2Name"
-                    value={form.product2Name}
-                    onChange={handleChange}
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Name ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="Product name"
-                  />
-                  {errors.product2Name && <p className="text-xs text-red-600">{errors.product2Name}</p>}
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Description 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2Description"
-                    value={form.product2Description}
-                    onChange={handleChange}
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Description ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="Product description"
-                  />
-                  {errors.product2Description && <p className="text-xs text-red-600">{errors.product2Description}</p>}
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">HSN/SAC 2</span>
-                  <input
-                    name="product2HsnSac"
-                    value={form.product2HsnSac}
-                    onChange={handleChange}
-                    className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                    placeholder="HSN or SAC code"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Quantity 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2Quantity"
-                    value={form.product2Quantity}
-                    onChange={handleChange}
-                    type="number"
-                    min="0"
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Quantity ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="0"
-                  />
-                  {errors.product2Quantity && <p className="text-xs text-red-600">{errors.product2Quantity}</p>}
-                </label>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4 border-b border-[#D1D5DB]">
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Expected Vendor Price 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2ExpectedVendorPrice"
-                    value={form.product2ExpectedVendorPrice}
-                    onChange={handleChange}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2UnitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="0.00"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Unit Price 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2UnitPrice"
-                    value={form.product2UnitPrice}
-                    onChange={handleChange}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2UnitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="0.00"
-                  />
-                  {errors.product2UnitPrice && <p className="text-xs text-red-600">{errors.product2UnitPrice}</p>}
-                </label>
-
-                <div ref={tax2DropdownRef} className="relative space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Tax 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    readOnly
-                    value={form.product2Tax}
-                    onClick={() => setTax2DropdownOpen(true)}
-                    onFocus={() => setTax2DropdownOpen(true)}
-                    onMouseDown={(event) => event.preventDefault()}
-                    placeholder="--Select--"
-                    className={`cursor-pointer w-full rounded-lg border px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 ${errors.product2Tax ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                  />
-                  <span className="pointer-events-none absolute right-3 top-[38px] text-gray-400">▼</span>
-                  {tax2DropdownOpen && (
-                    <div className="absolute z-20 mt-1 w-full rounded-lg border border-[#E5E7EB] bg-white shadow-lg">
-                      <div className="border-b border-[#EFECE5] p-2">
-                        <input
-                          autoFocus
-                          value={tax2Search}
-                          onChange={(event) => setTax2Search(event.target.value)}
-                          placeholder="Search tax"
-                          className="cursor-pointer w-full rounded-md border border-[#E5E7EB] px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                        />
-                      </div>
-                      <div className="max-h-52 overflow-y-auto">
-                        {filteredTax2Options.map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => handleTax2Select(option)}
-                            className={`cursor-pointer block w-full px-3 py-2 text-left text-sm hover:bg-[#F2EFE8] ${form.product2Tax === option ? 'bg-[#F2EFE8] font-medium text-gray-900' : 'text-gray-700'}`}
-                          >
-                            {option}
-                          </button>
-                        ))}
-                        {filteredTax2Options.length === 0 && (
-                          <div className="px-3 py-2 text-sm text-gray-500">No tax option found.</div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                  {errors.product2Tax && <p className="text-xs text-red-600">{errors.product2Tax}</p>}
-                </div>
-              </div>
-            </>
-          )}
+            {renderProductRows()}
+          </section>
 
           {/* Commercial Section Row 1 */}
           <div className="grid gap-4 md:grid-cols-3 pb-4 mb-4">

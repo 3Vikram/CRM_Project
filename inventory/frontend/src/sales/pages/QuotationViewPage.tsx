@@ -7,6 +7,7 @@ import html2pdf from 'html2pdf.js'
 import { fetchLeadById, type LeadRecord } from '@/sales/lib/leadApi'
 import { fetchCompanyProfiles, type CompanyProfileRecord } from '@/sales/lib/companyProfileApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
+import { fetchEmployees, type EmployeeRecord } from '@/sales/lib/employeeApi'
 import { getStoredAuth } from '@/sales/lib/auth'
 import { Toast } from '@/sales/components/toast'
 
@@ -33,10 +34,27 @@ const formatAmount = (value: unknown): string => {
 const formatDate = (date?: string | null): string => {
   if (!date) return '-'
   try {
-    return new Date(date).toLocaleDateString('en-GB')
+    return new Intl.DateTimeFormat('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(date))
   } catch {
     return '-'
   }
+}
+
+const uniqueTextLines = (values: Array<string | null | undefined>): string[] => {
+  const seen = new Set<string>()
+  return values
+    .map((value) => value?.trim() || '')
+    .filter((value) => {
+      const key = value.toLocaleLowerCase().replace(/\s+/g, ' ')
+      if (!key || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
 }
 
 const resolveImageUrl = (filePath?: string) => {
@@ -98,6 +116,7 @@ export default function QuotationViewPage() {
   const [quotation, setQuotation] = useState<LeadRecord | null>(null)
   const [companyProfile, setCompanyProfile] = useState<CompanyProfileRecord | null>(null)
   const [customer, setCustomer] = useState<CustomerApiRecord | null>(null)
+  const [salesperson, setSalesperson] = useState<EmployeeRecord | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [returnType, setReturnType] = useState<'rent' | 'sold'>('rent')
   const [error, setError] = useState<string | null>(null)
@@ -120,7 +139,7 @@ export default function QuotationViewPage() {
         setIsLoading(true)
         setError(null)
 
-        const quotationData = await fetchLeadById(id)
+        const quotationData = await fetchLeadById(id, { fresh: true })
         if (!quotationData) {
           setError('Quotation not found')
           setIsLoading(false)
@@ -133,6 +152,20 @@ export default function QuotationViewPage() {
         const profileResponse = await fetchCompanyProfiles({ limit: 1 })
         if (profileResponse.data && profileResponse.data.length > 0) {
           setCompanyProfile(profileResponse.data[0])
+        }
+
+        if (quotationData.createdBy?.trim()) {
+          try {
+            const employeeResponse = await fetchEmployees({ search: quotationData.createdBy, limit: 20 })
+            const creatorName = quotationData.createdBy.trim().toLocaleLowerCase()
+            const creator = employeeResponse.data?.find((employee: EmployeeRecord) => (
+              [employee.fullName, employee.employeeName]
+                .some((name) => name?.trim().toLocaleLowerCase() === creatorName)
+            ))
+            setSalesperson(creator || null)
+          } catch (employeeErr) {
+            console.warn('Failed to fetch quotation creator details:', employeeErr)
+          }
         }
 
         // Fetch customer data by company name
@@ -167,7 +200,11 @@ export default function QuotationViewPage() {
         const pdfUrl = await new Promise<string>((resolve, reject) => {
           html2pdf()
             .set({
-              margin: [0, 0, 0, 0],
+              margin: [10, 10, 10, 10],
+              pagebreak: {
+                mode: ['css', 'legacy'],
+                avoid: ['.quotation-footer-block', '.quotation-terms', '.quotation-closing', '.quotation-grand-total', '.q-table tr'],
+              },
               image: { type: 'jpeg', quality: 0.98 },
               html2canvas: {
                 scale: 2,
@@ -251,7 +288,6 @@ export default function QuotationViewPage() {
   const products = quotation.products || []
   const referenceNo = quotation.quotationId || '—'
   const subject = quotation.quotationDetails?.subject || '—'
-  const location = quotation.quotationDetails?.delivery || companyProfile?.city || ''
 
   const handleBack = () => {
     navigate(`/sales/quotations/${returnType}`)
@@ -268,7 +304,11 @@ export default function QuotationViewPage() {
 
     await html2pdf()
       .set({
-        margin: [0, 0, 0, 0],
+        margin: [10, 10, 10, 10],
+        pagebreak: {
+          mode: ['css', 'legacy'],
+          avoid: ['.quotation-footer-block', '.quotation-terms', '.quotation-closing', '.quotation-grand-total', '.q-table tr'],
+        },
         filename: generatedFileName,
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: {
@@ -314,7 +354,11 @@ export default function QuotationViewPage() {
       const pdfBlob = await new Promise<Blob>((resolve, reject) => {
         html2pdf()
           .set({
-            margin: [0, 0, 0, 0],
+            margin: [10, 10, 10, 10],
+            pagebreak: {
+              mode: ['css', 'legacy'],
+              avoid: ['.quotation-footer-block', '.quotation-terms', '.quotation-closing', '.quotation-grand-total', '.q-table tr'],
+            },
             image: { type: 'jpeg', quality: 0.98 },
             html2canvas: {
               scale: 2,
@@ -385,17 +429,6 @@ export default function QuotationViewPage() {
 
   const getTaxBreakdown = (taxValue?: string | number) => {
     const taxPercent = parseTaxPercent(taxValue)
-    const taxString = String(taxValue ?? '').toLowerCase()
-
-    if (taxString.includes('igst')) {
-      return {
-        leftLabel: `IGST`,
-        leftRate: taxPercent,
-        rightLabel: `IGST`,
-        rightRate: taxPercent,
-      }
-    }
-
     const cgstRate = taxPercent / 2
     return {
       leftLabel: `CGST`,
@@ -405,29 +438,135 @@ export default function QuotationViewPage() {
     }
   }
 
-  const subtotalTotal = products.reduce((sum, product) => sum + getProductSubtotal(product), 0)
-  const totalCGST = products.reduce((sum, product) => {
-    const subtotal = getProductSubtotal(product)
-    const taxPercent = parseTaxPercent(product.tax)
-    const cgstRate = taxPercent / 2
-    return sum + (subtotal * cgstRate) / 100
-  }, 0)
-  const totalSGST = products.reduce((sum, product) => {
-    const subtotal = getProductSubtotal(product)
-    const taxPercent = parseTaxPercent(product.tax)
-    const sgstRate = taxPercent / 2
-    return sum + (subtotal * sgstRate) / 100
-  }, 0)
-  const totalTax = totalCGST + totalSGST
-  const grandTotal = subtotalTotal + totalTax
-  const totalInWords = `${numberToIndianWords(Math.round(grandTotal))} rupee Only.`
+  const calculateTotals = (items: typeof products) => {
+    const subtotalTotal = items.reduce((sum, product) => sum + getProductSubtotal(product), 0)
+    const totalCGST = items.reduce((sum, product) => {
+      const subtotal = getProductSubtotal(product)
+      const cgstRate = parseTaxPercent(product.tax) / 2
+      return sum + (subtotal * cgstRate) / 100
+    }, 0)
+    const totalSGST = items.reduce((sum, product) => {
+      const subtotal = getProductSubtotal(product)
+      const sgstRate = parseTaxPercent(product.tax) / 2
+      return sum + (subtotal * sgstRate) / 100
+    }, 0)
+    return {
+      subtotalTotal,
+      totalCGST,
+      totalSGST,
+      grandTotal: subtotalTotal + totalCGST + totalSGST,
+    }
+  }
+  const totals = calculateTotals(products)
+  const totalInWords = `${numberToIndianWords(Math.round(totals.grandTotal))} rupee Only.`
+  const renderProductTable = () => (
+    <div className="quotation-products-table">
+      <table className="q-table">
+        <colgroup>
+          <col style={{ width: '5%' }} />
+          <col style={{ width: '13%' }} />
+          <col style={{ width: '24%' }} />
+          <col style={{ width: '5%' }} />
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '11%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '16%' }} />
+        </colgroup>
+        <thead>
+          <tr>
+            <th rowSpan={2}>Sl. No.</th>
+            <th rowSpan={2}>Product</th>
+            <th rowSpan={2}>Description</th>
+            <th rowSpan={2}>Qty</th>
+            <th rowSpan={2}>Unit Price(INR)</th>
+            <th rowSpan={2}>Sub Total(INR)</th>
+            <th colSpan={2}>GST (INR)</th>
+            <th rowSpan={2}>Total Price(INR)</th>
+          </tr>
+          <tr><th>CGST</th><th>SGST</th></tr>
+        </thead>
+        <tbody>
+          {products.length > 0 ? (
+            products.map((product, index) => {
+              const subtotal = getProductSubtotal(product)
+              const taxPercent = parseTaxPercent(product.tax)
+              const taxBreakdown = getTaxBreakdown(product.tax)
+              const cgst = (subtotal * taxBreakdown.leftRate) / 100
+              const sgst = (subtotal * taxBreakdown.rightRate) / 100
+              const total = subtotal + cgst + sgst
+
+              return (
+                <tr key={`${product.productName || 'product'}-${index}`}>
+                  <td>{index + 1}</td>
+                  <td>{product.productName || '—'}</td>
+                  <td className="quotation-description-cell">{product.productDescription || '—'}</td>
+                  <td>{safeNumber(product.quantity)}</td>
+                  <td>{formatAmount(product.unitPrice)}</td>
+                  <td>{formatAmount(subtotal)}</td>
+                  <td>
+                    <div className="quotation-tax-line">CGST {taxPercent ? `${taxPercent / 2}%` : ''}</div>
+                    <div className="quotation-tax-line quotation-tax-separator">-----------</div>
+                    <div className="quotation-tax-line">{formatAmount(cgst)}</div>
+                  </td>
+                  <td>
+                    <div className="quotation-tax-line">SGST {taxPercent ? `${taxPercent / 2}%` : ''}</div>
+                    <div className="quotation-tax-line quotation-tax-separator">-----------</div>
+                    <div className="quotation-tax-line">{formatAmount(sgst)}</div>
+                  </td>
+                  <td>{formatAmount(total)}</td>
+                </tr>
+              )
+            })
+          ) : (
+            <tr><td colSpan={9}>No products added.</td></tr>
+          )}
+          <tr className="quotation-grand-total">
+            <td></td>
+            <td></td>
+            <td></td>
+            <td colSpan={2}>Grand Total</td>
+            <td>{formatAmount(totals.subtotalTotal)}</td>
+            <td colSpan={2}>{formatAmount(totals.totalCGST + totals.totalSGST)}</td>
+            <td>{formatAmount(totals.grandTotal)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  )
   const companyLogoUrl = resolveImageUrl(companyProfile?.companyLogo?.filePath)
   const partnerLogoUrl = resolveImageUrl(
     companyProfile?.documentFooter?.filePath || companyProfile?.documentLogo?.filePath || companyProfile?.companyLogo?.filePath
   )
-  const deliveryValue = quotation.quotationDetails?.delivery || 'Delivery schedule will be as mutually agreed.'
-  const validityValue = quotation.quotationDetails?.validity || '30'
-  const paymentValue = quotation.quotationDetails?.payment || 'Payment terms as agreed between both parties.'
+  const rawDeliveryValue = quotation.quotationDetails?.delivery?.trim() || '3-4 working days'
+  const deliveryValue = /^\d+(?:\.\d+)?$/.test(rawDeliveryValue)
+    ? `${rawDeliveryValue} working days`
+    : rawDeliveryValue.replace(/^within\s+/i, '')
+  const rawValidityValue = String(quotation.quotationDetails?.validity || '4').trim()
+  const validityValue = /\bdays?\b/i.test(rawValidityValue) ? rawValidityValue : `${rawValidityValue} days`
+  const paymentValue = quotation.quotationDetails?.payment?.trim() || 'As per MSA.'
+  const customerAddressLines = uniqueTextLines([
+    customer?.billToAddress?.addressLine1,
+    customer?.billToAddress?.area,
+    [customer?.billToAddress?.city, customer?.billToAddress?.state, customer?.billToAddress?.pincode]
+      .filter(Boolean)
+      .join(', '),
+    customer?.billToAddress?.country,
+  ])
+  const registeredAddressLines = uniqueTextLines(
+    (companyProfile?.registeredAddress || companyProfile?.address || '')
+      .split(/\r?\n/)
+      .concat(
+        [companyProfile?.city, companyProfile?.state, companyProfile?.pin]
+          .filter((part) => {
+            const address = (companyProfile?.registeredAddress || companyProfile?.address || '').toLocaleLowerCase()
+            return Boolean(part && !address.includes(part.toLocaleLowerCase()))
+          })
+      )
+  )
+  const salespersonName = salesperson?.fullName || salesperson?.employeeName
+    || (quotation.createdBy && !/^(admin|director)$/i.test(quotation.createdBy.trim()) ? quotation.createdBy : '—')
+  const salespersonPhone = salesperson?.phone || salesperson?.contactNo || '—'
 
   const termsList: { label?: string; value: string }[] = [
     { label: 'Taxes & Duties', value: 'All Inclusive.' },
@@ -436,7 +575,7 @@ export default function QuotationViewPage() {
     { label: 'Total in Words', value: totalInWords },
     { label: 'Purchase Order', value: 'PO to be placed in the name of Synov IT Services Pvt Ltd, Bangalore.' },
     { label: 'Delivery', value: `Within ${deliveryValue} from the date of receipt of PO.` },
-    { label: 'Quote Validity', value: `This quote is valid for ${validityValue} days only. Orders received beyond quote validity will not be accepted.` },
+    { label: 'Quote Validity', value: `This quote is valid for ${validityValue} only. Orders received beyond quote validity will not be accepted.` },
     { value: 'Prices quoted are as per quantity mentioned. Any changes in quantity, prices will change accordingly.' },
     { label: 'Licenses/Subscription', value: 'Synov IT Services Pvt Ltd will only liaise between customer and OEM /Vendor and is responsible only to deliver licenses/subscription as per quote provided. License/Subscription EULA as per OEM/Vendor.' },
     { label: 'Support', value: 'As per OEM/Vendor terms unless mentioned specifically.' },
@@ -445,7 +584,7 @@ export default function QuotationViewPage() {
   ]
 
   return (
-    <div className="quotation-preview-page min-h-full bg-[#e5e5e5] text-black">
+    <div className="quotation-preview-page min-h-full bg-white text-black">
       {isGeneratingBrowserPdf && (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-white text-sm text-slate-700" role="status">
           Preparing quotation PDF...
@@ -454,9 +593,9 @@ export default function QuotationViewPage() {
       <style>{`
         .quotation-view-shell {
           width: 100%;
-          max-width: 794px;
+          max-width: 1100px;
           margin: 0 auto;
-          padding: 20px;
+          padding: 24px 28px;
           box-sizing: border-box;
           background: #ffffff;
           color: #000000;
@@ -465,13 +604,12 @@ export default function QuotationViewPage() {
         .quotation-frame {
           width: 100%;
           box-sizing: border-box;
-          border: 1px solid #173B5E;
           background: #ffffff;
-          color: #172B3A;
+          color: #000000;
         }
         .quotation-view-shell .quotation-frame * {
           box-sizing: border-box;
-          color: #172B3A !important;
+          color: #000000 !important;
           font-family: "Times New Roman", Times, serif !important;
           font-size: 12px !important;
           font-weight: normal !important;
@@ -479,21 +617,25 @@ export default function QuotationViewPage() {
         }
         .quotation-header {
           display: grid;
-          grid-template-columns: 1fr auto 1fr;
-          align-items: center;
-          padding: 7px 8px 6px;
-          border-bottom: 2px solid #173B5E;
-          background: #F4F8FB;
+          grid-template-columns: 1fr 1fr;
+          grid-template-areas:
+            "meta logo"
+            "title title";
+          align-items: start;
+          padding: 4px 0 8px;
         }
         .quotation-header-meta,
         .quotation-view-shell .quotation-frame .quotation-header-meta * {
+          grid-area: meta;
           font-size: 13.33px !important;
           font-weight: bold !important;
           line-height: 17px !important;
         }
         .quotation-view-shell .quotation-frame .quotation-header-title {
-          align-self: end;
-          margin: 0;
+          grid-area: title;
+          justify-self: center;
+          align-self: center;
+          margin: 8px 0 5px;
           font-size: 24px !important;
           font-weight: bold !important;
           line-height: 29px !important;
@@ -503,6 +645,7 @@ export default function QuotationViewPage() {
           white-space: nowrap;
         }
         .quotation-logo {
+          grid-area: logo;
           justify-self: end;
           display: flex;
           align-items: center;
@@ -518,23 +661,48 @@ export default function QuotationViewPage() {
           padding: 0 6px;
         }
         .quotation-recipient {
-          padding-top: 8px;
-          color: #244A67 !important;
+          margin-top: 5px;
+        }
+        .quotation-subject {
+          margin-top: 15px;
+          font-weight: bold !important;
         }
         .quotation-view-shell .quotation-frame .quotation-subject {
-          margin-top: 15px;
           font-weight: bold !important;
         }
         .quotation-view-shell .quotation-frame .quotation-subject * {
           font-weight: bold !important;
         }
         .quotation-introduction {
-          margin-top: 15px;
+          margin-top: 6px;
         }
         .quotation-products-table {
           width: calc(100% + 2px);
           margin: 21px 0 0 -1px;
           overflow: visible;
+        }
+        .quotation-option-section + .quotation-option-section {
+          margin-top: 12px;
+        }
+        .quotation-option-heading {
+          margin: 0 6px 6px;
+          font-weight: bold !important;
+        }
+        .quotation-option-divider {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin: 18px 6px;
+          text-align: center;
+        }
+        .quotation-option-divider::before,
+        .quotation-option-divider::after {
+          flex: 1;
+          border-top: 1px solid #000000;
+          content: "";
+        }
+        .quotation-option-divider span {
+          font-weight: bold !important;
         }
         .q-table {
           width: 100%;
@@ -544,9 +712,7 @@ export default function QuotationViewPage() {
         }
         .q-table th,
         .q-table td {
-          border: none;
-          border-right: 1px solid #B7D0DF;
-          border-bottom: 1px solid #B7D0DF;
+          border: 1px solid #000000;
           padding: 7px 4px;
           font-size: 10.67px !important;
           line-height: 13px !important;
@@ -555,12 +721,8 @@ export default function QuotationViewPage() {
         }
         .quotation-view-shell .quotation-frame .q-table thead th,
         .quotation-view-shell .quotation-frame .q-table thead th * {
-          border-top: 1px solid #173B5E;
-          background: #EDE7F6;
-          color: #17233B !important;
-        }
-        .q-table tbody tr:nth-child(even) td {
-          background: #F4F8FB;
+          background: #ffffff !important;
+          color: #000000 !important;
         }
         .quotation-view-shell .quotation-frame .quotation-products-table th {
           font-weight: bold !important;
@@ -569,7 +731,7 @@ export default function QuotationViewPage() {
           padding: 7px 10px !important;
         }
         .q-table tr > *:last-child {
-          border-right: none;
+          border-right: 1px solid #000000;
         }
         .quotation-view-shell .quotation-frame .quotation-tax-line {
           display: block;
@@ -581,15 +743,6 @@ export default function QuotationViewPage() {
         .quotation-view-shell .quotation-frame .quotation-grand-total td,
         .quotation-view-shell .quotation-frame .quotation-grand-total td * {
           font-weight: bold !important;
-        }
-        .quotation-view-shell .quotation-frame .quotation-grand-total td {
-          background: #D8F0EC;
-          color: #173B5E !important;
-          border-top: 2px solid #6AB7B0;
-          border-bottom: 1px solid #6AB7B0;
-        }
-        .quotation-view-shell .quotation-frame .quotation-grand-total td * {
-          color: #173B5E !important;
         }
         .quotation-note {
           margin-top: 12px;
@@ -614,7 +767,6 @@ export default function QuotationViewPage() {
         }
         .quotation-view-shell .quotation-frame .quotation-terms-heading {
           font-weight: bold !important;
-          color: #173B5E !important;
         }
         .quotation-term {
           font-weight: normal !important;
@@ -650,7 +802,7 @@ export default function QuotationViewPage() {
         .quotation-footer-rule {
           width: 79%;
           margin: 4px auto 22px;
-          border-top: 2px solid #173B5E;
+          border-top: 1px solid #000000;
         }
         .quotation-footer {
           padding: 0 6px 16px;
@@ -706,6 +858,10 @@ export default function QuotationViewPage() {
           .quotation-actions {
             display: none !important;
           }
+          .quotation-option-divider,
+          .quotation-option-total-label {
+            display: none !important;
+          }
           .quotation-view-shell {
             width: 100% !important;
             max-width: 194mm !important;
@@ -724,56 +880,169 @@ export default function QuotationViewPage() {
             page-break-inside: avoid;
           }
         }
+        .quotation-view-shell {
+          max-width: 190mm;
+          padding: 0;
+          background: #ffffff;
+          color: #000000;
+          font-family: "Times New Roman", Times, serif;
+        }
+        .quotation-frame {
+          border: 1px solid #000000;
+          padding: 15px;
+        }
+        .quotation-view-shell .quotation-frame * {
+          color: #000000 !important;
+          font-family: "Times New Roman", Times, serif !important;
+          font-size: 11px !important;
+          line-height: 14px !important;
+        }
+        .quotation-header {
+          position: relative;
+          min-height: 82px;
+          grid-template-areas: "meta logo";
+          padding: 0;
+        }
+        .quotation-header-meta,
+        .quotation-view-shell .quotation-frame .quotation-header-meta * {
+          font-size: 12px !important;
+          font-weight: bold !important;
+          line-height: 16px !important;
+        }
+        .quotation-view-shell .quotation-frame .quotation-header-title {
+          position: absolute;
+          top: 29px;
+          left: 50%;
+          transform: translateX(-50%);
+          margin: 0;
+          font-size: 22px !important;
+          font-weight: bold !important;
+          line-height: 26px !important;
+        }
+        .quotation-logo img {
+          max-width: 100%;
+          height: 68px;
+        }
+        .quotation-section {
+          padding: 0;
+        }
+        .quotation-recipient {
+          margin-top: 6px;
+        }
+        .quotation-subject {
+          margin-top: 10px;
+          font-weight: bold !important;
+        }
+        .quotation-introduction {
+          margin-top: 8px;
+        }
+        .quotation-products-table {
+          width: 100%;
+          margin: 16px 0 0;
+          overflow: visible;
+        }
+        .q-table {
+          width: 100%;
+          min-width: 0;
+          border-collapse: collapse;
+          border-spacing: 0;
+        }
+        .q-table th,
+        .q-table td {
+          border: 1px solid #000000 !important;
+          padding: 8px 4px;
+          font-size: 10px !important;
+          line-height: 12px !important;
+          text-align: center;
+          vertical-align: middle;
+        }
+        .quotation-view-shell .quotation-frame .q-table thead th {
+          background: #ffffff !important;
+          font-weight: bold !important;
+        }
+        .q-table tr > *:last-child {
+          border-right: 1px solid #000000 !important;
+        }
+        .quotation-view-shell .quotation-frame .quotation-grand-total td,
+        .quotation-view-shell .quotation-frame .quotation-grand-total td * {
+          font-weight: bold !important;
+        }
+        .quotation-terms,
+        .quotation-closing {
+          padding: 0;
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+        .quotation-terms {
+          margin-top: 16px;
+        }
+        .quotation-view-shell .quotation-frame .quotation-terms-heading {
+          font-weight: bold !important;
+        }
+        .quotation-closing {
+          margin-top: 14px;
+        }
+        .quotation-closing p + p {
+          margin-top: 14px;
+        }
+        .quotation-signoff {
+          margin-top: 14px;
+        }
+        .quotation-footer-block {
+          margin-top: 18px;
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+        .quotation-partner-logo {
+          margin-top: 0;
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+        .quotation-partner-logo img {
+          width: 100%;
+          height: auto;
+          max-height: 30mm;
+          object-fit: contain;
+        }
+        .quotation-footer-rule {
+          width: 100%;
+          margin: 5px auto 8px;
+          border-top: 1px solid #000000;
+        }
+        .quotation-footer {
+          padding: 0 0 8px;
+          font-size: 10px !important;
+          line-height: 13px !important;
+        }
+        .quotation-footer > div {
+          font-size: 10px !important;
+          line-height: 13px !important;
+        }
+        @page {
+          size: A4;
+          margin: 10mm;
+        }
+        @media print {
+          .quotation-view-shell {
+            width: 190mm !important;
+            max-width: 190mm !important;
+            margin: 0 auto !important;
+            padding: 0 !important;
+          }
+          .quotation-frame {
+            padding: 15px !important;
+          }
+          .quotation-terms,
+          .quotation-closing,
+          .quotation-footer-block,
+          .quotation-products-table tr {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+        }
       `}</style>
 
       <div className="w-full px-4 py-4 sm:px-6 lg:px-8">
-        <div className="quotation-actions mb-4 flex items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back
-          </button>
-          <button
-            type="button"
-            onClick={handleEdit}
-            disabled={isSendingEmail}
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            <Edit2 className="h-4 w-4" />
-            Edit
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleViewAndSendPdf()}
-            disabled={isSendingEmail}
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            {isSendingEmail ? (
-              <>
-                <Loader className="h-4 w-4 animate-spin" />
-                Sending...
-              </>
-            ) : (
-              <>
-                <Mail className="h-4 w-4" />
-                View & Send PDF
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={handlePrint}
-            disabled={isSendingEmail}
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            <Printer className="h-4 w-4" />
-            Print
-          </button>
-        </div>
-
         {toast && (
           <Toast
             message={toast}
@@ -802,108 +1071,28 @@ export default function QuotationViewPage() {
 
             <div className="quotation-section quotation-recipient">
               <div>To,</div>
-              <div>{quotation.contactPerson || '—'}</div>
-              <div>{quotation.companyName || '—'}</div>
-              {customer?.billToAddress?.city ? <div>{customer.billToAddress.city}</div> : null}
+              <div>{quotation.contactPerson || customer?.customerName || '—'}</div>
+              <div>{quotation.companyName || customer?.companyName || '—'}</div>
+              {customerAddressLines.map((addressLine, index) => (
+                <div key={`${addressLine}-${index}`}>{addressLine}</div>
+              ))}
             </div>
+
+            <div className="quotation-section quotation-subject">Subject : {subject === '—' ? 'Quote for Accessories' : subject}</div>
 
             <div className="quotation-section quotation-introduction">
               <div>Dear Sir/Madam,</div>
               <div>We are pleased to send our best quote for the following products enquired.</div>
             </div>
 
-            <div className="quotation-products-table">
-              <table className="q-table">
-                <colgroup>
-                  <col style={{ width: '5%' }} />
-                  <col style={{ width: '13%' }} />
-                  <col style={{ width: '21%' }} />
-                  <col style={{ width: '5.5%' }} />
-                  <col style={{ width: '11.5%' }} />
-                  <col style={{ width: '11%' }} />
-                  <col style={{ width: '10.5%' }} />
-                  <col style={{ width: '10.5%' }} />
-                  <col style={{ width: '12%' }} />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th>Sl.<br />No.</th>
-                    <th>Product</th>
-                    <th>Description</th>
-                    <th>Qty</th>
-                    <th>Unit<br />Price(INR)</th>
-                    <th>Sub<br />Total(INR)</th>
-                    <th colSpan={2}>GST (INR)</th>
-                    <th>Total<br />Price(INR)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {products.length > 0 ? (
-                    products.map((product, index) => {
-                      const subtotal = getProductSubtotal(product)
-                      const taxPercent = parseTaxPercent(product.tax)
-                      const cgstRate = taxPercent / 2
-                      const sgstRate = taxPercent / 2
-                      const cgst = (subtotal * cgstRate) / 100
-                      const sgst = (subtotal * sgstRate) / 100
-                      const total = subtotal + cgst + sgst
-                      const taxBreakdown = getTaxBreakdown(product.tax)
-                      const leftTaxValue = taxBreakdown.leftLabel.toLowerCase().includes('igst') ? (subtotal * taxPercent) / 100 : cgst
-                      const rightTaxValue = taxBreakdown.rightLabel.toLowerCase().includes('igst') ? 0 : sgst
-
-                      return (
-                        <tr key={`${product.productName || 'product'}-${index}`}>
-                          <td>{index + 1}</td>
-                          <td>{product.productName || '—'}</td>
-                          <td className="quotation-description-cell">{product.productDescription || '—'}</td>
-                          <td>{safeNumber(product.quantity)}</td>
-                          <td>{formatAmount(product.unitPrice)}</td>
-                          <td>{formatAmount(subtotal)}</td>
-                          <td>
-                            <div className="quotation-tax-line">{taxBreakdown.leftLabel} {taxBreakdown.leftRate ? `${taxBreakdown.leftRate}%` : ''}</div>
-                            <div className="quotation-tax-line quotation-tax-separator">-----------</div>
-                            <div className="quotation-tax-line">{formatAmount(leftTaxValue)}</div>
-                          </td>
-                          <td>
-                            <div className="quotation-tax-line">{taxBreakdown.rightLabel} {taxBreakdown.rightRate ? `${taxBreakdown.rightRate}%` : ''}</div>
-                            <div className="quotation-tax-line quotation-tax-separator">-----------</div>
-                            <div className="quotation-tax-line">{formatAmount(rightTaxValue)}</div>
-                          </td>
-                          <td>{formatAmount(total)}</td>
-                        </tr>
-                      )
-                    })
-                  ) : (
-                    <tr>
-                      <td colSpan={9}>No products added.</td>
-                    </tr>
-                  )}
-
-                  <tr className="quotation-grand-total">
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td colSpan={2}>Grand Total</td>
-                    <td>{formatAmount(subtotalTotal)}</td>
-                    <td colSpan={2}>{formatAmount(totalCGST + totalSGST)}</td>
-                    <td>{formatAmount(grandTotal)}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {quotation.quotationDetails?.note?.trim() ? (
-              <div className="quotation-note">
-                <span className="quotation-note-heading">NOTE: </span>
-                <span className="quotation-note-content">{quotation.quotationDetails.note}</span>
-              </div>
-            ) : null}
+            {renderProductTable()}
 
             <div className="quotation-terms">
               <div className="quotation-terms-heading">Terms &amp; Conditions:</div>
               {termsList.map((term, index) => (
                 <div className="quotation-term" key={`${term.label || term.value}-${index}`}>
-                  {index + 1}. {term.label ? `${term.label}: ` : ''}{term.value}
+                  {index + 1}. {term.label ? `${term.label}: ` : ''}
+                  {term.value}
                 </div>
               ))}
             </div>
@@ -913,35 +1102,79 @@ export default function QuotationViewPage() {
               <p>Thank you for giving us opportunity to serve you. Looking forward to your valuable order.</p>
               <div className="quotation-signoff">
                 <div>From {companyProfile?.companyName || 'Synov IT Services Pvt Ltd'}</div>
-                <div>{quotation.createdBy || 'Authorized person / Created By'}</div>
-                <div>Phone: {companyProfile?.companyContactNo || '—'}</div>
+                <div>{salespersonName}</div>
+                <div>Phone: {salespersonPhone}</div>
               </div>
             </div>
 
-            {partnerLogoUrl && (
-              <div className="quotation-partner-logo">
-                <img src={partnerLogoUrl} alt="Company partner logo" />
-              </div>
-            )}
-
-            <div className="quotation-footer-rule" />
-            <div className="quotation-footer">
-              <div>
-                {(() => {
-                  const addressParts = [companyProfile?.address, companyProfile?.city, companyProfile?.state].filter(Boolean)
-                  const address = addressParts.join(', ')
-                  return [address, companyProfile?.pin].filter(Boolean).join(' ')
-                })()}
-              </div>
-              <div>
-                {[
-                  companyProfile?.companyContactNo ? `Ph: ${companyProfile.companyContactNo}` : '',
-                  companyProfile?.email ? `Email: ${companyProfile.email}` : '',
-                  companyProfile?.website ? `URL: ${companyProfile.website}` : '',
-                ].filter(Boolean).join(', ')}
+            <div className="quotation-footer-block">
+              {partnerLogoUrl ? (
+                <div className="quotation-partner-logo">
+                  <img src={partnerLogoUrl} alt="Company partner logos" />
+                </div>
+              ) : null}
+              <div className="quotation-footer-rule" />
+              <div className="quotation-footer">
+                {registeredAddressLines.map((addressLine, index) => (
+                  <div key={`company-address-${index}`}>{addressLine}</div>
+                ))}
+                <div>
+                  {[
+                    companyProfile?.companyContactNo ? `Ph: ${companyProfile.companyContactNo}` : '',
+                    companyProfile?.email ? `Email: ${companyProfile.email}` : '',
+                    companyProfile?.website ? `URL: ${companyProfile.website}` : '',
+                  ].filter(Boolean).join(', ')}
+                </div>
               </div>
             </div>
           </div>
+        </div>
+
+        <div className="quotation-actions mt-4 flex flex-wrap items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={handleBack}
+            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back
+          </button>
+          <button
+            type="button"
+            onClick={handleEdit}
+            disabled={isSendingEmail}
+            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            <Edit2 className="h-4 w-4" />
+            EDIT
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleViewAndSendPdf()}
+            disabled={isSendingEmail}
+            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            {isSendingEmail ? (
+              <>
+                <Loader className="h-4 w-4 animate-spin" />
+                Sending...
+              </>
+            ) : (
+              <>
+                <Mail className="h-4 w-4" />
+                View & Send PDF
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            disabled={isSendingEmail}
+            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            <Printer className="h-4 w-4" />
+            Print
+          </button>
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 const express = require('express');
 const { requireLeadRecordPermission } = require('../middleware/authMiddleware');
+const upload = require('../middleware/upload');
 const { getLeadAnalytics } = require('../controllers/leadAnalyticsController');
 const router = express.Router();
 const {
@@ -21,7 +22,7 @@ router.get('/', requireLeadRecordPermission('view', 'list'), getLeads);
 router.get('/analytics', requireLeadRecordPermission('view', 'list'), getLeadAnalytics);
 router.get('/:id', requireLeadRecordPermission('view', 'record'), getLeadById);
 router.post('/', requireLeadRecordPermission('create', 'new-record'), createLead);
-router.put('/:id', requireLeadRecordPermission('edit', 'record'), updateLead);
+router.put('/:id', requireLeadRecordPermission('edit', 'record'), upload.array('quotationLineItems', 100), updateLead);
 router.delete('/:id', requireLeadRecordPermission('delete', 'record'), deleteLead);
 router.post('/move-activity', requireLeadRecordPermission('edit'), moveToActivity);
 router.post('/move-funnel', requireLeadRecordPermission('create'), moveToFunnel);

@@ -242,6 +242,24 @@ exports.updateLead = async (req, res) => {
     delete payload.createdById;
     const existing = await Lead.findOne({ $and: [{ _id: req.params.id }, ownerScope(req)] });
     if (!existing) return res.status(404).json({ success: false, message: 'Lead not found' });
+    const uploadedLineItems = Array.isArray(req.files) ? req.files : [];
+    if (Array.isArray(payload.products)) {
+      payload.products = payload.products.map((product) => {
+        if (!product || typeof product !== 'object') return product;
+        const { lineItemsUploadIndex, ...savedProduct } = product;
+        const fileIndex = Number(lineItemsUploadIndex);
+        const file = Number.isInteger(fileIndex) ? uploadedLineItems[fileIndex] : null;
+        return file
+          ? {
+              ...savedProduct,
+              lineItems: {
+                fileName: file.originalname,
+                filePath: `/uploads/${file.filename}`,
+              },
+            }
+          : savedProduct;
+      });
+    }
     const updated = setLeadMetadata({ ...existing.toObject(), ...payload });
     updated.timeline = existing.timeline || [];
     const isQuotationUpdate = Boolean(
