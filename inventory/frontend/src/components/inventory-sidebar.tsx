@@ -10,7 +10,6 @@ import {
   RotateCcw,
   Mail,
   Calculator,
-  FileText,
   FileCheck2,
 } from 'lucide-react'
 import { Inventory2Outlined } from '@mui/icons-material'
@@ -40,7 +39,6 @@ export function InventorySidebar() {
         { href: '/inventory/out-stock', label: 'Out Stock', icon: Package },
         { href: '/inventory/returned-assets', label: 'Returned', icon: RotateCcw },
         { href: '/inventory/products', label: 'Products', icon: Inventory2Outlined },
-        { href: '/inventory/delivery-challan', label: 'Delivery Challan', icon: FileText },
         { href: '/inventory/returned-challan', label: 'Returned Challan', icon: FileCheck2 },
       ],
     },
@@ -50,6 +48,7 @@ export function InventorySidebar() {
         { href: '/inventory/daily-email', label: 'Daily Email', icon: Mail },
         { href: '/inventory/depreciation-history', label: 'Depreciation History', icon: Calculator },
         { href: '/inventory/accessories', label: 'Accessories', icon: Package },
+        { href: '/inventory/dc-register', label: 'DC Register', icon: FileCheck2 },
       ],
     },
   ]

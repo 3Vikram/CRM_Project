@@ -71,6 +71,14 @@ export interface AssetSerialHistoryEntry {
   inwardInvoiceNumber: string
   outwardInvoiceNumber: string
   documentNumber: string
+  deliveryChallanId?: string
+  dcNumber?: string
+  opfNo?: string
+  transactionType?: string
+  fromStatus?: string
+  toStatus?: string
+  returnChallanNumber?: string
+  returnDate?: string
   productSerialNumber: string
   productModel: string
   vendorName: string

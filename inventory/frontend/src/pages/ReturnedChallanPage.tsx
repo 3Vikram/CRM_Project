@@ -30,6 +30,8 @@ type ReturnedChallanItem = {
   quantity: number
   uom: string
   serialNumber: string
+  assetId?: string | null
+  deliveryChallanId?: string | null
   unitPrice: number
   taxLabel: string
   taxRate?: number
@@ -48,6 +50,8 @@ type ReturnedChallan = {
   purpose: string
   remarks: string
   status: 'Open' | 'Close'
+  returnProcessed?: boolean
+  returnError?: string
   items: ReturnedChallanItem[]
 }
 
@@ -399,7 +403,10 @@ export default function ReturnedChallanPage() {
         }
       )
       const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'Unable to save returned challan')
+      if (!response.ok) {
+        if (data.challan?.id) setEditingId(data.challan.id)
+        throw new Error(data.error || 'Unable to save returned challan')
+      }
       await loadRecords()
       notify(`Returned Challan ${data.rcNumber} saved successfully.`)
       setMode('dashboard')
@@ -520,12 +527,15 @@ export default function ReturnedChallanPage() {
                       <td className="max-w-[220px] px-4 py-3 text-sm text-gray-700">{record.items.map((item) => item.productName).join(', ')}</td>
                       <td className="px-4 py-3 text-sm text-gray-700">{record.collectingPerson}</td>
                       <td className="px-4 py-3 text-sm text-gray-700">{dateDisplay(record.rcDate)}</td>
-                      <td className="px-4 py-3 text-sm"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${record.status === 'Open' ? 'bg-amber-100 text-amber-800' : record.status === 'Close' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>{record.status || '—'}</span></td>
+                      <td className="px-4 py-3 text-sm">
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${record.status === 'Open' ? 'bg-amber-100 text-amber-800' : record.status === 'Close' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>{record.status || '—'}</span>
+                        {record.returnError && <div className="mt-1 max-w-[220px] text-xs text-red-700">{record.returnError}</div>}
+                      </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           <button type="button" onClick={() => void openView(record)} title="View" className="rounded-lg border border-[#D9D3C7] p-2 text-gray-700 hover:bg-[#F7F5F0]"><Eye className="h-4 w-4" /></button>
-                          <button type="button" onClick={() => void openEdit(record)} title="Edit" className="rounded-lg border border-[#D9D3C7] p-2 text-gray-700 hover:bg-[#F7F5F0]"><Pencil className="h-4 w-4" /></button>
-                          <button type="button" onClick={() => void deleteRecord(record)} title="Delete" className="rounded-lg border border-red-200 p-2 text-red-700 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+                          {!record.returnProcessed && <button type="button" onClick={() => void openEdit(record)} title="Edit" className="rounded-lg border border-[#D9D3C7] p-2 text-gray-700 hover:bg-[#F7F5F0]"><Pencil className="h-4 w-4" /></button>}
+                          {record.status !== 'Close' && !record.returnProcessed && <button type="button" onClick={() => void deleteRecord(record)} title="Delete" className="rounded-lg border border-red-200 p-2 text-red-700 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>}
                         </div>
                       </td>
                     </tr>

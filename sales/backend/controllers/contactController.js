@@ -3,12 +3,9 @@ const Customer = require('../models/Customer');
 const CustomerBatch = require('../models/CustomerBatch');
 const Employee = require('../models/Employee');
 const Counter = require('../models/Counter');
-const { resolveCustomerCreator } = require('../services/customerCreator');
 const multer = require('multer');
 const XLSX = require('xlsx');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch } = require('../utils/queryUtils');
-const { ownerScope, resolveCreatorNames } = require('../utils/accessScope');
-const { customerDuplicateConditions, customerIdentityKeys } = require('../utils/customerDuplicates');
 
 const normalizePhone = (value = '') => value.replace(/[^\d+]/g, '').trim();
 const importUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -81,8 +78,6 @@ const normalizeContactRecord = (contact = {}) => {
   normalized.mail = source.mail || '';
   normalized.contactNumber = source.contactNumber || source.number || '';
   normalized.email = source.email || '';
-  normalized.createdBy = source.createdBy || source.employeeName || '';
-  normalized.createdById = source.createdById || source.employeeId || '';
   return normalized;
 };
 
@@ -135,8 +130,6 @@ exports.getContacts = async (req, res) => {
       employeeId: 1,
       employeeEmail: 1,
       employeeName: 1,
-      createdBy: 1,
-      createdById: 1,
       batchId: 1,
       createdAt: 1,
     };
@@ -169,7 +162,7 @@ exports.getContacts = async (req, res) => {
     const employeeGroups = await buildEmployeeGroups();
     res.status(200).json({
       success: true,
-      data: await resolveCreatorNames(contacts.map((contact) => normalizeContactRecord(contact))),
+      data: contacts.map((contact) => normalizeContactRecord(contact)),
       batches,
       employeeGroups,
       pagination: {
@@ -185,7 +178,8 @@ exports.getContacts = async (req, res) => {
 };
 
 const buildEmployeeGroups = async () => {
-  const [contactOwners, batchCounts, batches] = await Promise.all([
+  const [employees, contactOwners, batchCounts, batches] = await Promise.all([
+    Employee.find({}).select('employeeName fullName email').lean(),
     Contact.aggregate([
       { $match: { employeeId: { $nin: ['', null] } } },
       { $group: {
@@ -234,6 +228,15 @@ const buildEmployeeGroups = async () => {
     return owner;
   };
 
+  employees.forEach((employee) => {
+    const employeeId = String(employee._id);
+    addOwner({
+      employeeId,
+      employeeEmail: employee.email,
+      employeeName: employee.employeeName || employee.fullName || employeeId,
+    }, true);
+  });
+
   contactOwners.forEach(({ _id, employeeEmail, employeeName, count }) => {
     const owner = addOwner({ employeeId: String(_id), employeeEmail, employeeName });
     if (owner) owner.customerCount += count;
@@ -255,22 +258,6 @@ const buildEmployeeGroups = async () => {
       fileName: batch.fileName,
       createdDate: batch.createdDate,
     });
-  });
-
-  const employeeIds = Array.from(ownersById.keys()).filter((id) => /^[a-f\d]{24}$/i.test(id));
-  const employeeEmails = Array.from(ownersByEmail.keys());
-  const employeeFilters = [];
-  if (employeeIds.length) employeeFilters.push({ _id: { $in: employeeIds } });
-  if (employeeEmails.length) employeeFilters.push({ email: { $in: employeeEmails } });
-  const employees = employeeFilters.length
-    ? await Employee.find({ $or: employeeFilters }).select('employeeName fullName email').lean()
-    : [];
-
-  employees.forEach((employee) => {
-    const owner = ownersById.get(String(employee._id)) || ownersByEmail.get(String(employee.email || '').trim().toLowerCase());
-    if (!owner) return;
-    owner.employeeEmail = String(employee.email || owner.employeeEmail).trim().toLowerCase();
-    owner.employeeName = employee.employeeName || employee.fullName || owner.employeeName;
   });
 
   return Array.from(groups.values())
@@ -296,7 +283,7 @@ exports.getContactById = async (req, res) => {
     if (!contact) {
       return res.status(404).json({ success: false, message: 'Contact not found' });
     }
-    res.status(200).json({ success: true, data: await resolveCreatorNames(normalizeContactRecord(contact)) });
+    res.status(200).json({ success: true, data: normalizeContactRecord(contact) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -325,36 +312,14 @@ exports.moveContactToCustomer = async (req, res) => {
       designation: contact.designation || '',
     };
 
-    let newCustomerPayload;
-    let duplicateConditions = [];
     if (!customer) {
-      newCustomerPayload = {
+      customer = await Customer.create({
         companyName: customerName || contact.contactName,
-        customerName: contact.contactName,
-        email: contact.email,
-        phone: contact.contactNumber,
         contacts: [contactData],
         status: 'Active',
         accountType: 'Individual',
-        ...await resolveCustomerCreator(req.user),
-      };
-      duplicateConditions = customerDuplicateConditions(newCustomerPayload);
-      if (duplicateConditions.length) {
-        customer = await Customer.findOne({ $or: duplicateConditions });
-      }
-    }
-
-    if (!customer) {
-      try {
-        customer = await Customer.create({
-          ...newCustomerPayload,
-          duplicateKeys: customerIdentityKeys(newCustomerPayload),
-        });
-      } catch (error) {
-        if (error.code !== 11000 || !error.keyPattern?.duplicateKeys) throw error;
-        customer = await Customer.findOne({ $or: duplicateConditions });
-        if (!customer) throw error;
-      }
+        createdBy: 'Admin',
+      });
     } else {
       const normalizedEmail = contact.email.toLowerCase();
       const normalizedPhone = contact.contactNumber.replace(/\D/g, '');
@@ -408,17 +373,6 @@ exports.createContact = async (req, res) => {
     }
 
     const identity = await getEmployeeIdentity(req);
-    const requestedBatchId = String(req.body?.batchId || '').trim();
-    let selectedBatch = null;
-    if (requestedBatchId) {
-      if (!/^[a-f\d]{24}$/i.test(requestedBatchId)) {
-        return res.status(400).json({ success: false, message: 'Selected batch is not valid.' });
-      }
-      selectedBatch = await CustomerBatch.findOne({ _id: requestedBatchId, employeeId: identity.employeeId });
-      if (!selectedBatch) {
-        return res.status(400).json({ success: false, message: 'Selected batch was not found for your account.' });
-      }
-    }
     const contact = await Contact.create({
       customerId: resolvedCustomerId || undefined,
       customerName,
@@ -428,16 +382,9 @@ exports.createContact = async (req, res) => {
       contactNumber,
       email,
       ...identity,
-      createdBy: identity.employeeName,
-      createdById: identity.employeeId,
-      ...(selectedBatch ? { batchId: selectedBatch._id, batchNumber: selectedBatch.batchNumber, batchName: `Batch ${selectedBatch.batchNumber}` } : {}),
     });
 
-    if (selectedBatch) {
-      await CustomerBatch.updateOne({ _id: selectedBatch._id }, { $inc: { customerCount: 1 }, $addToSet: { customers: contact._id } });
-    }
-
-    res.status(201).json({ success: true, message: 'Contact created successfully', data: await resolveCreatorNames(normalizeContactRecord(contact.toObject ? contact.toObject() : contact)) });
+    res.status(201).json({ success: true, message: 'Contact created successfully', data: normalizeContactRecord(contact.toObject ? contact.toObject() : contact) });
   } catch (error) {
     if (error.name === 'ValidationError') {
       const messages = Object.values(error.errors).map((e) => e.message);
@@ -514,14 +461,7 @@ exports.importContacts = async (req, res) => {
     );
     const batchNumber = counter.value;
     const batchName = `Batch ${batchNumber}`;
-    const inserted = await Contact.insertMany(newContacts.map((contact) => ({
-      ...contact,
-      ...identity,
-      createdBy: identity.employeeName,
-      createdById: identity.employeeId,
-      batchName,
-      batchNumber,
-    })), { ordered: false });
+    const inserted = await Contact.insertMany(newContacts.map((contact) => ({ ...contact, ...identity, batchName, batchNumber })), { ordered: false });
     const batch = await CustomerBatch.create({
       ...identity,
       batchNumber,
@@ -574,12 +514,8 @@ exports.updateContact = async (req, res) => {
 
 exports.deleteContact = async (req, res) => {
   try {
-    const contactId = String(req.params.id || '').trim();
-    if (!/^[a-f\d]{24}$/i.test(contactId)) {
-      return res.status(400).json({ success: false, message: 'Invalid contact ID.' });
-    }
-
-    const contact = await Contact.findOneAndDelete({ $and: [{ _id: contactId }, ownerScope(req)] });
+    const identity = await getEmployeeIdentity(req);
+    const contact = await Contact.findOneAndDelete({ _id: req.params.id, employeeId: identity.employeeId });
     if (!contact) {
       return res.status(404).json({ success: false, message: 'Contact not found' });
     }

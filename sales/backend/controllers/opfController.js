@@ -1,4 +1,5 @@
 const OPF = require('../models/OPF');
+const Lead = require('../models/Lead');
 const CompanyProfile = require('../models/CompanyProfile');
 const { sendQuotationEmail } = require('../services/emailService');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch, escapeRegex } = require('../utils/queryUtils');
@@ -172,23 +173,90 @@ exports.getOPFs = async (req, res) => {
 
 exports.getInventoryOPFOptions = async (req, res) => {
   try {
-    const fields = '_id opfNo customerId customerName contactPerson customerPONo customerPODate product description quantity unitPrice tax partNo';
+    const fields = '_id opfNo quotationNumber quotationId transactionType customerId customerName contactPerson customerPONumber customerPODate customerPONo product description quantity unitPrice tax partNo';
+
+    const resolveType = (opf, lead) => {
+      if (['Rent', 'Sold'].includes(opf.transactionType)) {
+        return opf.transactionType;
+      }
+
+      const quotationRef = opf.quotationNumber || opf.quotationId || '';
+      const match = quotationRef.match(/\/([RS])\d+$/i);
+
+      if (match) {
+        return match[1].toUpperCase() === 'R' ? 'Rent' : 'Sold';
+      }
+
+      return lead?.quotationType === 'rent'
+        ? 'Rent'
+        : lead?.quotationType === 'sold' ? 'Sold' : '';
+    };
+
     if (req.params.id) {
       const opf = await OPF.findById(req.params.id).select(fields).lean();
-      if (!opf) return res.status(404).json({ success: false, message: 'OPF not found.' });
-      return res.status(200).json({ success: true, data: await resolveCreatorNames(opf) });
+
+      if (!opf) {
+        return res.status(404).json({ success: false, message: 'OPF not found.' });
+      }
+
+      const quotationRef = opf.quotationId || opf.quotationNumber;
+      const lead = quotationRef
+        ? await Lead.findOne({ quotationId: quotationRef }).select('quotationType').lean()
+        : null;
+
+      const transactionType = resolveType(opf, lead);
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          ...opf,
+          transactionType,
+          quotationType: transactionType === 'Rent' ? 'rent' : transactionType === 'Sold' ? 'sold' : '',
+        },
+      });
     }
 
     const { page, limit, skip } = parsePagination(req.query);
-    const query = { opfNo: { $exists: true, $ne: '' } };
+
+    const query = {
+      opfNo: { $exists: true, $ne: '' },
+    };
+
     const [opfRecords, total] = await Promise.all([
-      OPF.find(query).select(fields).sort({ createdDate: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+      OPF.find(query)
+        .select(fields)
+        .sort({ createdDate: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
       OPF.countDocuments(query),
     ]);
 
+    const quotationIds = [...new Set(
+      opfRecords.map((opf) => opf.quotationId || opf.quotationNumber).filter(Boolean)
+    )];
+
+    const leads = quotationIds.length
+      ? await Lead.find({ quotationId: { $in: quotationIds } }).select('quotationId quotationType').lean()
+      : [];
+
+    const leadsByQuotation = new Map(leads.map((lead) => [lead.quotationId, lead]));
+
+    const data = opfRecords.map((opf) => {
+      const quotationRef = opf.quotationId || opf.quotationNumber;
+      const lead = leadsByQuotation.get(quotationRef);
+      const transactionType = resolveType(opf, lead);
+
+      return {
+        ...opf,
+        transactionType,
+        quotationType: transactionType === 'Rent' ? 'rent' : transactionType === 'Sold' ? 'sold' : '',
+      };
+    });
+
     return res.status(200).json({
       success: true,
-      data: opfRecords,
+      data,
       pagination: {
         total,
         page,
@@ -198,10 +266,12 @@ exports.getInventoryOPFOptions = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching Inventory OPF options:', error);
-    return res.status(500).json({ success: false, message: 'Unable to load OPF numbers from Sales.' });
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to load OPF numbers from Sales.',
+    });
   }
 };
-
 exports.getOPFById = async (req, res) => {
   try {
     const opf = await OPF.findOne({ $and: [{ _id: req.params.id }, ownerScope(req)] }).lean();
@@ -271,6 +341,12 @@ exports.createOPF = async (req, res) => {
     if (!payload.opfNo) {
       payload.opfNo = await createOPFNo();
     }
+    if (payload.quotationId) {
+      const lead = await Lead.findOne({ quotationId: payload.quotationId }).select('quotationType').lean();
+      payload.transactionType = lead?.quotationType === 'rent'
+        ? 'Rent'
+        : lead?.quotationType === 'sold' ? 'Sold' : '';
+    }
 
     const opf = await OPF.create(payload);
     res.status(201).json({ success: true, message: 'OPF created successfully', data: opf });
@@ -296,6 +372,12 @@ exports.updateOPF = async (req, res) => {
     delete payload.createdBy;
     delete payload.createdById;
     delete payload.createdByEmail;
+    if (payload.quotationId) {
+      const lead = await Lead.findOne({ quotationId: payload.quotationId }).select('quotationType').lean();
+      payload.transactionType = lead?.quotationType === 'rent'
+        ? 'Rent'
+        : lead?.quotationType === 'sold' ? 'Sold' : '';
+    }
     
     // Handle multiple file uploads
     if (req.files) {

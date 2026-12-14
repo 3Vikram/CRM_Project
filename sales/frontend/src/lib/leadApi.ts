@@ -1,15 +1,8 @@
 import axios from 'axios';
 import { getAuthHeaders } from './apiAuth';
-import { clearApiCache, getCachedResponse } from './apiCache';
+import { getCachedResponse } from './apiCache';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-
-export const LEAD_ASSIGNMENT_REQUIRED_MESSAGE = 'Please assign this lead to an employee before creating an activity.';
-
-export const isLeadAssigned = (value: string | null | undefined) => {
-  const assignedTo = String(value || '').trim();
-  return Boolean(assignedTo && !/^(unassigned|none|select|n\/a|-)$/i.test(assignedTo));
-};
 
 export interface LeadRecord {
   _id: string;
@@ -36,7 +29,6 @@ export interface LeadRecord {
   priority?: string;
   leadStatus?: string;
   assignedTo?: string;
-  assignedToId?: string;
   createdBy?: string;
   createdDate?: string;
   followUpDate?: string;
@@ -75,16 +67,6 @@ export interface LeadRecord {
     payment?: string;
     expectedClosure?: string;
     note?: string;
-    value?: string | number;
-    revenue?: string | number;
-    marginPercent?: string | number;
-    sbu?: string;
-    oem?: string;
-    stage?: string;
-    probability?: string;
-    demo?: string;
-    poc?: string;
-    tagResource?: string;
     enterpriseQuot?: string;
     addressRequired?: boolean;
     signatureRequired?: boolean;
@@ -190,10 +172,6 @@ export async function convertLeadToCustomer(id: string) {
   const response = await axios.post(`${API_BASE_URL}/leads/convert-customer`, { id }, {
     headers: getAuthHeaders(),
   });
-  if (response.data?.success) {
-    clearApiCache();
-    window.dispatchEvent(new Event('sales:lead-converted'));
-  }
   return response.data;
 }
 

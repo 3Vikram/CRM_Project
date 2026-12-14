@@ -7,7 +7,6 @@ import { Modal } from '@/components/modal'
 import { Toast } from '@/components/toast'
 import { deleteCustomer, fetchCustomers, type CustomerApiRecord, type CustomerImportResult } from '@/lib/customerApi'
 import { PermissionGate } from '@/components/PermissionGate'
-import { ActionMenu } from '@/components/ActionMenu'
 import {
   Search,
   Plus,
@@ -15,6 +14,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Building2,
+  Mail,
+  Phone,
+  MapPin,
+  FileText,
+  Hash,
+  Calendar,
+  Activity,
+  Eye,
+  Pencil,
+  Trash2,
 } from 'lucide-react'
 
 interface Customer {
@@ -51,6 +60,7 @@ export default function CustomersPage() {
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
   const [pendingDeleteCustomer, setPendingDeleteCustomer] = useState<Customer | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
@@ -157,9 +167,8 @@ export default function CustomersPage() {
     setPage(1)
   }, [searchQuery, createdByFilter, createdDateFilter, statusFilter, accountTypeFilter, pageSize])
 
-  const handleOpenDetails = useCallback((customer: Customer) => {
-    navigate(`/sales/customers/${encodeURIComponent(customer.id)}`)
-  }, [navigate])
+  const handleView = useCallback((customer: Customer) => setSelectedCustomer(customer), [])
+  const handleCloseModal = useCallback(() => setSelectedCustomer(null), [])
 
   const handleAddNew = useCallback(() => navigate('/customers/new'), [navigate])
   const handleEdit = useCallback((customer: Customer) => navigate(`/customers/edit/${customer.id}`), [navigate])
@@ -210,7 +219,7 @@ export default function CustomersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <PageTitle>
             Customers
@@ -219,33 +228,33 @@ export default function CustomersPage() {
             {/* Manage customer accounts and contacts in one place. */}
           </p>
         </div>
-        <div className="flex w-full flex-wrap items-center justify-end gap-2 xl:w-auto">
-          <div className="relative w-full sm:w-56">
+        <div className="flex flex-wrap items-center gap-3">
+          <PermissionGate moduleName="customers" action="create">
+            <button
+              onClick={handleAddNew}
+              className="flex items-center gap-2 rounded-lg bg-[#111827] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#1E293B]"
+            >
+              <Plus className="h-4 w-4" />
+              Add New
+            </button>
+          </PermissionGate>
+          <button
+            onClick={handleDownloadReport}
+            className="flex items-center gap-2 rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-[#E7E3DA]"
+          >
+            <Download className="h-4 w-4" />
+            Download Report
+          </button>
+          <div className="relative w-72">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="Search"
-              className="w-full rounded-lg border border-[#EFECE5] bg-white py-2 pl-9 pr-3 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
+              className="w-full rounded-lg border border-[#EFECE5] bg-white py-2.5 pl-9 pr-3 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
             />
           </div>
-          <button
-            onClick={handleDownloadReport}
-            className="flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 text-sm font-medium text-gray-700 transition hover:bg-[#E7E3DA]"
-          >
-            <Download className="h-4 w-4" />
-            Download Report
-          </button>
-          <PermissionGate moduleName="customers" action="create">
-            <button
-              onClick={handleAddNew}
-              className="flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-[#111827] px-4 text-sm font-medium text-white transition hover:bg-[#1E293B]"
-            >
-              <Plus className="h-4 w-4" />
-              Add New
-            </button>
-          </PermissionGate>
         </div>
       </div>
 
@@ -342,7 +351,7 @@ export default function CustomersPage() {
                       <CustomerTableRow
                         key={customer.id}
                         customer={customer}
-                        onOpen={handleOpenDetails}
+                        onView={handleView}
                         onEdit={handleEdit}
                         onDelete={(customer) => setPendingDeleteCustomer(customer)}
                       />
@@ -393,6 +402,36 @@ export default function CustomersPage() {
           </div>
         </div>
       </div>
+
+      <Modal isOpen={!!selectedCustomer} onClose={handleCloseModal} title={selectedCustomer?.companyName || ''}>
+        {selectedCustomer && (
+          <div className="space-y-5">
+            <div className="flex items-center justify-between">
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${selectedCustomer.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>
+                {selectedCustomer.status}
+              </span>
+              <span className="text-xs text-slate-400">{selectedCustomer.accountType}</span>
+            </div>
+
+            <div className="grid gap-3">
+              <DetailRow icon={<Building2 className="h-4 w-4 text-slate-400" />} label="Contact Person" value={selectedCustomer.contactName} />
+              <DetailRow icon={<Mail className="h-4 w-4 text-slate-400" />} label="Email" value={selectedCustomer.email} />
+              <DetailRow icon={<Phone className="h-4 w-4 text-slate-400" />} label="Phone" value={selectedCustomer.phone} />
+              <DetailRow icon={<MapPin className="h-4 w-4 text-slate-400" />} label="Location" value={selectedCustomer.location} />
+              <DetailRow icon={<Hash className="h-4 w-4 text-slate-400" />} label="GST" value={selectedCustomer.gst} />
+              <DetailRow icon={<Activity className="h-4 w-4 text-slate-400" />} label="Status" value={selectedCustomer.status} />
+              <DetailRow icon={<Calendar className="h-4 w-4 text-slate-400" />} label="Created" value={selectedCustomer.createdAt} />
+              <DetailRow icon={<FileText className="h-4 w-4 text-slate-400" />} label="Notes" value={selectedCustomer.notes || '—'} />
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <button onClick={() => handleEdit(selectedCustomer)} className="rounded bg-[#111827] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#1E293B]">
+                Edit Customer
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         isOpen={!!pendingDeleteCustomer}
@@ -472,27 +511,18 @@ function matchesCreatedDate(createdAt: string, filter: string) {
 
 const CustomerTableRow = memo(function CustomerTableRow({
   customer,
-  onOpen,
+  onView,
   onEdit,
   onDelete,
 }: {
   customer: Customer
-  onOpen: (customer: Customer) => void
+  onView: (customer: Customer) => void
   onEdit: (customer: Customer) => void
   onDelete: (customer: Customer) => void
 }) {
   return (
     <tr className="border-b border-[#F2EFE8] transition-colors hover:bg-[#F2EFE8]">
-      <td className={`${tableCellClass.replace('py-3','py-4')} text-sm font-semibold`}>
-        <button
-          type="button"
-          onClick={() => onOpen(customer)}
-          className="text-blue-700 underline-offset-2 hover:underline"
-          aria-label={`View details for ${customer.customerId || customer.companyName}`}
-        >
-          {customer.customerId || 'View'}
-        </button>
-      </td>
+      <td className={`${tableCellClass.replace('py-3','py-4')} text-sm font-semibold text-gray-900`}>{customer.customerId}</td>
       <td className={`${tableCellClass.replace('py-3','py-4')} text-sm text-gray-700`}>{customer.createdBy || 'Admin'}</td>
       <td className={`${tableCellClass.replace('py-3','py-4')} text-sm text-gray-700`}>{customer.companyName}</td>
       <td className={`${tableCellClass.replace('py-3','py-4')} text-sm text-gray-700`}>{customer.contactName}</td>
@@ -500,8 +530,34 @@ const CustomerTableRow = memo(function CustomerTableRow({
       <td className={`${tableCellClass.replace('py-3','py-4')} text-sm text-gray-700`}>{customer.phone}</td>
       <td className={`${tableCellClass.replace('py-3','py-4')} text-sm text-gray-700`}>{customer.accountType}</td>
       <td className={`${tableCellClass.replace('py-3','py-4')}`}>
-        <ActionMenu moduleName="customers" onView={() => onOpen(customer)} onEdit={() => onEdit(customer)} onDelete={() => onDelete(customer)} />
+        <div className="flex gap-2">
+          <button onClick={() => onView(customer)} className="rounded border border-[#EFECE5] bg-white p-2 text-gray-600 transition hover:bg-[#F2EFE8]" title="View">
+            <Eye className="h-3.5 w-3.5" />
+          </button>
+          <PermissionGate moduleName="customers" action="edit">
+            <button onClick={() => onEdit(customer)} className="rounded border border-[#EFECE5] bg-white p-2 text-gray-600 transition hover:bg-[#F2EFE8]" title="Edit">
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          </PermissionGate>
+          <PermissionGate moduleName="customers" action="delete">
+            <button onClick={() => onDelete(customer)} className="rounded border border-[#EFECE5] bg-white p-2 text-gray-600 transition hover:bg-[#F2EFE8]" title="Delete">
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </PermissionGate>
+        </div>
       </td>
     </tr>
+  )
+})
+
+const DetailRow = memo(function DetailRow({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  return (
+    <div className="flex items-start gap-2 text-slate-600">
+      <div className="mt-0.5 flex-shrink-0">{icon}</div>
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">{label}</p>
+        <p className="mt-1 text-sm text-slate-800">{value}</p>
+      </div>
+    </div>
   )
 })

@@ -2,7 +2,7 @@ import axios from 'axios'
 import { getAuthHeaders } from './apiAuth'
 
 const api = axios.create({
-  baseURL: '/api/mail-campaigns',
+  baseURL: import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api/mail-campaigns` : 'http://localhost:5001/api/mail-campaigns',
 })
 
 api.interceptors.request.use((config) => {
@@ -16,9 +16,6 @@ api.interceptors.request.use((config) => {
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (axios.isAxiosError(error)) {
     const response = error.response?.data
-    if (typeof response === 'string' && response.trimStart().startsWith('<')) {
-      return `The campaign API returned HTML instead of JSON (HTTP ${error.response?.status ?? 'unknown'}). Check the API route and Vite proxy configuration.`
-    }
     if (response?.message) {
       const context = [response.errorCode || response.code, response.field].filter(Boolean).join(' / ')
       const validation = response.errors && typeof response.errors === 'object'
@@ -116,16 +113,6 @@ export interface MailCampaignReportRow {
   clicks: number
 }
 
-export interface MailCampaignReportSummary {
-  totalRecipients: number
-  sentEmails: number
-  uniqueOpens: number
-  totalOpens: number
-  openRate: number
-  totalClicks: number
-  note?: string
-}
-
 export const getCampaigns = async (params?: Record<string, string | number>) => {
   const { data } = await api.get('/', { params })
   return data as MailCampaignListResponse
@@ -150,7 +137,7 @@ export const getCampaignPreview = async (id: string) => {
 
 export const getCampaignReport = async (id: string) => {
   const { data } = await api.get(`/${id}/report`)
-  return data as { success: boolean; summary: MailCampaignReportSummary; data: MailCampaignReportRow[] }
+  return data as { success: boolean; data: MailCampaignReportRow[] }
 }
 
 export const createCampaign = async (formData: FormData) => {
@@ -190,14 +177,10 @@ export const fetchRecipientCounts = async () => {
 }
 
 export const fetchRecipientData = async (modules?: string[]) => {
-  try {
-    const { data } = await api.get('/recipient-data', {
-      params: { modules: modules?.join(',') || '' },
-    })
-    return data
-  } catch (error) {
-    throw new Error(getErrorMessage(error, 'Unable to load campaign recipient options.'))
-  }
+  const { data } = await api.get('/recipient-data', {
+    params: { modules: modules?.join(',') || '' },
+  })
+  return data
 }
 
 export const sendCampaign = async (id: string, recipients?: string[]) => {

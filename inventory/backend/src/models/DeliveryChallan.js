@@ -11,6 +11,21 @@ const DeliveryChallanItemSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    productModel: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    assetId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Asset',
+      default: null,
+    },
+    serialNumber: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     description: {
       type: String,
       default: '',
@@ -82,6 +97,17 @@ const DeliveryChallanSchema = new mongoose.Schema(
       unique: true,
       trim: true,
     },
+    requestId: {
+      type: String,
+      trim: true,
+      default: undefined,
+      unique: true,
+      sparse: true,
+    },
+    dcDate: {
+      type: Date,
+      default: Date.now,
+    },
     createdBy: { type: String, default: 'System', trim: true },
     createdById: { type: String, default: '', trim: true, index: true },
     customerName: {
@@ -107,6 +133,16 @@ const DeliveryChallanSchema = new mongoose.Schema(
       type: String,
       default: '',
       trim: true,
+    },
+    opfId: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    transactionType: {
+      type: String,
+      enum: ['', 'Rent', 'Sold'],
+      default: '',
     },
     accountManager: {
       type: String,
@@ -161,6 +197,11 @@ const DeliveryChallanSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    dispatchName: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     destination: {
       type: String,
       default: '',
@@ -174,6 +215,41 @@ const DeliveryChallanSchema = new mongoose.Schema(
       type: String,
       default: 'Open',
       trim: true,
+    },
+    deliveryStatus: {
+      type: String,
+      enum: ['Pending', 'Dispatched', 'Returned', 'Partial Return', 'Failed'],
+      default: 'Pending',
+      index: true,
+    },
+    dispatchError: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    pdfUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    pdfGeneratedAt: {
+      type: Date,
+      default: null,
+    },
+    subtotal: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    taxTotal: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    grandTotal: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     signatureRequired: {
       type: Boolean,

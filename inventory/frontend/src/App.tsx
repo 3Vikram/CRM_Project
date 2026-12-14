@@ -356,6 +356,14 @@ function InventoryRoutes() {
           }
         />
         <Route
+          path="/inventory/dc-register"
+          element={
+            <InventoryLayout>
+              <DCTrackingPage />
+            </InventoryLayout>
+          }
+        />
+        <Route
           path="/inventory/returned-challan"
           element={
             <InventoryLayout>

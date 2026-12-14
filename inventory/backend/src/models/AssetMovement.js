@@ -102,10 +102,67 @@ const AssetMovementSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    deliveryChallanId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'DeliveryChallan',
+      default: null,
+    },
+    dcNumber: {
+      type: String,
+      default: '',
+      index: true,
+    },
+    opfNo: {
+      type: String,
+      default: '',
+      index: true,
+    },
+    transactionType: {
+      type: String,
+      enum: ['', 'Rent', 'Sold'],
+      default: '',
+    },
+    fromStatus: {
+      type: String,
+      default: '',
+    },
+    toStatus: {
+      type: String,
+      default: '',
+    },
+    returnChallanNumber: {
+      type: String,
+      default: '',
+    },
+    returnChallanId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'ReturnedChallan',
+      default: null,
+    },
+    customerSnapshot: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
   },
   {
     timestamps: true,
   }
 );
+
+AssetMovementSchema.index(
+  { deliveryChallanId: 1, assetId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      deliveryChallanId: { $type: 'objectId' },
+      returnChallanId: null,
+    },
+  }
+);
+AssetMovementSchema.index(
+  { returnChallanId: 1, assetId: 1 },
+  { unique: true, partialFilterExpression: { returnChallanId: { $type: 'objectId' } } }
+);
+AssetMovementSchema.index({ assetId: 1, movementDate: 1 });
 
 export const AssetMovement = mongoose.model('AssetMovement', AssetMovementSchema);

@@ -5,15 +5,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   Download,
+  Eye,
+  Pencil,
   Plus,
   Search,
+  Trash2,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
 import { Toast } from '@/components/toast'
 import { deleteLead, fetchLeads, type LeadRecord } from '@/lib/leadApi'
 import { PermissionGate } from '@/components/PermissionGate'
-import { ActionMenu } from '@/components/ActionMenu'
 
 const entriesOptions = [10, 25, 50, 100]
 
@@ -53,8 +55,6 @@ export default function QuotationDashboardPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const [quotationPendingDeletion, setQuotationPendingDeletion] = useState<string | null>(null)
-  const [isDeletingQuotation, setIsDeletingQuotation] = useState(false)
   const [createdBy, setCreatedBy] = useState('all')
   const [createdDate, setCreatedDate] = useState('all')
   const [expectedClosure, setExpectedClosure] = useState('all')
@@ -62,7 +62,6 @@ export default function QuotationDashboardPage() {
   const [entriesPerPage, setEntriesPerPage] = useState(10)
   const [page, setPage] = useState(1)
   const [searchQuery, setSearchQuery] = useState('')
-  const [filtersOpen, setFiltersOpen] = useState(true)
 
   useEffect(() => {
     const loadQuotations = async () => {
@@ -131,23 +130,14 @@ export default function QuotationDashboardPage() {
     if (page > pageCount) setPage(pageCount)
   }, [pageCount, page])
 
-  const handleDelete = (id: string) => {
-    setQuotationPendingDeletion(id)
-  }
-
-  const confirmDelete = async () => {
-    if (!quotationPendingDeletion || isDeletingQuotation) return
-    const id = quotationPendingDeletion
-    setIsDeletingQuotation(true)
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Delete this quotation?')) return
     try {
       await deleteLead(id)
       setQuotations((prev) => prev.filter((quote) => quote._id !== id))
       setToast('Quotation deleted')
-      setQuotationPendingDeletion(null)
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Failed to delete quotation')
-    } finally {
-      setIsDeletingQuotation(false)
     }
   }
 
@@ -183,7 +173,7 @@ export default function QuotationDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <button
             type="button"
@@ -194,28 +184,12 @@ export default function QuotationDashboardPage() {
           </button>
           <PageTitle>{quotationType === 'sold' ? 'Sold quotation dashboard' : 'Rent quotation dashboard'}</PageTitle>
         </div>
-        <div className="flex w-full flex-wrap items-center justify-end gap-2 xl:w-auto">
-          <div className="relative w-full sm:w-48">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input type="search" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setPage(1) }} placeholder="Search" className="w-full rounded-lg border border-[#EFECE5] bg-white py-2 pl-9 pr-3 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
-          </div>
-          <label className="flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-[#EFECE5] bg-white px-3 text-sm text-gray-700">
-            <span>Show</span>
-            <select value={entriesPerPage} onChange={(event) => { setEntriesPerPage(Number(event.target.value)); setPage(1) }} className="bg-transparent outline-none">
-              {entriesOptions.map((option) => <option key={option} value={option}>{option}</option>)}
-            </select>
-          </label>
-          <button type="button" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen} className="h-10 rounded-lg border border-[#EFECE5] bg-white px-3 text-sm font-medium text-gray-700 hover:bg-[#F2EFE8]">Filters</button>
-          <button type="button" onClick={downloadReport} className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-3 text-sm font-medium text-gray-700 transition hover:bg-[#E7E3DA]">
-            <Download className="h-4 w-4" /> Download Report
-          </button>
-          <PermissionGate moduleName="quotations" action="create">
-            <button onClick={() => navigate(`/sales/quotations/new/${quotationType}`)} className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-[#111827] px-4 text-sm font-medium text-white transition hover:bg-[#1E293B]"><Plus className="h-4 w-4" /> ADD NEW</button>
-          </PermissionGate>
-        </div>
+        <PermissionGate moduleName="quotations" action="create">
+          <button onClick={() => navigate(`/sales/quotations/new/${quotationType}`)} className="inline-flex items-center gap-2 rounded-lg bg-[#111827] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#1E293B]"><Plus className="h-4 w-4" /> ADD NEW</button>
+        </PermissionGate>
       </div>
 
-      {filtersOpen ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <label className="space-y-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Created by</span>
           <select
@@ -271,7 +245,43 @@ export default function QuotationDashboardPage() {
             ))}
           </select>
         </label>
-      </div> : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#EFECE5] bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-sm text-gray-700">
+          <span>Show</span>
+          <select
+            value={entriesPerPage}
+            onChange={(event) => { setEntriesPerPage(Number(event.target.value)); setPage(1) }}
+            className="rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
+          >
+            {entriesOptions.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+          <span>entries</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={downloadReport}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-[#E7E3DA]"
+          >
+            <Download className="h-4 w-4" /> Download Report
+          </button>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => { setSearchQuery(event.target.value); setPage(1) }}
+              placeholder="Search"
+              className="w-72 rounded-lg border border-[#EFECE5] bg-white py-2.5 pl-9 pr-3 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
+            />
+          </div>
+        </div>
+      </div>
 
       <div className="overflow-x-auto rounded-lg border border-[#EFECE5] bg-white shadow-sm">
         <table className="min-w-full text-sm">
@@ -314,7 +324,15 @@ export default function QuotationDashboardPage() {
                   <td className="border-r border-[#D1D5DB] px-4 py-3 text-gray-700">{formatDate(quote.createdDate)}</td>
                   <td className="border-r border-[#D1D5DB] px-4 py-3 text-gray-700">{formatDate(quote.quotationDetails?.expectedClosure)}</td>
                   <td className="border-r border-[#D1D5DB] px-4 py-3 text-gray-700">{quote.quotationDetails?.delivery || '-'}</td>
-                  <td className="px-4 py-3 text-gray-700"><ActionMenu moduleName="quotations" onView={() => handleOpenQuotationPdf(quote._id)} onEdit={() => navigate(`/sales/quotations/edit/${quote._id}`)} onDelete={() => handleDelete(quote._id)} /></td>
+                  <td className="px-4 py-3 text-gray-700">
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => handleOpenQuotationPdf(quote._id)} className="rounded-lg p-2 text-gray-600 hover:bg-[#F2EFE8]" aria-label="Open quotation PDF in a new tab">
+                        <Eye className="h-4 w-4" />
+                      </button>
+                      <PermissionGate moduleName="quotations" action="edit"><button onClick={() => navigate(`/sales/quotations/edit/${quote._id}`)} className="rounded-lg p-2 text-gray-600 hover:bg-[#F2EFE8]"><Pencil className="h-4 w-4" /></button></PermissionGate>
+                      <PermissionGate moduleName="quotations" action="delete"><button onClick={() => handleDelete(quote._id)} className="rounded-lg p-2 text-gray-600 hover:bg-[#F2EFE8]"><Trash2 className="h-4 w-4" /></button></PermissionGate>
+                    </div>
+                  </td>
                 </tr>
               ))
             )}
@@ -344,43 +362,6 @@ export default function QuotationDashboardPage() {
           </button>
         </div>
       </div>
-
-      {quotationPendingDeletion ? (
-        <div
-          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4"
-          onClick={() => !isDeletingQuotation && setQuotationPendingDeletion(null)}
-        >
-          <div
-            className="w-full max-w-[420px] rounded-xl border border-[#EFECE5] bg-white p-6 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-quotation-title"
-          >
-            <p id="delete-quotation-title" className="text-base font-semibold text-gray-900">
-              Are you sure you want to delete this quotation?
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setQuotationPendingDeletion(null)}
-                disabled={isDeletingQuotation}
-                className="rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2 text-sm font-medium text-gray-700 hover:bg-[#E7E3DA] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => { void confirmDelete() }}
-                disabled={isDeletingQuotation}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Confirm
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {toast && <Toast message={toast} type="info" onClose={() => setToast(null)} />}
     </div>

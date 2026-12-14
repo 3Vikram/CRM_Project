@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type UIEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Autocomplete, TextField } from '@mui/material'
-import { Download, Plus, Save, Trash2, RotateCcw, User, Package, Eye, Pencil } from 'lucide-react'
+import { Download, Plus, Save, Trash2, RotateCcw, User, Package, Eye } from 'lucide-react'
 import { Toast } from '@/components/toast'
 import { downloadExcelReport } from '@/lib/downloadExcelReport'
+import { getAssetById, type Asset } from '@/hooks/useAssets'
 import DeliveryChallanPreview, { type DeliveryChallanDocument } from './DeliveryChallanPreview'
 
 type ProductOption = {
@@ -42,16 +44,20 @@ type ProductRow = {
   productName: string
   description: string
   serialNumber: string
+  productModel: string
   hsnSac: string
   quantity: string
   uom: string
   unitPrice: string
   tax: string
   isFromOpf: boolean
+  assetId?: string
 }
 
 type DeliveryChallanForm = {
+  dcDate: string
   opfNo: string
+  transactionType: 'Rent' | 'Sold' | ''
   customerName: string
   customerId: string
   contactPerson: string
@@ -78,6 +84,13 @@ type DashboardRow = {
   customerName: string
   contactPerson: string
   product: string
+  serialNumber: string
+  quantity: number
+  opfNo: string
+  transactionType: 'Rent' | 'Sold' | ''
+  deliveryStatus: string
+  assetId: string
+  pdfUrl: string
   dcDate: string
   status: string
 }
@@ -86,6 +99,12 @@ type DeliveryChallanRecord = {
   id?: string
   _id?: string
   challanNumber?: string
+  dcDate?: string
+  transactionType?: 'Rent' | 'Sold' | ''
+  dispatchStatus?: string
+  pdfUrl?: string
+  deliveryStatus?: string
+  dispatchName?: string
   createdBy?: string
   customerName?: string
   customerId?: string
@@ -122,9 +141,12 @@ type DeliveryChallanRecord = {
   items?: Array<{
     productId?: string
     productName?: string
+    productModel?: string
     description?: string
-    hsnSac?: string
+    serialNumber?: string
+    assetId?: string
     quantity?: number
+    hsnSac?: string
     uom?: string
     unitPrice?: number
     tax?: number
@@ -135,6 +157,8 @@ type SalesOPFRecord = {
   _id: string
   customerId?: string | null
   opfNo?: string
+  quotationType?: 'rent' | 'sold'
+  transactionType?: 'Rent' | 'Sold'
 }
 
 type SalesOPFDetails = SalesOPFRecord & {
@@ -142,8 +166,11 @@ type SalesOPFDetails = SalesOPFRecord & {
   contactPerson?: string
   customerPONo?: string
   customerPODate?: string
+  quotationType?: 'rent' | 'sold'
+  transactionType?: 'Rent' | 'Sold'
   product?: string
   productName?: string
+  productModel?: string
   description?: string
   productDescription?: string
   quantity?: number | string
@@ -153,6 +180,7 @@ type SalesOPFDetails = SalesOPFRecord & {
   products?: Array<{
     product?: string
     productName?: string
+    productModel?: string
     description?: string
     productDescription?: string
     serialNumber?: string
@@ -166,7 +194,9 @@ const API_URL = import.meta.env.VITE_API_URL || ''
 const SALES_API_URL = '/api'
 
 const fetchSalesCustomerOptions = async (): Promise<CustomerOption[]> => {
-  const response = await fetch(`${SALES_API_URL}/customers/inventory-options`)
+  const response = await fetch(`${SALES_API_URL}/customers/inventory-options`, {
+    headers: getSalesAuthHeaders(),
+  })
   const result = await response.json().catch(() => ({})) as {
     success?: boolean
     data?: Array<{
@@ -252,6 +282,7 @@ const createEmptyRow = (): ProductRow => ({
   productName: '',
   description: '',
   serialNumber: '',
+  productModel: '',
   hsnSac: '',
   quantity: '',
   uom: '',
@@ -261,7 +292,9 @@ const createEmptyRow = (): ProductRow => ({
 })
 
 const emptyForm = (): DeliveryChallanForm => ({
+  dcDate: new Date().toISOString().slice(0, 10),
   opfNo: '',
+  transactionType: '',
   customerName: '',
   customerId: '',
   contactPerson: '',
@@ -283,30 +316,46 @@ const emptyForm = (): DeliveryChallanForm => ({
 
 const mapChallanToDashboardRow = (challan: DeliveryChallanRecord): DashboardRow => ({
   id: String(challan.id || challan._id || ''),
-  dcNo: challan.challanNumber || '—',
-  createdBy: challan.createdBy || '—',
-  customerName: challan.customerName || '—',
-  contactPerson: challan.contactPerson || '—',
+  dcNo: challan.challanNumber || 'â€”',
+  createdBy: challan.createdBy || 'â€”',
+  customerName: challan.customerName || 'â€”',
+  contactPerson: challan.contactPerson || 'â€”',
   product: (Array.isArray(challan.items) ? challan.items : [])
     .map((item: { productName?: string }) => item.productName)
     .filter(Boolean)
-    .join(', ') || '—',
-  dcDate: challan.createdAt ? new Date(challan.createdAt).toISOString().slice(0, 10) : '—',
-  status: challan.status || '—',
+    .join(', ') || 'â€”',
+  serialNumber: (Array.isArray(challan.items) ? challan.items : [])
+    .map((item) => item.serialNumber)
+    .filter(Boolean)
+    .join(', ') || 'â€”',
+  quantity: (Array.isArray(challan.items) ? challan.items : [])
+    .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0),
+  opfNo: challan.opfNo || 'â€”',
+  transactionType: challan.transactionType || '',
+  deliveryStatus: challan.deliveryStatus || challan.status || 'Pending',
+  assetId: (Array.isArray(challan.items) ? challan.items : []).find((item) => item.assetId)?.assetId || '',
+  pdfUrl: challan.pdfUrl || '',
+  dcDate: challan.dcDate
+    ? new Date(challan.dcDate).toISOString().slice(0, 10)
+    : challan.createdAt ? new Date(challan.createdAt).toISOString().slice(0, 10) : 'â€”',
+  status: challan.status || 'â€”',
 })
 
-const isCustomerOptionsResponse = (data: unknown): data is { options: string[]; total: number } =>
-  Boolean(
-    data &&
-      typeof data === 'object' &&
-      'options' in data &&
-      Array.isArray(data.options) &&
-      data.options.every((option: unknown) => typeof option === 'string') &&
-      'total' in data &&
-      typeof data.total === 'number'
+const getRowSerialNumbers = (row: DashboardRow) => Array.from(
+  new Set(
+    row.serialNumber
+      .split(',')
+      .map((serialNumber) => serialNumber.trim())
+      .filter((serialNumber) => serialNumber && serialNumber !== 'â€”' && serialNumber !== '—')
   )
+)
 
 export default function DCTrackingPage() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const requestedAssetId = (location.state as { assetId?: string } | null)?.assetId
+  const initializedAssetId = useRef('')
+  const requestId = useRef('')
   const opfFetchSequence = useRef(0)
   const [opfOptions, setOpfOptions] = useState<SalesOPFRecord[]>([])
   const [opfLoadStatus, setOpfLoadStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
@@ -317,22 +366,20 @@ export default function DCTrackingPage() {
   const [productOptions, setProductOptions] = useState<ProductOption[]>([])
   const [rows, setRows] = useState<ProductRow[]>([createEmptyRow()])
   const [dcRows, setDcRows] = useState<DashboardRow[]>([])
-  const [statusFilter, setStatusFilter] = useState('')
-  const [customerNameFilter, setCustomerNameFilter] = useState('')
-  const [customerFilterInput, setCustomerFilterInput] = useState('')
-  const [customerFilterOptions, setCustomerFilterOptions] = useState<string[]>([])
-  const [customerFilterOpen, setCustomerFilterOpen] = useState(false)
-  const [customerFilterLoading, setCustomerFilterLoading] = useState(false)
-  const [customerFilterError, setCustomerFilterError] = useState('')
-  const [customerFilterPage, setCustomerFilterPage] = useState(0)
-  const [customerFilterHasMore, setCustomerFilterHasMore] = useState(false)
+  const [serialNumberFilter, setSerialNumberFilter] = useState('')
+  const [opfNumberFilter, setOpfNumberFilter] = useState('')
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
   const [showForm, setShowForm] = useState(false)
   const [editingDcId, setEditingDcId] = useState<string | null>(null)
+  const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null)
   const [form, setForm] = useState<DeliveryChallanForm>(emptyForm)
   const [dispatchName, setDispatchName] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [retryingDispatchId, setRetryingDispatchId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [previewChallan, setPreviewChallan] = useState<DeliveryChallanDocument | null>(null)
+  const [autoSavePdfId, setAutoSavePdfId] = useState('')
   const [isPreviewLoading, setIsPreviewLoading] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
   const [toastType, setToastType] = useState<'success' | 'error' | 'info'>('success')
@@ -389,9 +436,13 @@ export default function DCTrackingPage() {
           throw new Error('Unable to fetch products')
         }
         const data = await response.json()
-        setProductOptions(Array.isArray(data) ? data : [])
-      } catch {
+        if (!Array.isArray(data)) throw new Error('The Product API returned an invalid response.')
+        setProductOptions(data)
+      } catch (error) {
+        console.error('Unable to fetch products for Delivery Challan:', error)
         setProductOptions([])
+        setToastType('error')
+        setToastMessage(error instanceof Error ? error.message : 'Unable to fetch products')
       }
     }
 
@@ -401,22 +452,57 @@ export default function DCTrackingPage() {
   }, [])
 
   useEffect(() => {
+    if (!requestedAssetId || initializedAssetId.current === requestedAssetId) return
+    initializedAssetId.current = requestedAssetId
+
+    void getAssetById(requestedAssetId)
+      .then((asset: Asset) => {
+        if (String(asset.status).toLowerCase() !== 'available') {
+          throw new Error('This asset is no longer In Stock and cannot be dispatched.')
+        }
+
+        setSelectedAsset(asset)
+        setRows([{
+          ...createEmptyRow(),
+          assetId: asset.id,
+          productId: asset.productId || '',
+          productName: asset.productName || asset.name || '',
+          productModel: asset.productModel || '',
+          description: asset.productDescription || asset.description || '',
+          serialNumber: asset.productSerialNumber || asset.serialNumber || '',
+          hsnSac: asset.hsnSac || '',
+          quantity: '1',
+          unitPrice: String(asset.price || 0),
+          tax: String(Number.parseFloat(String(asset.gst || '')) || 0),
+        }])
+        setShowForm(true)
+      })
+      .catch((error) => {
+        setToastType('error')
+        setToastMessage(error instanceof Error ? error.message : 'Unable to load the selected asset.')
+      })
+  }, [requestedAssetId])
+
+  useEffect(() => {
     const controller = new AbortController()
     const timeout = window.setTimeout(async () => {
       try {
         setIsLoading(true)
         const query = new URLSearchParams()
-        if (customerNameFilter.trim()) query.set('customerName', customerNameFilter.trim())
-        if (statusFilter) query.set('status', statusFilter)
+        if (opfNumberFilter.trim()) query.set('opfNo', opfNumberFilter.trim())
+        if (serialNumberFilter.trim()) query.set('serialNumber', serialNumberFilter.trim())
+        query.set('page', String(page))
+        query.set('limit', '25')
         const queryString = query.toString()
         const response = await fetch(
           `${API_URL}/api/delivery-challans${queryString ? `?${queryString}` : ''}`,
           { signal: controller.signal }
         )
         if (!response.ok) throw new Error('Unable to fetch delivery challans')
-        const data = await response.json() as DeliveryChallanRecord[]
-        if (!Array.isArray(data)) throw new Error('Invalid delivery challan response')
-        setDcRows(data.map(mapChallanToDashboardRow))
+        const result = await response.json() as { data?: DeliveryChallanRecord[]; pagination?: { totalPages?: number } }
+        if (!Array.isArray(result.data)) throw new Error('Invalid delivery challan response')
+        setDcRows(result.data.map(mapChallanToDashboardRow))
+        setTotalPages(Math.max(1, Number(result.pagination?.totalPages) || 1))
       } catch (error) {
         if (controller.signal.aborted) return
         setToastType('error')
@@ -424,65 +510,13 @@ export default function DCTrackingPage() {
       } finally {
         if (!controller.signal.aborted) setIsLoading(false)
       }
-    }, customerNameFilter.trim() ? 250 : 0)
+    }, 0)
 
     return () => {
       window.clearTimeout(timeout)
       controller.abort()
     }
-  }, [customerNameFilter, statusFilter])
-
-  useEffect(() => {
-    setCustomerFilterInput(customerNameFilter)
-  }, [customerNameFilter])
-
-  useEffect(() => {
-    if (!customerFilterOpen) return
-
-    const controller = new AbortController()
-    const timeout = window.setTimeout(async () => {
-      try {
-        setCustomerFilterLoading(true)
-        const query = new URLSearchParams({
-          search: customerFilterInput.trim(),
-          page: String(customerFilterPage),
-          pageSize: '50',
-        })
-        const response = await fetch(`${API_URL}/api/delivery-challans/customers?${query}`, {
-          signal: controller.signal,
-        })
-        const data: unknown = await response.json().catch(() => null)
-        if (!response.ok) {
-          const message =
-            data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
-              ? data.error
-              : `Request failed with status ${response.status}`
-          throw new Error(`Unable to load customer names: ${message}`)
-        }
-        if (!isCustomerOptionsResponse(data)) {
-          throw new Error('The customer-name API returned an invalid response.')
-        }
-
-        setCustomerFilterOptions((current) => customerFilterPage === 0
-          ? data.options
-          : [...new Set([...current, ...data.options])])
-        setCustomerFilterHasMore((customerFilterPage + 1) * 50 < data.total)
-        setCustomerFilterError('')
-      } catch (error) {
-        if (controller.signal.aborted) return
-        setCustomerFilterOptions([])
-        setCustomerFilterHasMore(false)
-        setCustomerFilterError(error instanceof Error ? error.message : 'Unable to load customer names.')
-      } finally {
-        if (!controller.signal.aborted) setCustomerFilterLoading(false)
-      }
-    }, customerFilterPage === 0 ? 250 : 0)
-
-    return () => {
-      window.clearTimeout(timeout)
-      controller.abort()
-    }
-  }, [customerFilterInput, customerFilterOpen, customerFilterPage])
+  }, [opfNumberFilter, serialNumberFilter, page])
 
   const contactSuggestions = useMemo(() => {
     const matchedCustomer = customerOptions.find((customer) => customer.id === form.customerId)
@@ -491,39 +525,34 @@ export default function DCTrackingPage() {
     return specificSuggestions
   }, [customerOptions, form.customerId, form.customerName])
 
-  const filteredRows = dcRows.filter((row) => {
-    const normalizedCustomerName = customerNameFilter.trim().toLowerCase()
-    const matchesCustomer =
-      !normalizedCustomerName || row.customerName.toLowerCase().includes(normalizedCustomerName)
-    return matchesCustomer && (!statusFilter || row.status === statusFilter)
-  })
-
-  const handleCustomerFilterListboxScroll = (event: UIEvent<HTMLElement>) => {
-    const listbox = event.currentTarget
-    const nearBottom = listbox.scrollTop + listbox.clientHeight >= listbox.scrollHeight - 24
-    if (nearBottom && customerFilterHasMore && !customerFilterLoading) {
-      setCustomerFilterPage((current) => current + 1)
-    }
-  }
-
   const downloadReport = async () => {
     try {
+      const query = new URLSearchParams()
+      if (opfNumberFilter.trim()) query.set('opfNo', opfNumberFilter.trim())
+      if (serialNumberFilter.trim()) query.set('serialNumber', serialNumberFilter.trim())
+      const response = await fetch(`${API_URL}/api/delivery-challans?${query}`)
+      if (!response.ok) throw new Error('Unable to fetch delivery challans for the report.')
+      const records = await response.json() as DeliveryChallanRecord[]
+      if (!Array.isArray(records)) throw new Error('The delivery challan API returned an invalid report response.')
+      const reportRows = records.map(mapChallanToDashboardRow)
       await downloadExcelReport({
         fileName: 'Delivery_Challan_Report.xlsx',
         sheetName: 'Delivery Challans',
-        headers: ['DC No', 'Created By', 'Customer Name', 'Contact Person', 'Product', 'DC Date', 'Status'],
-        rows: filteredRows.map((row) => [
+        headers: ['DC No', 'DC Date', 'Customer Name', 'OPF Number', 'Transaction Type', 'Product', 'Serial Number', 'Quantity', 'Delivery Status'],
+        rows: reportRows.map((row) => [
           row.dcNo,
-          row.createdBy,
+          row.dcDate === 'â€”' ? '' : new Date(row.dcDate),
           row.customerName,
-          row.contactPerson,
+          row.opfNo,
+          row.transactionType,
           row.product,
-          row.dcDate === '—' ? '' : new Date(row.dcDate),
-          row.status === '—' ? '' : row.status,
+          row.serialNumber,
+          row.quantity,
+          row.deliveryStatus,
         ]),
-        textColumns: [0],
-        dateColumns: [5],
-        wrapColumns: [2, 3, 4],
+        textColumns: [0, 3, 6],
+        dateColumns: [1],
+        wrapColumns: [2, 5],
       })
     } catch (error) {
       setToastType('error')
@@ -560,6 +589,9 @@ export default function DCTrackingPage() {
     setRows((prev) =>
       prev.map((row) => {
         if (row.id !== id) return row
+        if (row.assetId && ['productId', 'productName', 'productModel', 'description', 'serialNumber', 'quantity'].includes(field)) {
+          return row
+        }
 
         let nextRow = { ...row, [field]: value }
 
@@ -569,6 +601,7 @@ export default function DCTrackingPage() {
             nextRow = {
               ...nextRow,
               productName: selectedProduct.productName,
+              productModel: '',
               description: selectedProduct.description || '',
               hsnSac: selectedProduct.hsnSac || '',
               unitPrice: String(selectedProduct.price || ''),
@@ -578,6 +611,7 @@ export default function DCTrackingPage() {
             nextRow = {
               ...nextRow,
               productName: '',
+              productModel: '',
               description: '',
               hsnSac: '',
               unitPrice: '',
@@ -592,10 +626,12 @@ export default function DCTrackingPage() {
   }
 
     const addRow = () => {
+      if (selectedAsset) return
     setRows((prev) => [...prev, createEmptyRow()])
   }
 
   const removeRow = (id: string) => {
+    if (selectedAsset && rows.some((row) => row.id === id && row.assetId)) return
     setRows((prev) => {
       if (prev.length === 1) {
         return [createEmptyRow()]
@@ -604,7 +640,7 @@ export default function DCTrackingPage() {
     })
   }
 
-  const openPreview = async (row: DashboardRow) => {
+  const openPreview = async (row: DashboardRow, savePdf = false) => {
     setIsPreviewLoading(true)
     setToastMessage('')
     try {
@@ -612,31 +648,8 @@ export default function DCTrackingPage() {
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || 'Unable to load delivery challan')
       const challan = data as DeliveryChallanDocument
-
-      try {
-        const latestCustomers = await fetchSalesCustomerOptions()
-        setCustomerOptions(latestCustomers)
-        const selectedCustomer = challan.customerId
-          ? latestCustomers.find((customer) => customer.id === challan.customerId)
-          : latestCustomers.find(
-              (customer) => customer.name.toLowerCase() === challan.customerName?.trim().toLowerCase()
-            )
-
-        if (selectedCustomer) {
-          setPreviewChallan({
-            ...challan,
-            customerId: selectedCustomer.id,
-            customer: mapCustomerToChallanCustomer(selectedCustomer),
-          })
-        } else {
-          setPreviewChallan(challan)
-        }
-      } catch (error) {
-        console.error('Unable to refresh Delivery Challan customer details from Sales:', error)
-        setToastType('error')
-        setToastMessage(error instanceof Error ? error.message : 'Unable to refresh customer details from Sales')
-        setPreviewChallan(challan)
-      }
+      setAutoSavePdfId(savePdf ? row.id : '')
+      setPreviewChallan(challan)
     } catch (error) {
       setToastType('error')
       setToastMessage(error instanceof Error ? error.message : 'Unable to load delivery challan')
@@ -645,48 +658,83 @@ export default function DCTrackingPage() {
     }
   }
 
-  const deleteChallan = async (row: DashboardRow) => {
-    if (!window.confirm(`Delete delivery challan ${row.dcNo}? This action cannot be undone.`)) return
-    try {
-      const response = await fetch(`${API_URL}/api/delivery-challans/${encodeURIComponent(row.id)}`, {
-        method: 'DELETE',
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'Unable to delete delivery challan')
-
-      setDcRows((prev) => prev.filter((challan) => challan.id !== row.id))
-      const query = new URLSearchParams()
-      if (customerNameFilter.trim()) query.set('customerName', customerNameFilter.trim())
-      if (statusFilter) query.set('status', statusFilter)
-      const queryString = query.toString()
-      const listResponse = await fetch(
-        `${API_URL}/api/delivery-challans${queryString ? `?${queryString}` : ''}`
-      )
-      const challans = await listResponse.json().catch(() => [])
-      if (!listResponse.ok || !Array.isArray(challans)) {
-        throw new Error('Delivery challan was deleted, but the dashboard could not be refreshed.')
-      }
-      setDcRows(challans.map(mapChallanToDashboardRow))
-      setToastType('success')
-      setToastMessage(`Delivery challan ${row.dcNo} deleted successfully.`)
-    } catch (error) {
-      setToastType('error')
-      setToastMessage(error instanceof Error ? error.message : 'Unable to delete delivery challan')
-    }
-  }
-
   const resetForm = () => {
     setForm(emptyForm())
     setDispatchName('')
     setRows([createEmptyRow()])
     setEditingDcId(null)
+    setSelectedAsset(null)
     setOpfCustomerNameLocked(false)
     setOpfContactPersonLocked(false)
   }
 
   const openGenerateForm = () => {
+    requestId.current = ''
     resetForm()
     setShowForm(true)
+  }
+
+  const openPdf = async (row: DashboardRow) => {
+    if (!row.pdfUrl) {
+      void openPreview(row, true)
+      return
+    }
+    const url = new URL(row.pdfUrl, API_URL || window.location.origin).toString()
+
+    try {
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(`Unable to download PDF (HTTP ${response.status}).`)
+      const blobUrl = URL.createObjectURL(await response.blob())
+      const link = document.createElement('a')
+      link.href = blobUrl
+      link.download = `${row.dcNo.replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf`
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+    } catch (error) {
+      setToastType('error')
+      setToastMessage(error instanceof Error ? error.message : 'Unable to download the Delivery Challan PDF.')
+    }
+  }
+
+  const retryDispatch = async (row: DashboardRow) => {
+    setRetryingDispatchId(row.id)
+    try {
+      const response = await fetch(
+        `${API_URL}/api/delivery-challans/${encodeURIComponent(row.id)}/dispatch`,
+        { method: 'POST' }
+      )
+      const data = await response.json().catch(() => ({}))
+      if (data.challan) {
+        const failedRow = mapChallanToDashboardRow(data.challan as DeliveryChallanRecord)
+        setDcRows((current) => current.map((item) => item.id === failedRow.id ? failedRow : item))
+      }
+      if (!response.ok) throw new Error(data.error || 'Unable to dispatch this Delivery Challan.')
+
+      const dispatchedRow = mapChallanToDashboardRow(data as DeliveryChallanRecord)
+      setDcRows((current) => current.map((item) => item.id === dispatchedRow.id ? dispatchedRow : item))
+      setPreviewChallan({
+        ...data,
+        id: String(data.id || data._id || ''),
+      } as DeliveryChallanDocument)
+      setAutoSavePdfId(String(data.id || data._id || ''))
+      setToastType('success')
+      setToastMessage(`Delivery Challan ${dispatchedRow.dcNo} dispatched successfully.`)
+    } catch (error) {
+      setToastType('error')
+      setToastMessage(error instanceof Error ? error.message : 'Unable to dispatch this Delivery Challan.')
+    } finally {
+      setRetryingDispatchId('')
+    }
+  }
+
+  const openAssetHistory = (serialNumber: string) => {
+    const normalizedSerialNumber = serialNumber.trim()
+    if (!normalizedSerialNumber || normalizedSerialNumber === 'â€”' || normalizedSerialNumber === '—') {
+      setToastType('info')
+      setToastMessage('This Delivery Challan has no serial number to look up.')
+      return
+    }
+    navigate(`/inventory/serial-history/${encodeURIComponent(normalizedSerialNumber)}`)
   }
 
   const openEditForm = (row: DashboardRow) => {
@@ -696,16 +744,19 @@ export default function DCTrackingPage() {
     setOpfContactPersonLocked(false)
     setForm({
       ...emptyForm(),
-      customerName: row.customerName === '—' ? '' : row.customerName,
-      contactPerson: row.contactPerson === '—' ? '' : row.contactPerson,
+      customerName: row.customerName === 'â€”' ? '' : row.customerName,
+      contactPerson: row.contactPerson === 'â€”' ? '' : row.contactPerson,
       status: row.status,
     })
     void fetch(`${API_URL}/api/delivery-challans/${encodeURIComponent(row.id)}`)
       .then(async (response) => {
         if (!response.ok) throw new Error('Unable to load delivery challan')
         const challan = await response.json() as DeliveryChallanRecord
+        setDispatchName(challan.dispatchName || '')
         setForm({
+          dcDate: challan.dcDate ? String(challan.dcDate).slice(0, 10) : new Date().toISOString().slice(0, 10),
           opfNo: challan.opfNo || '',
+          transactionType: challan.transactionType || '',
           customerName: challan.customerName || '',
           customerId: challan.customerId || '',
           contactPerson: challan.contactPerson || '',
@@ -729,14 +780,16 @@ export default function DCTrackingPage() {
             id: makeRowId(),
             productId: item.productId || '',
             productName: item.productName || '',
+            productModel: item.productModel || '',
             description: item.description || '',
-            serialNumber: '',
+            serialNumber: item.serialNumber || '',
             hsnSac: item.hsnSac || '',
             quantity: String(item.quantity ?? ''),
             uom: item.uom || '',
             unitPrice: String(item.unitPrice ?? ''),
             tax: String(item.tax ?? ''),
             isFromOpf: false,
+            assetId: item.assetId || undefined,
           }))
         )
       })
@@ -753,13 +806,14 @@ export default function DCTrackingPage() {
     setForm((prev) => ({
       ...prev,
       opfNo: selectedOpf?.opfNo || opfId,
+      transactionType: selectedOpf?.transactionType || '',
       customerName: '',
       customerId: '',
       contactPerson: '',
       poNo: '',
       poDate: '',
     }))
-    setRows([createEmptyRow()])
+    if (!selectedAsset) setRows([createEmptyRow()])
     setOpfCustomerNameLocked(Boolean(opfId))
     setOpfContactPersonLocked(Boolean(opfId))
     if (!selectedOpf) return
@@ -775,6 +829,11 @@ export default function DCTrackingPage() {
       if (fetchSequence !== opfFetchSequence.current) return
 
       const opf = result.data as SalesOPFDetails
+      const transactionType = opf.transactionType
+        || (opf.quotationType === 'rent' ? 'Rent' : opf.quotationType === 'sold' ? 'Sold' : '')
+      if (!transactionType) {
+        throw new Error('The selected OPF has no structured Rent/Sold transaction type.')
+      }
       const customerName = opf.customerName?.trim() || ''
       const matchedCustomer = customerOptions.find((customer) => customer.id === opf.customerId)
         || customerOptions.find((customer) => customer.name.toLowerCase() === customerName.toLowerCase())
@@ -790,7 +849,21 @@ export default function DCTrackingPage() {
       const opfProducts = Array.isArray(opf.products) && opf.products.length > 0
         ? opf.products
         : [opf]
-      setRows(opfProducts.map((product) => {
+      if (selectedAsset) {
+        const selectedProduct = opfProducts.find((product) =>
+          (product.productName || product.product || '').trim().toLowerCase()
+            === (selectedAsset.productName || selectedAsset.name || '').trim().toLowerCase()
+        )
+        if (!selectedProduct) {
+          throw new Error('The selected asset product is not listed on this OPF.')
+        }
+        setRows((current) => current.map((row) => row.assetId === selectedAsset.id ? {
+          ...row,
+          unitPrice: selectedProduct.unitPrice == null ? row.unitPrice : String(selectedProduct.unitPrice),
+          tax: String(selectedProduct.tax || '').match(/\d+(?:\.\d+)?/)?.[0] || row.tax,
+        } : row))
+      } else {
+        setRows(opfProducts.map((product) => {
         const productName = (product.productName || product.product || '').trim()
         const taxValue = String(product.tax || '').match(/\d+(?:\.\d+)?/)?.[0] || ''
         return {
@@ -799,6 +872,7 @@ export default function DCTrackingPage() {
             (option) => option.productName.trim().toLowerCase() === productName.toLowerCase()
           )?.id || '',
           productName,
+          productModel: product.productModel || '',
           description: (product.description || product.productDescription || '').trim(),
           serialNumber: product.serialNumber?.trim() || '',
           quantity: product.quantity == null ? '' : String(product.quantity),
@@ -806,7 +880,9 @@ export default function DCTrackingPage() {
           tax: taxValue,
           isFromOpf: true,
         }
-      }))
+        }))
+      }
+      setForm((prev) => ({ ...prev, transactionType }))
 
       if (!customerName || !contactPerson) {
         setToastType('info')
@@ -826,6 +902,16 @@ export default function DCTrackingPage() {
     if (!form.customerName.trim()) {
       setToastType('error')
       setToastMessage('Customer name is required.')
+      return
+    }
+    if (selectedAsset && !form.transactionType) {
+      setToastType('error')
+      setToastMessage('Select an eligible Rent or Sold OPF before dispatching this asset.')
+      return
+    }
+    if (form.dispatchedThrough === 'Person' && !dispatchName.trim()) {
+      setToastType('error')
+      setToastMessage('Person Name is required when Despatched Through is Person.')
       return
     }
 
@@ -865,7 +951,12 @@ export default function DCTrackingPage() {
       )
 
       const payload = {
+        requestId: requestId.current || (requestId.current = ((typeof window.crypto?.randomUUID === 'function') ? window.crypto.randomUUID() : ('dc-' + Date.now() + '-' + Math.random().toString(36).slice(2)))),
+        dcDate: form.dcDate,
         opfNo: form.opfNo,
+        transactionType: form.transactionType,
+        opfId: opfOptions.find((opf) => opf.opfNo === form.opfNo)?._id || '',
+        dispatchName: dispatchName.trim(),
         customerName: form.customerName,
         customerId: selectedCustomer?.id || form.customerId,
         customer: selectedCustomer ? mapCustomerToChallanCustomer(selectedCustomer) : {},
@@ -887,7 +978,10 @@ export default function DCTrackingPage() {
         items: validRows.map((row) => ({
           productId: row.productId,
           productName: row.productName,
+          productModel: row.productModel,
           description: row.description,
+          serialNumber: row.serialNumber,
+          assetId: row.assetId || '',
           hsnSac: row.hsnSac,
           quantity: Number(row.quantity),
           uom: row.uom,
@@ -907,6 +1001,13 @@ export default function DCTrackingPage() {
 
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
+        if (data.challan) {
+          const savedChallan = data.challan as DeliveryChallanRecord
+          const savedRow = mapChallanToDashboardRow(savedChallan)
+          setDcRows((prev) => [savedRow, ...prev.filter((row) => row.id !== savedRow.id)])
+          setShowForm(false)
+          resetForm()
+        }
         throw new Error(data.error || 'Unable to save delivery challan')
       }
 
@@ -922,6 +1023,10 @@ export default function DCTrackingPage() {
       setToastType('success')
       setToastMessage(`Delivery challan ${savedRow.dcNo} saved successfully.`)
       setShowForm(false)
+      const savedChallanId = String(data.id || data._id || '')
+      setPreviewChallan({ ...data, id: savedChallanId } as DeliveryChallanDocument)
+      setAutoSavePdfId(savedChallanId)
+      requestId.current = ''
       resetForm()
     } catch (error) {
       setToastType('error')
@@ -935,9 +1040,7 @@ export default function DCTrackingPage() {
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-serif font-bold text-gray-900 mb-2">
-            Delivery Challan
-          </h1>
+          <h1 className="text-4xl font-serif font-bold text-gray-900 mb-2">DC Register</h1>
         </div>
         <button
           type="button"
@@ -945,82 +1048,29 @@ export default function DCTrackingPage() {
           className="inline-flex items-center gap-2 rounded-xl bg-[#06283D] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0B3A53]"
         >
           <Plus className="h-4 w-4" />
-          New
+          New DC
         </button>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E7E3DA] bg-white p-4 shadow-sm">
-        <Autocomplete
-          freeSolo
-          open={customerFilterOpen}
-          onOpen={() => {
-            setCustomerFilterOptions([])
-            setCustomerFilterPage(0)
-            setCustomerFilterOpen(true)
-          }}
-          onClose={() => setCustomerFilterOpen(false)}
-          openOnFocus
-          options={customerFilterOptions}
-          value={customerNameFilter}
-          inputValue={customerFilterInput}
-          loading={customerFilterLoading}
-          loadingText="Loading customer names..."
-          filterOptions={(availableOptions) => availableOptions}
-          onChange={(_, selectedValue) => {
-            const selected = String(selectedValue || '')
-            setCustomerFilterInput(selected)
-            setCustomerNameFilter(selected)
-            setCustomerFilterPage(0)
-          }}
-          onInputChange={(_, nextValue, reason) => {
-            setCustomerFilterInput(nextValue)
-            if (reason === 'input' || reason === 'clear') {
-              setCustomerFilterOptions([])
-              setCustomerFilterPage(0)
-              setCustomerNameFilter(nextValue)
-            }
-          }}
-          slotProps={{
-            popper: { sx: { zIndex: 1500 } },
-            listbox: { onScroll: handleCustomerFilterListboxScroll },
-          }}
-          noOptionsText={customerFilterError || 'No matching customers'}
-          sx={{ width: '100%', maxWidth: { sm: 256 }, flex: { sm: '0 1 256px' } }}
-          renderInput={(params) => (
-            <TextField
-              {...params}
-              label="Customer Name"
-              error={Boolean(customerFilterError)}
-              helperText={customerFilterError || ' '}
-              sx={{
-                '& .MuiInputBase-root': {
-                  borderRadius: '0.75rem',
-                  backgroundColor: '#FFFFFF',
-                  minHeight: 44,
-                  fontSize: '0.875rem',
-                },
-                '& .MuiInputLabel-root': { fontSize: '0.875rem' },
-                '& .MuiFormHelperText-root': { display: customerFilterError ? 'block' : 'none' },
-              }}
-            />
-          )}
+      <div className="grid grid-cols-1 items-end gap-3 rounded-2xl border border-[#E7E3DA] bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <TextField
+          label="OPF Number"
+          size="small"
+          value={opfNumberFilter}
+          onChange={(event) => { setOpfNumberFilter(event.target.value); setPage(1) }}
+          sx={{ width: '100%' }}
         />
-        <label className="w-full text-sm font-medium text-gray-700 sm:w-56">
-          Status
-          <select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            className="mt-2 w-full rounded-xl border border-[#D9D3C7] bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]"
-          >
-            <option value="">All Statuses</option>
-            <option value="Open">Open</option>
-            <option value="Close">Close</option>
-          </select>
-        </label>
+        <TextField
+          label="Serial Number"
+          size="small"
+          value={serialNumberFilter}
+          onChange={(event) => { setSerialNumberFilter(event.target.value); setPage(1) }}
+          sx={{ width: '100%' }}
+        />
         <button
           type="button"
           onClick={() => void downloadReport()}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#0B1F33] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#06283D]"
+          className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#0B1F33] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#06283D] sm:w-auto"
         >
           <Download className="h-4 w-4" />
           Download Report
@@ -1029,84 +1079,102 @@ export default function DCTrackingPage() {
 
       <div className="overflow-hidden rounded-2xl border border-[#E7E3DA] bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="min-w-full">
+          <table className="min-w-[1180px] w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-[#0B1F33] bg-[#0B1F33]">
-                <th className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-white">DC No</th>
-                <th className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-white">Created By</th>
-                <th className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-white">Customer Name</th>
-                <th className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-white">Contact Person</th>
-                <th className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-white">Product</th>
-                <th className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-white">DC Date</th>
-                <th className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-white">Status</th>
-                <th className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-white">Action</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">DC Number</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">DC Date</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Customer</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">OPF Number</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Transaction</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Product</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Serial Number</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-right text-[10px] font-bold uppercase tracking-[0.12em] text-white">Qty</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Delivery Status</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td className="px-4 py-8 text-center text-sm text-gray-500" colSpan={8}>
+                  <td className="px-4 py-8 text-center text-sm text-gray-500" colSpan={10}>
                     Loading delivery challans...
                   </td>
                 </tr>
-              ) : filteredRows.length === 0 ? (
+              ) : dcRows.length === 0 ? (
                 <tr>
-                  <td className="px-4 py-8 text-center text-sm text-gray-500" colSpan={8}>
+                  <td className="px-4 py-8 text-center text-sm text-gray-500" colSpan={10}>
                     No delivery challans found.
                   </td>
                 </tr>
-              ) : filteredRows.map((row) => (
-                <tr key={row.id} className="border-b border-[#F3EFE8] last:border-b-0 hover:bg-[#FAF8F4]">
-                  <td className="px-4 py-3 text-sm font-semibold text-gray-900">{row.dcNo}</td>
-                  <td className="px-4 py-3 text-sm text-gray-700">{row.createdBy}</td>
-                  <td className="px-4 py-3 text-sm text-gray-700">{row.customerName}</td>
-                  <td className="px-4 py-3 text-sm text-gray-700">{row.contactPerson}</td>
-                  <td className="px-4 py-3 text-sm text-gray-700">{row.product}</td>
-                  <td className="px-4 py-3 text-sm text-gray-700">{row.dcDate}</td>
-                  <td className="px-4 py-3 text-sm">
-                    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                      row.status === 'Open'
-                        ? 'bg-amber-100 text-amber-800'
-                        : row.status === 'Close'
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-gray-100 text-gray-700'
-                    }`}>
-                      {row.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void openPreview(row)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#D9D3C7] bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-[#F7F5F0]"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        View
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(row)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#D9D3C7] bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-[#F7F5F0]"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void deleteChallan(row)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              ) : dcRows.map((row) => {
+                const serialNumbers = getRowSerialNumbers(row)
+                return (
+                  <tr key={row.id} className="border-b border-[#F3EFE8] last:border-b-0 hover:bg-[#FAF8F4]">
+                    <td className="whitespace-nowrap px-3 py-2 text-[13px] font-semibold text-[#06283D]">{row.dcNo}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[13px] text-gray-700">{row.dcDate}</td>
+                    <td className="px-3 py-2 text-[13px] text-gray-700">{row.customerName}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[13px] text-gray-700">{row.opfNo}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[13px] text-gray-700">{row.transactionType || 'â€”'}</td>
+                    <td className="px-3 py-2 text-[13px] text-gray-700">{row.product}</td>
+                    <td className="px-3 py-2 text-[13px]">
+                      {serialNumbers.length > 0 ? (
+                        <div className="flex flex-wrap gap-x-2 gap-y-1">
+                          {serialNumbers.map((serialNumber, index) => (
+                            <button
+                              key={`${serialNumber}-${index}`}
+                              type="button"
+                              onClick={() => openAssetHistory(serialNumber)}
+                              aria-label={`View asset history for ${serialNumber}`}
+                              className="font-medium text-[#0B63E5] underline-offset-2 hover:text-[#06283D] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B63E5] focus-visible:ring-offset-2"
+                            >
+                              {serialNumber}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-gray-500">{row.serialNumber}</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-[13px] text-gray-700">{row.quantity}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[13px]">
+                      <span className="inline-flex rounded-full bg-[#EAF1F6] px-2 py-0.5 text-[11px] font-semibold text-[#06283D]">{row.deliveryStatus}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void openPreview(row)}
+                          className="inline-flex items-center gap-1 rounded-md bg-[#06283D] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0B1F33]"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          View DC
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openPdf(row)}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#B8C9D6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#06283D] transition hover:bg-[#EFF6FB]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download PDF
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
+        {!isLoading && dcRows.length > 0 && (
+          <div className="flex items-center justify-between border-t border-[#E7E3DA] bg-white px-4 py-3 text-sm text-gray-600">
+            <span>Page {page} of {totalPages}</span>
+            <div className="flex gap-2">
+              <button type="button" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="rounded-md border border-[#D9D3C7] px-3 py-1 text-[#06283D] disabled:opacity-40">Previous</button>
+              <button type="button" disabled={page >= totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))} className="rounded-md border border-[#D9D3C7] px-3 py-1 text-[#06283D] disabled:opacity-40">Next</button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -1141,6 +1209,18 @@ export default function DCTrackingPage() {
 
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             <div>
+              <label className="mb-2 block text-sm font-medium text-gray-700" htmlFor="dcDate">
+                DC Date
+              </label>
+              <input
+                id="dcDate"
+                type="date"
+                value={form.dcDate}
+                onChange={(event) => updateFormValue('dcDate', event.target.value)}
+                className="w-full rounded-xl border border-[#D9D3C7] bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]"
+              />
+            </div>
+            <div>
               <label className="mb-2 block text-sm font-medium text-gray-700" htmlFor="opfNo">
                 OPF No
               </label>
@@ -1165,6 +1245,18 @@ export default function DCTrackingPage() {
                 )}
                 {opfLoadStatus === 'error' && <option disabled>{opfLoadError || 'Unable to load OPF numbers'}</option>}
               </select>
+            </div>
+            <div>
+              <label className="mb-2 block text-sm font-medium text-gray-700" htmlFor="transactionType">
+                Transaction Type
+              </label>
+              <input
+                id="transactionType"
+                value={form.transactionType}
+                readOnly
+                placeholder="Set by selected OPF"
+                className="w-full rounded-xl border border-[#D9D3C7] bg-gray-50 px-3 py-2.5 text-sm text-gray-800 outline-none"
+              />
             </div>
             <div>
               <label className="mb-2 block text-sm font-medium text-gray-700" htmlFor="customerName">
@@ -1285,6 +1377,7 @@ export default function DCTrackingPage() {
                 <input
                   id="dispatchName"
                   type="text"
+                  required={form.dispatchedThrough === 'Person'}
                   value={dispatchName}
                   onChange={(event) => setDispatchName(event.target.value)}
                   className="w-full rounded-xl border border-[#D9D3C7] bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]"
@@ -1326,14 +1419,14 @@ export default function DCTrackingPage() {
               <Package className="h-4 w-4" />
               Product Details
             </div>
-            <button
+            {!selectedAsset && <button
               type="button"
               onClick={addRow}
               aria-label="Add product row"
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-green-600 text-white shadow-sm transition hover:bg-green-700"
             >
               <Plus className="h-5 w-5" />
-            </button>
+            </button>}
           </div>
 
           <div className="space-y-4">
@@ -1343,7 +1436,7 @@ export default function DCTrackingPage() {
                   <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">
                     Product {index + 1}
                   </span>
-                  {rows.length > 1 && (
+                  {rows.length > 1 && !row.assetId && (
                     <button
                       type="button"
                       onClick={() => removeRow(row.id)}
@@ -1360,7 +1453,13 @@ export default function DCTrackingPage() {
                     <label className="mb-2 block text-sm font-medium text-gray-700">
                       Product <span className="text-red-500">*</span>
                     </label>
-                    {row.isFromOpf ? (
+                    {row.assetId ? (
+                      <input
+                        value={row.productName}
+                        readOnly
+                        className="w-full rounded-xl border border-[#D9D3C7] bg-gray-50 px-3 py-2.5 text-sm text-gray-800 outline-none"
+                      />
+                    ) : row.isFromOpf ? (
                       <input
                         value={row.productName}
                         onChange={(event) => updateRow(row.id, 'productName', event.target.value)}
@@ -1389,8 +1488,22 @@ export default function DCTrackingPage() {
                     <input
                       value={row.description}
                       onChange={(event) => updateRow(row.id, 'description', event.target.value)}
+                      readOnly={Boolean(row.assetId)}
                       placeholder="Description"
-                      className="w-full rounded-xl border border-[#D9D3C7] bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]"
+                      className={`w-full rounded-xl border border-[#D9D3C7] px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 ${row.assetId ? 'bg-gray-50' : 'bg-white focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]'}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-gray-700">
+                      Product Model
+                    </label>
+                    <input
+                      value={row.productModel}
+                      onChange={(event) => updateRow(row.id, 'productModel', event.target.value)}
+                      readOnly={Boolean(row.assetId)}
+                      placeholder="Product Model"
+                      className={`w-full rounded-xl border border-[#D9D3C7] px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 ${row.assetId ? 'bg-gray-50' : 'bg-white focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]'}`}
                     />
                   </div>
 
@@ -1401,8 +1514,9 @@ export default function DCTrackingPage() {
                     <input
                       value={row.serialNumber}
                       onChange={(event) => updateRow(row.id, 'serialNumber', event.target.value)}
+                      readOnly={Boolean(row.assetId)}
                       placeholder="Serial Number"
-                      className="w-full rounded-xl border border-[#D9D3C7] bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]"
+                      className={`w-full rounded-xl border border-[#D9D3C7] px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 ${row.assetId ? 'bg-gray-50' : 'bg-white focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]'}`}
                     />
                   </div>
 
@@ -1416,9 +1530,9 @@ export default function DCTrackingPage() {
                       step="1"
                       value={row.quantity}
                       onChange={(event) => updateRow(row.id, 'quantity', event.target.value)}
-                      readOnly={row.isFromOpf}
+                      readOnly={row.isFromOpf || Boolean(row.assetId)}
                       placeholder="0"
-                      className={`w-full rounded-xl border border-[#D9D3C7] px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 ${row.isFromOpf ? 'bg-gray-50' : 'bg-white focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]'}`}
+                      className={`w-full rounded-xl border border-[#D9D3C7] px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 ${row.isFromOpf || row.assetId ? 'bg-gray-50' : 'bg-white focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]'}`}
                     />
                   </div>
 
@@ -1454,14 +1568,14 @@ export default function DCTrackingPage() {
                     />
                   </div>
                   <div className="flex items-end pb-0.5">
-                    <button
+                    {!selectedAsset && <button
                       type="button"
                       aria-label="Add another product row"
                       onClick={addRow}
                       className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-green-600 text-white shadow-sm transition hover:bg-green-700"
                     >
                       <Plus className="h-5 w-5" />
-                    </button>
+                    </button>}
                   </div>
                 </div>
               </div>
@@ -1474,6 +1588,7 @@ export default function DCTrackingPage() {
             <button
               type="button"
               onClick={resetForm}
+              disabled={Boolean(selectedAsset)}
               className="inline-flex items-center gap-2 rounded-xl border border-[#D9D3C7] bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-[#F7F5F0]"
             >
               <RotateCcw className="h-4 w-4" />
@@ -1506,7 +1621,23 @@ export default function DCTrackingPage() {
   return (
     <div className="space-y-6">
       {previewChallan ? (
-        <DeliveryChallanPreview challan={previewChallan} onBack={() => setPreviewChallan(null)} />
+        <DeliveryChallanPreview
+          challan={previewChallan}
+          autoSavePdf={autoSavePdfId === previewChallan.id && !previewChallan.pdfUrl}
+          onPdfSaved={(pdfUrl) => {
+            setAutoSavePdfId('')
+            setPreviewChallan((current) => current
+              ? { ...current, pdfUrl }
+              : current)
+            setDcRows((current) => current.map((row) => row.id === previewChallan.id
+              ? { ...row, pdfUrl }
+              : row))
+          }}
+          onBack={() => {
+            setPreviewChallan(null)
+            setAutoSavePdfId('')
+          }}
+        />
       ) : showForm ? (
         renderForm()
       ) : (

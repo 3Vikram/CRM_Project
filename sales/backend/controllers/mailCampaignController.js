@@ -16,10 +16,6 @@ const Supplier = require('../models/Supplier');
 const { buildEmployeeGroups } = require('./contactController');
 const { sendCampaignEmails } = require('../services/emailService');
 const logger = require('../utils/logger');
-const { creatorFields, resolveCreatorNames } = require('../utils/accessScope');
-
-const TRACKING_PIXEL = Buffer.from('R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', 'base64');
-const ENGAGEMENT_LEAD_OPEN_THRESHOLD = 3;
 
 let Employee = null;
 try {
@@ -223,34 +219,19 @@ const createLeadId = async () => {
   return `LD-${counter.value}`;
 };
 
-const shouldCreateEngagementLead = ({ email, openCount, leadCreated = false }) => (
-  Boolean(String(email || '').trim()) &&
-  Number(openCount || 0) >= ENGAGEMENT_LEAD_OPEN_THRESHOLD &&
-  !leadCreated
-);
-exports.shouldCreateEngagementLead = shouldCreateEngagementLead;
-
 const ensureEngagementLead = async ({ log, openCount, clickCount }) => {
-  const email = String(log.recipientEmail || '').trim().toLowerCase();
-  if (!shouldCreateEngagementLead({ email, openCount, leadCreated: log.leadCreated })) {
-    return null;
-  }
+  if (openCount < 2 && clickCount < 2) return null;
 
+  const email = String(log.recipientEmail || '').trim().toLowerCase();
   const previous = leadLocks.get(email) || Promise.resolve();
   const current = previous.then(async () => {
-    const claimedLog = await EmailLog.findOneAndUpdate(
-      { _id: log._id, leadCreated: { $ne: true } },
-      { $set: { leadCreated: true } },
-      { new: true },
-    ).lean();
-    if (!claimedLog) return null;
-
     const contact = await Contact.findOne({ email }).lean();
     const now = new Date();
     const leadValues = {
-      companyName: contact?.customerName || 'Not provided',
-      contactPerson: contact?.contactName || 'Not provided',
+      companyName: contact?.customerName || email,
+      contactPerson: contact?.contactName || email,
       designation: contact?.designation || '',
+      mobile: contact?.contactNumber || '0000000000',
       email,
       source: 'Mail Campaign',
       sourceOfLead: 'Mail Campaign',
@@ -272,16 +253,9 @@ const ensureEngagementLead = async ({ log, openCount, clickCount }) => {
     if (lead) {
       await Lead.updateOne({ _id: lead._id }, {
         $set: {
+          ...leadValues,
           'engagement.emailOpens': openCount,
           'engagement.linkClicks': clickCount,
-          openCount,
-          emailOpenCount: openCount,
-          linkClicks: clickCount,
-          firstOpenedAt: log.firstOpenedAt || null,
-          lastOpenedAt: log.lastOpenedAt || null,
-          firstClickedAt: log.firstClickedAt || null,
-          lastClickedAt: log.lastClickedAt || null,
-          lastOpenTime: log.lastOpenedAt || now,
         },
       });
     } else {
@@ -289,27 +263,14 @@ const ensureEngagementLead = async ({ log, openCount, clickCount }) => {
         lead = await Lead.create({ ...leadValues, leadId: await createLeadId() });
         created = true;
       } catch (error) {
-        if (error?.code !== 11000) {
-          await EmailLog.updateOne({ _id: log._id }, { $set: { leadCreated: false, leadId: '' } });
-          throw error;
-        }
+        if (error?.code !== 11000) throw error;
         lead = await Lead.findOne({ email }).select('_id leadId').lean();
-        if (!lead) {
-          await EmailLog.updateOne({ _id: log._id }, { $set: { leadCreated: false, leadId: '' } });
-          throw error;
-        }
+        if (!lead) throw error;
         await Lead.updateOne({ _id: lead._id }, {
           $set: {
+            ...leadValues,
             'engagement.emailOpens': openCount,
             'engagement.linkClicks': clickCount,
-            openCount,
-            emailOpenCount: openCount,
-            linkClicks: clickCount,
-            firstOpenedAt: log.firstOpenedAt || null,
-            lastOpenedAt: log.lastOpenedAt || null,
-            firstClickedAt: log.firstClickedAt || null,
-            lastClickedAt: log.lastClickedAt || null,
-            lastOpenTime: log.lastOpenedAt || now,
           },
         });
       }
@@ -321,6 +282,7 @@ const ensureEngagementLead = async ({ log, openCount, clickCount }) => {
     );
     logger.info('mail-campaign.engagement-lead.updated', {
       campaignId: log.campaignId,
+      recipientEmail: email,
       leadId: lead.leadId,
       created,
       openCount,
@@ -570,7 +532,6 @@ exports.getCampaigns = async (req, res) => {
       recipientCount: 1,
       status: 1,
       createdBy: 1,
-      createdById: 1,
       createdDate: 1,
       scheduledDate: 1,
       scheduledTime: 1,
@@ -592,25 +553,19 @@ exports.getCampaigns = async (req, res) => {
       { $group: {
         _id: '$campaignId',
         totalOpens: { $sum: { $ifNull: ['$openCount', 0] } },
-        openedRecipients: { $addToSet: { $cond: [{ $gt: [{ $ifNull: ['$openCount', 0] }, 0] }, { $ifNull: ['$recipientId', '$trackingId'] }, null] } },
         totalClicks: { $sum: { $ifNull: ['$clickCount', 0] } },
-      } },
-      { $project: {
-        totalOpens: 1,
-        totalClicks: 1,
-        uniqueOpens: { $size: { $setDifference: ['$openedRecipients', [null, '']] } },
       } },
     ]);
     const engagementByCampaign = new Map(engagementCounts.map((item) => [item._id, item]));
 
     res.status(200).json({
       success: true,
-      data: await resolveCreatorNames(campaigns.map((campaign) => normalizeCampaign({
+      data: campaigns.map((campaign) => normalizeCampaign({
         ...campaign,
         opens: engagementByCampaign.get(campaign.campaignId)?.totalOpens || 0,
-        uniqueOpens: engagementByCampaign.get(campaign.campaignId)?.uniqueOpens || 0,
+        uniqueOpens: engagementByCampaign.get(campaign.campaignId)?.totalOpens || 0,
         clicks: engagementByCampaign.get(campaign.campaignId)?.totalClicks || 0,
-      }))),
+      })),
       pagination: {
         total,
         page: pageNum,
@@ -633,25 +588,26 @@ exports.getCampaignById = async (req, res) => {
         _id: null,
         opens: { $sum: { $ifNull: ['$openCount', 0] } },
         clicks: { $sum: { $ifNull: ['$clickCount', 0] } },
-        recipients: { $addToSet: { $cond: [{ $gt: [{ $ifNull: ['$openCount', 0] }, 0] }, { $ifNull: ['$recipientId', '$trackingId'] }, null] } },
+        recipients: { $addToSet: { $cond: [{ $gt: [{ $ifNull: ['$openCount', 0] }, 0] }, '$recipientEmail', null] } },
       } },
       { $project: { _id: 0, opens: 1, clicks: 1, uniqueOpens: { $size: { $setDifference: ['$recipients', [null]] } } } },
     ]);
     res.status(200).json({
       success: true,
-      data: await resolveCreatorNames(normalizeCampaign({
+      data: normalizeCampaign({
         ...campaign,
         opens: engagement?.opens || 0,
         uniqueOpens: engagement?.uniqueOpens || 0,
         clicks: engagement?.clicks || 0,
-      })),
+      }),
     });
   } catch (error) {
     respondToDatabaseError(res, error, 'Unable to load campaign.');
   }
 };
 
-const buildPublicTrackingBaseUrl = (req, configuredBaseUrl = process.env.MAIL_TRACKING_BASE_URL || process.env.TRACKING_BASE_URL || process.env.PUBLIC_API_URL || process.env.APP_URL || process.env.BACKEND_URL || process.env.BASE_URL || '') => {
+const buildPublicTrackingBaseUrl = (req) => {
+  const configuredBaseUrl = process.env.MAIL_TRACKING_BASE_URL || process.env.TRACKING_BASE_URL || process.env.PUBLIC_API_URL || process.env.APP_URL || process.env.BACKEND_URL || process.env.BASE_URL || '';
   const forwardedProto = (req.headers && req.headers['x-forwarded-proto']) || req.protocol || 'https';
   const forwardedHost = (req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || req.get('host') || '';
   const rawBaseUrl = configuredBaseUrl || `${Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto}://${Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost}`;
@@ -662,6 +618,7 @@ const buildPublicTrackingBaseUrl = (req, configuredBaseUrl = process.env.MAIL_TR
   if (!normalizedBaseUrl || /(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/i.test(normalizedBaseUrl)) {
     throw new Error('MAIL_TRACKING_BASE_URL or TRACKING_BASE_URL must be configured with a public URL before sending mail campaigns.');
   }
+
   let parsedBaseUrl;
   try {
     parsedBaseUrl = new URL(normalizedBaseUrl);
@@ -676,102 +633,6 @@ const buildPublicTrackingBaseUrl = (req, configuredBaseUrl = process.env.MAIL_TR
 };
 
 const getTrackingBaseUrl = (req) => buildPublicTrackingBaseUrl(req);
-
-const getTrackingErrorDetails = (error) => {
-  const message = String(error?.message || 'Unknown error')
-    .replace(/mongodb(?:\+srv)?:\/\/[^\s"'`]+/gi, '[MongoDB URI]')
-    .replace(/(password|passwd|pwd|token|secret)\s*[:=]\s*[^,\s;]+/gi, '$1=[REDACTED]')
-    .slice(0, 300);
-  return {
-    errorName: error?.name || 'Error',
-    errorCode: error?.code || error?.cause?.code,
-    causeName: error?.cause?.name,
-    causeCode: error?.cause?.code,
-    errorMessage: message,
-  };
-};
-
-const getTrackingUrlDetails = (baseUrl) => {
-  const parsedUrl = new URL(baseUrl);
-  return {
-    trackingHost: parsedUrl.hostname,
-    trackingPort: parsedUrl.port || (parsedUrl.protocol === 'https:' ? '443' : '80'),
-  };
-};
-
-const checkTrackingUrlReachable = async (req) => {
-  const configuredBaseUrl = process.env.MAIL_TRACKING_BASE_URL || process.env.TRACKING_BASE_URL || process.env.PUBLIC_API_URL || process.env.APP_URL || process.env.BACKEND_URL || process.env.BASE_URL || '';
-  const candidates = [];
-  const addCandidate = (source, configuredUrl) => {
-    try {
-      const baseUrl = buildPublicTrackingBaseUrl(req, configuredUrl);
-      if (!candidates.some((candidate) => candidate.baseUrl === baseUrl)) {
-        candidates.push({ source, baseUrl });
-      }
-    } catch (error) {
-      logger.error('mail-campaign.tracking-url.invalid', {
-        source,
-        ...getTrackingErrorDetails(error),
-      });
-    }
-  };
-
-  if (configuredBaseUrl) addCandidate('configured', configuredBaseUrl);
-  addCandidate('request-host', '');
-
-  if (!candidates.length) {
-    return {
-      ok: false,
-      message: 'Tracking verification failed: configure a reachable public tracking URL or access Sales through the company server address before sending.',
-    };
-  }
-
-  const failures = [];
-  for (const candidate of candidates) {
-    const { source, baseUrl } = candidate;
-    try {
-      const healthResponse = await fetch(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(7000) });
-      if (!healthResponse.ok) throw new Error(`Health endpoint returned HTTP ${healthResponse.status}`);
-      const probeId = `tracking-probe-${crypto.randomBytes(12).toString('hex')}`;
-      const endpointUrl = buildTrackingPixelUrl(baseUrl, probeId);
-      const trackingResponse = await fetch(endpointUrl, { signal: AbortSignal.timeout(7000) });
-      const contentType = trackingResponse.headers.get('content-type') || '';
-      const body = Buffer.from(await trackingResponse.arrayBuffer());
-      if (!trackingResponse.ok) throw new Error(`Tracking endpoint returned HTTP ${trackingResponse.status}`);
-      if (!/^image\/(?:gif|png|jpeg|webp)(?:;|$)/i.test(contentType)) {
-        throw new Error(`Tracking endpoint returned ${contentType || 'no content type'}, not an image`);
-      }
-      if (!body.length) throw new Error('Tracking endpoint returned an empty image');
-      logger.info('mail-campaign.tracking-url.verified', {
-        source,
-        ...getTrackingUrlDetails(baseUrl),
-        requestHost: req.get('host') || '',
-      });
-      if (source === 'request-host' && configuredBaseUrl) {
-        logger.info('mail-campaign.tracking-url.fallback-selected', {
-          ...getTrackingUrlDetails(baseUrl),
-          requestHost: req.get('host') || '',
-        });
-      }
-      return { ok: true, baseUrl, endpointUrl, source };
-    } catch (error) {
-      const errorDetails = getTrackingErrorDetails(error);
-      failures.push({ source, errorDetails });
-      logger.error('mail-campaign.tracking-url.unreachable', {
-        source,
-        ...getTrackingUrlDetails(baseUrl),
-        ...errorDetails,
-      });
-    }
-  }
-
-  const lastFailure = failures[failures.length - 1]?.errorDetails;
-  return {
-    ok: false,
-    message: `Tracking verification failed: ${lastFailure?.errorMessage || 'unknown error'}. Email sending can continue, but open tracking may not be recorded. Check the company server, the /api proxy, and MAIL_TRACKING_BASE_URL or TRACKING_BASE_URL.`,
-  };
-};
-exports.checkTrackingUrlReachable = checkTrackingUrlReachable;
 
 const getCompanyProfileWithLogo = () => CompanyProfile.findOne({
   'companyLogo.filePath': { $exists: true, $nin: ['', null] },
@@ -853,7 +714,6 @@ const addEmailTracking = (html, campaignId, trackingId, baseUrl) => {
   if (/<\/html>/i.test(trackedHtml)) return trackedHtml.replace(/<\/html>/i, `${trackingPixel}</html>`);
   return `${trackedHtml}${trackingPixel}`;
 };
-exports.addEmailTracking = addEmailTracking;
 
 const syncCampaignOpenCount = async (campaignId) => {
   const [openSummary] = await EmailLog.aggregate([
@@ -862,7 +722,7 @@ const syncCampaignOpenCount = async (campaignId) => {
       _id: null,
       opens: { $sum: { $ifNull: ['$openCount', 0] } },
       clicks: { $sum: { $ifNull: ['$clickCount', 0] } },
-      openedRecipients: { $addToSet: { $cond: [{ $gt: [{ $ifNull: ['$openCount', 0] }, 0] }, { $ifNull: ['$recipientId', '$trackingId'] }, null] } },
+      openedRecipients: { $addToSet: { $cond: [{ $gt: [{ $ifNull: ['$openCount', 0] }, 0] }, '$recipientEmail', null] } },
     } },
     { $project: {
       _id: 0,
@@ -886,9 +746,6 @@ const syncCampaignOpenCount = async (campaignId) => {
     matchedCount: updateResult.matchedCount,
     modifiedCount: updateResult.modifiedCount,
   });
-  if (!updateResult.matchedCount) {
-    logger.error('mail-campaign.opens.campaign-not-found', { campaignId });
-  }
   return {
     opensTotal: openSummary?.opens || 0,
     uniqueOpens: openSummary?.uniqueOpens || 0,
@@ -898,44 +755,22 @@ const syncCampaignOpenCount = async (campaignId) => {
 
 exports.trackOpen = async (req, res) => {
   const trackingId = String(req.params.trackingId || req.params.token || '').trim();
-  const trackingIdFingerprint = crypto.createHash('sha256').update(trackingId).digest('hex').slice(0, 12);
-  const userAgent = String(req.get('user-agent') || '');
-  const requestClient = /GoogleImageProxy/i.test(userAgent)
-    ? 'google-image-proxy'
-    : userAgent ? 'other' : 'unknown';
-  let campaignId = '';
-  let recipientFingerprint = '';
-  let trackingStage = 'recipient_lookup';
-  logger.info('mail-campaign.open.request.received', {
-    trackingIdFingerprint,
-    method: req.method,
-    requestHost: req.get('host') || '',
-    requestClient,
-  });
+  console.log('[TRACK OPEN REQUEST]', trackingId);
+  logger.info('mail-campaign.open.requested', { trackingId });
 
   try {
     const log = await EmailLog.findOne({
       $or: [{ trackingId }, { trackingToken: trackingId }],
-    }).select('_id campaignId campaignName recipientEmail recipientId trackingId trackingToken openCount clickCount openedAt firstOpenedAt lastOpenedAt firstClickedAt lastClickedAt leadCreated leadId').lean();
+    }).select('_id campaignId campaignName recipientEmail trackingId trackingToken openCount clickCount openedAt firstOpenedAt lastOpenedAt firstClickedAt lastClickedAt leadCreated leadId').lean();
 
     if (!log) {
-      logger.info('mail-campaign.open.recipient-not-found', { trackingIdFingerprint });
-      return res.status(200).type('gif').send(TRACKING_PIXEL);
+      logger.info('mail-campaign.tracking-id.not-found', { trackingId });
+      console.log(`OPEN TRACKING NOT FOUND: trackingId=${trackingId}`);
+      logger.info('mail-campaign.open-trace', { trackingId, emailLogFound: false });
+      return res.status(200).type('gif').send(Buffer.from('R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', 'base64'));
     }
-    campaignId = log.campaignId;
-    recipientFingerprint = crypto.createHash('sha256')
-      .update(String(log.recipientEmail || '').trim().toLowerCase())
-      .digest('hex')
-      .slice(0, 12);
-    logger.info('mail-campaign.open.recipient-identified', {
-      campaignId,
-      recipientFingerprint,
-      trackingIdFingerprint,
-      previousOpenCount: log.openCount || 0,
-    });
 
     const now = new Date();
-    trackingStage = 'recipient_update';
     const updatedLog = await EmailLog.findOneAndUpdate(
       { _id: log._id },
       [{ $set: {
@@ -947,51 +782,29 @@ exports.trackOpen = async (req, res) => {
       { new: true },
     ).lean();
 
-    if (!updatedLog) {
-      logger.error('mail-campaign.open.recipient-update-missed', {
-        campaignId,
-        trackingIdFingerprint,
-        recipientFingerprint,
-      });
-    } else {
-      logger.info('mail-campaign.open.recipient-updated', {
-        campaignId,
-        trackingIdFingerprint,
-        recipientFingerprint,
-        openCount: updatedLog.openCount,
-      });
-      trackingStage = 'campaign_statistics_update';
-      await syncCampaignOpenCount(log.campaignId);
-      trackingStage = 'engagement_update';
-      const leadResult = await ensureEngagementLead({
-        log: updatedLog,
-        openCount: updatedLog.openCount || 0,
-        clickCount: updatedLog.clickCount || 0,
-      });
-      logger.info('mail-campaign.open.tracked', {
-        campaignId: updatedLog.campaignId,
-        openCount: updatedLog.openCount,
-        leadThresholdReached: Boolean(leadResult),
-      });
-    }
-  } catch (error) {
-    logger.error('mail-campaign.track-open.failed', {
-      campaignId,
-      trackingIdFingerprint,
-      recipientFingerprint,
-      trackingStage,
-      ...getTrackingErrorDetails(error),
+    await syncCampaignOpenCount(log.campaignId);
+    const leadResult = await ensureEngagementLead({
+      log: updatedLog,
+      openCount: updatedLog?.openCount || 0,
+      clickCount: updatedLog?.clickCount || 0,
     });
+    console.log('[TRACK OPEN]', {
+      trackingId,
+      campaignId: updatedLog?.campaignId,
+      recipient: updatedLog?.recipientEmail,
+      openCount: updatedLog?.openCount,
+      leadThresholdReached: Boolean(leadResult),
+    });
+  } catch (error) {
+    logger.error('mail-campaign.track-open.failed', { trackingId, message: error?.message, stack: error?.stack });
   }
 
   res.set({
-    'Content-Type': 'image/gif',
-    'Content-Length': String(TRACKING_PIXEL.length),
     'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
     Pragma: 'no-cache',
     Expires: '0',
   });
-  res.type('gif').send(TRACKING_PIXEL);
+  res.type('gif').send(Buffer.from('R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', 'base64'));
 };
 
 exports.getTrackingDiagnostic = async (req, res) => {
@@ -1001,27 +814,21 @@ exports.getTrackingDiagnostic = async (req, res) => {
 
   const trackingId = String(req.params.trackingId || '').trim();
   const log = await EmailLog.findOne({ $or: [{ trackingId }, { trackingToken: trackingId }] })
-    .select('campaignId status openCount openedAt firstOpenedAt lastOpenedAt clickedAt sentAt')
+    .select('campaignId campaignName recipientEmail status trackingId trackingToken openCount openedAt clickedAt sentAt')
     .lean();
-  const trackingIdFingerprint = crypto.createHash('sha256').update(trackingId).digest('hex').slice(0, 12);
-  if (!log) return res.status(404).json({
-    success: false,
-    found: false,
-    trackingIdFingerprint,
-  });
+  if (!log) return res.status(404).json({ success: false, found: false, trackingId });
 
   const campaign = await MailCampaign.findOne({ campaignId: log.campaignId }).select('campaignId campaignName opens uniqueOpens clicks').lean();
   return res.status(200).json({
     success: true,
     found: true,
-    trackingIdFingerprint,
+    trackingId,
+    recipientEmail: log.recipientEmail,
     campaignId: log.campaignId,
     emailLog: {
       status: log.status,
       openCount: log.openCount || 0,
       openedAt: log.openedAt,
-      firstOpenedAt: log.firstOpenedAt,
-      lastOpenedAt: log.lastOpenedAt,
       clickedAt: log.clickedAt,
       sentAt: log.sentAt,
     },
@@ -1035,6 +842,7 @@ exports.getTrackingDiagnostic = async (req, res) => {
 
 exports.trackClick = async (req, res) => {
   const trackingId = String(req.params.token || req.params.trackingId || '').trim();
+  console.log('[TRACK CLICK REQUEST]', trackingId);
   const rawDestination = Array.isArray(req.query.url) ? req.query.url[0] : req.query.url;
   const originalUrl = String(rawDestination || '');
   let destination = originalUrl;
@@ -1068,13 +876,23 @@ exports.trackClick = async (req, res) => {
         } }],
         { new: true },
       ).lean();
-      logger.info('mail-campaign.click.tracked', {
+      await syncCampaignOpenCount(updatedLog.campaignId);
+      const leadResult = await ensureEngagementLead({
+        log: updatedLog,
+        openCount: updatedLog.openCount || 0,
+        clickCount: updatedLog.clickCount || 0,
+      });
+      console.log('[TRACK CLICK]', {
+        trackingId,
+        recipient: updatedLog.recipientEmail,
         campaignId: updatedLog.campaignId,
         clickCount: updatedLog.clickCount,
+        destination,
+        leadThresholdReached: Boolean(leadResult),
       });
     }
   } catch (error) {
-    logger.error('mail-campaign.track-click.failed', { message: error?.message });
+    logger.error('mail-campaign.track-click.failed', { message: error?.message, stack: error?.stack });
   }
   return res.redirect(302, redirectUrl);
 };
@@ -1084,24 +902,8 @@ exports.getCampaignReport = async (req, res) => {
     const campaign = await MailCampaign.findOne({ _id: req.params.id, deletedAt: null }).select('campaignId campaignName subject').lean();
     if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found.' });
     const logs = await EmailLog.find({ campaignId: campaign.campaignId }).sort({ sentAt: 1 }).lean();
-    const sentLogs = logs.filter((log) => log.status === 'Sent');
-    const totalOpens = logs.reduce((total, log) => total + Number(log.openCount || 0), 0);
-    const uniqueOpenedRecipients = new Set(logs
-      .filter((log) => Number(log.openCount || 0) > 0)
-      .map((log) => log.recipientId || log.trackingId || log.recipientEmail));
-    const uniqueOpens = uniqueOpenedRecipients.size;
-    const totalClicks = logs.reduce((total, log) => total + Number(log.clickCount || 0), 0);
     res.status(200).json({
       success: true,
-      summary: {
-        totalRecipients: logs.length,
-        sentEmails: sentLogs.length,
-        uniqueOpens,
-        totalOpens,
-        openRate: sentLogs.length ? Number(((uniqueOpens / sentLogs.length) * 100).toFixed(2)) : 0,
-        totalClicks,
-        note: 'Open tracking is approximate. Mail clients may block, cache, or preload images.',
-      },
       data: logs.map((log, index) => ({
         serialNumber: index + 1,
         campaignId: campaign.campaignId,
@@ -1226,8 +1028,7 @@ exports.createCampaign = async (req, res) => {
       image: req.files?.image?.[0]?.filename ? `/uploads/mail-campaigns/${req.files.image[0].filename}` : req.body.image || '',
       attachments: (req.files?.attachments || []).map((file) => `/uploads/mail-campaigns/${file.filename}`),
       status: campaignStatus,
-      createdBy: creatorFields(req).createdBy,
-      createdById: creatorFields(req).createdById,
+      createdBy: req.body.createdBy || process.env.DEFAULT_CREATED_BY || 'Admin',
       createdDate: req.body.createdDate || new Date().toISOString().split('T')[0],
       scheduledDate: req.body.scheduledDate || '',
       scheduledTime: req.body.scheduledTime || '',
@@ -1322,8 +1123,7 @@ exports.updateCampaign = async (req, res) => {
         ? (req.files?.attachments || []).map((file) => `/uploads/mail-campaigns/${file.filename}`)
         : (req.body.attachments ? parseArrayField(req.body.attachments) : existing.attachments || []),
       status: campaignStatus,
-      createdBy: existing.createdBy,
-      createdById: existing.createdById,
+      createdBy: req.body.createdBy || existing.createdBy || process.env.DEFAULT_CREATED_BY || 'Admin',
       createdDate: req.body.createdDate || existing.createdDate || new Date().toISOString().split('T')[0],
       scheduledDate: req.body.scheduledDate || existing.scheduledDate || '',
       scheduledTime: req.body.scheduledTime || existing.scheduledTime || '',
@@ -1340,10 +1140,6 @@ exports.updateCampaign = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Scheduled date and time are required.' });
     }
 
-    delete payload.createdBy;
-    delete payload.createdById;
-    payload.createdBy = existing.createdBy;
-    payload.createdById = existing.createdById;
     const campaign = await MailCampaign.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
     res.status(200).json({ success: true, message: 'Campaign updated successfully', data: normalizeCampaign(campaign.toObject()) });
   } catch (error) {
@@ -1385,38 +1181,12 @@ exports.deleteCampaign = async (req, res) => {
 };
 
 exports.sendCampaign = async (req, res) => {
-  let campaignIdForError = '';
   try {
     const { id } = req.params;
-    campaignIdForError = id;
-    let campaign = await MailCampaign.findOne({ _id: id, deletedAt: null });
+    const campaign = await MailCampaign.findOne({ _id: id, deletedAt: null });
 
     if (!campaign) {
       return res.status(404).json({ success: false, message: 'Campaign not found' });
-    }
-
-    const scheduledSend = req.body?.scheduled === true;
-    if (campaign.status === 'Sent') {
-      return res.status(409).json({ success: false, message: 'This campaign has already been sent. Create a new campaign to send it again.' });
-    }
-    if (campaign.status === 'Sending' && !scheduledSend) {
-      return res.status(409).json({ success: false, message: 'This campaign is already being sent. Please wait for the delivery status to update.' });
-    }
-
-    const trackingCheck = await checkTrackingUrlReachable(req);
-    const trackingAvailable = trackingCheck.ok;
-    const trackingWarning = trackingAvailable ? '' : trackingCheck.message;
-
-    if (!scheduledSend) {
-      const claimedCampaign = await MailCampaign.findOneAndUpdate(
-        { _id: id, deletedAt: null, status: campaign.status },
-        { $set: { status: 'Sending' } },
-        { new: true },
-      );
-      if (!claimedCampaign) {
-        return res.status(409).json({ success: false, message: 'This campaign is already being sent. Please wait for the delivery status to update.' });
-      }
-      campaign = claimedCampaign;
     }
 
     const groupId = req.body?.groupId || req.query?.groupId || '';
@@ -1452,16 +1222,15 @@ exports.sendCampaign = async (req, res) => {
     const normalizedRecipients = [...new Set(recipients.map((item) => String(item).trim()).filter(Boolean))];
 
     if (!normalizedRecipients.length) {
-      await MailCampaign.updateOne({ _id: id, status: 'Sending' }, { $set: { status: 'Failed' } });
       return res.status(400).json({ success: false, message: 'No recipients found for this campaign group.' });
     }
 
-    const trackingBaseUrl = trackingAvailable ? trackingCheck.baseUrl : '';
+    const trackingBaseUrl = getTrackingBaseUrl(req);
     const companyProfile = await getCompanyProfileWithLogo();
     const logoPath = companyProfile?.companyLogo?.filePath || '';
     const localLogoPath = logoPath ? path.join(__dirname, '..', logoPath.replace(/^\/+/, '')) : '';
     const hasLogo = localLogoPath && fs.existsSync(localLogoPath);
-    const logoUrl = trackingBaseUrl ? getPublicAssetUrl(trackingBaseUrl, logoPath) : '';
+    const logoUrl = getPublicAssetUrl(trackingBaseUrl, logoPath);
     const companyWebsiteUrl = normalizeCompanyWebsite(companyProfile?.website) || 'https://www.synov.in';
     const companyLogoCid = 'company-logo@crm';
     console.log(`Company logo stored path: ${logoPath || '(none)'}`);
@@ -1472,7 +1241,7 @@ exports.sendCampaign = async (req, res) => {
     const logoHtml = hasLogo ? `<p style="margin: 0 0 20px; min-height: 1.5em;"><img src="cid:${companyLogoCid}" alt="" style="display: block; width: 120px; max-width: 120px; height: auto;" /></p>` : '';
     const logoBeforeText = ['Image Before Text', 'Image Above Text'].includes(campaign.imageAlignment);
     const imageBeforeText = logoBeforeText;
-    const campaignImageUrl = trackingBaseUrl ? getPublicAssetUrl(trackingBaseUrl, campaign.image) : '';
+    const campaignImageUrl = getPublicAssetUrl(trackingBaseUrl, campaign.image);
     const localCampaignImagePath = campaign.image && !/^https?:\/\//i.test(campaign.image)
       ? path.join(__dirname, '..', campaign.image.replace(/^\/+/, ''))
       : '';
@@ -1483,9 +1252,7 @@ exports.sendCampaign = async (req, res) => {
     if (logoPath && !hasLogo) throw new Error(`Company logo file does not exist: ${localLogoPath}`);
     if (!hasCampaignImage) throw new Error(`Campaign image file does not exist: ${localCampaignImagePath}`);
     const campaignImageHtml = campaign.image ? buildCampaignImageHtml(`cid:${campaignImageCid}`) : '';
-    const rewrittenHtmlBody = trackingBaseUrl
-      ? rewriteEmailAssetUrls(removeCompanyLogoImages(htmlBody, logoUrl), trackingBaseUrl)
-      : removeCompanyLogoImages(htmlBody, logoUrl);
+    const rewrittenHtmlBody = rewriteEmailAssetUrls(removeCompanyLogoImages(htmlBody, logoUrl), trackingBaseUrl);
     const bodyWithCampaignImage = imageBeforeText
       ? `${campaignImageHtml}${rewrittenHtmlBody}`
       : `${rewrittenHtmlBody}${campaignImageHtml}`;
@@ -1497,53 +1264,27 @@ exports.sendCampaign = async (req, res) => {
       ...(campaign.image && hasCampaignImage ? [{ filename: path.basename(localCampaignImagePath), path: localCampaignImagePath, cid: campaignImageCid, contentType: 'image/png' }] : []),
     ];
 
-    const existingLogs = await EmailLog.find({
-      campaignId: campaign.campaignId,
-      recipientEmail: { $in: normalizedRecipients.map((recipient) => recipient.toLowerCase()) },
-    }).select('recipientEmail status recipientId trackingId trackingToken').lean();
-    const existingLogByRecipient = new Map(existingLogs.map((log) => [String(log.recipientEmail).toLowerCase(), log]));
-    const recipientsToSend = normalizedRecipients.filter((recipient) => existingLogByRecipient.get(recipient.toLowerCase())?.status !== 'Sent');
-    if (!recipientsToSend.length) {
-      campaign.status = 'Sent';
-      campaign.sentDate = campaign.sentDate || new Date().toISOString();
-      campaign.recipientCount = normalizedRecipients.length;
-      await campaign.save();
-      return res.status(200).json({
-        success: true,
-        message: 'Campaign was already sent successfully.',
-        data: {
-          campaignId: campaign.campaignId,
-          groupId: groupId || null,
-          totalRecipients: normalizedRecipients.length,
-          successfullySent: normalizedRecipients.length,
-          failed: 0,
-          status: campaign.status,
-        },
-      });
-    }
     const trackingIds = new Map(
-      recipientsToSend.map((recipient) => [
+      normalizedRecipients.map((recipient) => [
         String(recipient).trim().toLowerCase(),
-        existingLogByRecipient.get(String(recipient).trim().toLowerCase())?.recipientId
-          || existingLogByRecipient.get(String(recipient).trim().toLowerCase())?.trackingId
-          || crypto.randomBytes(24).toString('hex'),
+        crypto.randomBytes(24).toString('hex'),
       ])
     );
     const trackingUrlIsLocal = /(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/i.test(trackingBaseUrl);
     logger.info('mail-campaign.tracking-config', {
       campaignId: campaign.campaignId,
+      trackingBaseUrl,
       trackingUrlIsLocal,
       warning: trackingUrlIsLocal ? 'External recipients cannot reach a local tracking URL.' : '',
     });
-    const newTrackingLogCount = recipientsToSend.filter((recipient) => !existingLogByRecipient.has(recipient.toLowerCase())).length;
-    if (newTrackingLogCount) {
+    const emailLogs = normalizedRecipients.map((recipient) => {
+      const trackingId = trackingIds.get(String(recipient).trim().toLowerCase());
       logger.info('mail-campaign.tracking-id.generated', {
         campaignId: campaign.campaignId,
-        recipientCount: newTrackingLogCount,
+        recipientEmail: recipient,
+        trackingId,
       });
-    }
-    const emailLogs = recipientsToSend.filter((recipient) => !existingLogByRecipient.has(recipient.toLowerCase())).map((recipient) => {
-      const trackingId = trackingIds.get(String(recipient).trim().toLowerCase());
+      console.log(`TRACKING ID GENERATED: trackingId=${trackingId} recipient=${recipient} campaignId=${campaign.campaignId}`);
       return {
         campaignId: campaign.campaignId,
         campaignName: campaign.campaignName,
@@ -1552,70 +1293,55 @@ exports.sendCampaign = async (req, res) => {
         sentAt: new Date(),
         errorMessage: '',
         senderEmail: process.env.EMAIL_USER || process.env.SMTP_USER || '',
-        recipientId: trackingId,
         trackingId,
         trackingToken: trackingId,
       };
     });
 
-    if (emailLogs.length) await EmailLog.insertMany(emailLogs);
+    await EmailLog.insertMany(emailLogs);
 
     const report = await sendCampaignEmails({
       subject,
       html: (recipient) => {
         const trackingId = trackingIds.get(String(recipient).trim().toLowerCase());
-        const baseHtml = buildCampaignEmailHtml({
-          htmlBody: emailBody,
-          footer: trackingBaseUrl
-            ? rewriteEmailAssetUrls(normalizeFooterWebsiteLinks(removeCompanyLogoImages(campaign.footer, logoUrl), companyWebsiteUrl), trackingBaseUrl)
-            : removeCompanyLogoImages(campaign.footer, logoUrl),
-          logoHtml: '',
-          showFooterSeparator: logoBeforeText,
-        });
-        const trackedHtml = trackingAvailable
-          ? addEmailTracking(baseHtml, campaign.campaignId, trackingId, trackingBaseUrl)
-          : baseHtml;
-        const trackingUrl = trackingAvailable ? buildTrackingPixelUrl(trackingBaseUrl, trackingId) : '';
+        const trackedHtml = addEmailTracking(buildCampaignEmailHtml({ htmlBody: emailBody, footer: rewriteEmailAssetUrls(normalizeFooterWebsiteLinks(removeCompanyLogoImages(campaign.footer, logoUrl), companyWebsiteUrl), trackingBaseUrl), logoHtml: '', showFooterSeparator: logoBeforeText }), campaign.campaignId, trackingId, trackingBaseUrl);
+        const trackingUrl = buildTrackingPixelUrl(trackingBaseUrl, trackingId);
         const imageSources = [...trackedHtml.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map((match) => match[1]);
         const localUrls = [...trackedHtml.matchAll(/(?:https?:\/\/)?(?:localhost|127\.0\.0\.1)(?::\d+)?[^"'\s<]*/gi)].map((match) => match[0]);
         const validation = {
-          hasTrackingPixel: !trackingAvailable || trackedHtml.includes(trackingUrl),
+          hasTrackingPixel: trackedHtml.includes(trackingUrl),
           hasInlineImages: (!campaign.image || imageSources.includes(`cid:${campaignImageCid}`)) && (!hasLogo || imageSources.includes(`cid:${companyLogoCid}`)),
           hasTrackedLinks: /\/api\/mail-campaigns\/(?:tracking\/)?click\//i.test(trackedHtml),
           containsLocalhost: localUrls.length > 0,
+          localUrls,
+          trackingBaseUrl,
         };
-        logger.info('mail-campaign.email.content.validated', {
-          campaignId: campaign.campaignId,
-          hasTrackingPixel: validation.hasTrackingPixel,
-          hasInlineImages: validation.hasInlineImages,
-          hasTrackedLinks: validation.hasTrackedLinks,
-          containsLocalhost: validation.containsLocalhost,
-        });
+        console.log(`Final email HTML image URLs: ${imageSources.join(', ') || '(none)'}`);
+        console.log(`FINAL EMAIL VALIDATION recipient=${recipient} campaignId=${campaign.campaignId} hasTrackingPixel=${validation.hasTrackingPixel} hasInlineImages=${validation.hasInlineImages} hasTrackedLinks=${validation.hasTrackedLinks} containsLocalhost=${validation.containsLocalhost}${localUrls.length ? ` localUrls=${localUrls.join(',')}` : ''}`);
         if (!validation.hasTrackingPixel || !validation.hasInlineImages || validation.containsLocalhost) {
-          throw new Error('Final campaign email content failed validation.');
+          throw new Error(`Final campaign HTML validation failed: ${JSON.stringify(validation)}`);
         }
         logger.info('mail-campaign.tracking-pixel-injected', {
           campaignId: campaign.campaignId,
+          recipientEmail: recipient,
+          trackingId,
+          trackingPixelUrl: trackingUrl,
           trackingPixelIncluded: validation.hasTrackingPixel,
         });
+        console.log(`TRACKING URL: ${trackingUrl}`);
+        console.log(`TRACKING PIXEL IN FINAL HTML: ${validation.hasTrackingPixel}`);
         return trackedHtml;
       },
       tracking: (recipient) => {
         const trackingId = trackingIds.get(String(recipient).trim().toLowerCase());
-        if (!trackingAvailable) return null;
-        const url = buildTrackingPixelUrl(trackingBaseUrl, trackingId);
-        logger.info('mail-campaign.tracking-url.generated', {
-          campaignId: campaign.campaignId,
-          trackingIdFingerprint: crypto.createHash('sha256').update(trackingId).digest('hex').slice(0, 12),
-          ...getTrackingUrlDetails(trackingBaseUrl),
-        });
         return {
           campaignId: campaign.campaignId,
-          url,
+          trackingId,
+          url: buildTrackingPixelUrl(trackingBaseUrl, trackingId),
         };
       },
       text: campaign.footer || subject || 'Campaign email',
-      to: recipientsToSend,
+      to: normalizedRecipients,
       attachments: inlineAttachments.concat((campaign.attachments || []).map((attachmentPath) => ({
         path: path.join(__dirname, '..', attachmentPath.replace(/^[\/]+/, '')),
       }))),
@@ -1630,11 +1356,9 @@ exports.sendCampaign = async (req, res) => {
       {
         $set: {
           status: item.status,
-          deliveryStatus: item.deliveryStatus || (item.status === 'Sent' ? 'Accepted by SMTP; final delivery is not confirmed.' : 'Not accepted by SMTP.'),
           sentAt: new Date(),
           errorMessage: item.errorMessage || '',
           trackingId: trackingIds.get(String(item.recipientEmail).trim().toLowerCase()),
-          recipientId: trackingIds.get(String(item.recipientEmail).trim().toLowerCase()),
           trackingToken: trackingIds.get(String(item.recipientEmail).trim().toLowerCase()),
         },
       }
@@ -1671,14 +1395,15 @@ exports.sendCampaign = async (req, res) => {
       failed: report.failed,
       status: groupId ? (targetGroup ? targetGroup.status : campaign.status) : campaign.status,
     });
+    report.results.forEach((item) => {
+      const trackingId = trackingIds.get(String(item.recipientEmail).trim().toLowerCase());
+      console.log(`SENT TRACKING: trackingId=${trackingId} recipient=${item.recipientEmail} status=${item.status}`);
+    });
+
     if (failedCount === report.totalRecipients) {
-      const firstFailure = report.results.find((item) => item.status === 'Failed');
-      const reasonText = String(firstFailure?.errorMessage || firstFailure?.error || firstFailure?.message || '')
-        .replace(/\s+/g, ' ')
-        .slice(0, 160);
       return res.status(502).json({
         success: false,
-        message: `Campaign was saved, but email delivery failed.${reasonText ? ` Reason: ${reasonText}.` : ''} Check the mail server configuration and delivery report.`,
+        message: 'Campaign was saved, but email delivery failed. Check the mail server configuration and delivery report.',
         data: {
           campaignId: campaign.campaignId,
           groupId: groupId || null,
@@ -1686,23 +1411,13 @@ exports.sendCampaign = async (req, res) => {
           successfullySent: report.successfullySent,
           failed: report.failed,
           status: groupId ? (targetGroup ? targetGroup.status : campaign.status) : campaign.status,
-          trackingAvailable,
-          trackingWarning,
         },
       });
     }
 
     res.status(200).json({
       success: true,
-      message: groupId
-        ? (campaign.status === 'Sent'
-          ? 'Campaign group accepted by SMTP; final delivery is not confirmed.'
-          : 'Campaign group partially accepted by SMTP; check the delivery report.')
-        : (campaign.status === 'Sent'
-          ? 'Campaign accepted by SMTP; final delivery is not confirmed.'
-          : campaign.status === 'Partially Sent'
-            ? 'Campaign partially accepted by SMTP; check the delivery report.'
-            : 'Campaign failed to send.'),
+      message: groupId ? 'Campaign group sent successfully.' : (campaign.status === 'Sent' ? 'Campaign Sent Successfully' : campaign.status === 'Partially Sent' ? 'Campaign Partially Sent' : 'Campaign Failed'),
       data: {
         campaignId: campaign.campaignId,
         groupId: groupId || null,
@@ -1711,21 +1426,10 @@ exports.sendCampaign = async (req, res) => {
         failed: report.failed,
         results: report.results,
         status: groupId ? (targetGroup ? targetGroup.status : campaign.status) : campaign.status,
-        trackingAvailable,
-        trackingWarning,
       },
     });
   } catch (error) {
     console.error('[mail-campaign] sendCampaign failed:', error);
-    if (campaignIdForError) {
-      await MailCampaign.updateOne(
-        { _id: campaignIdForError, status: 'Sending' },
-        { $set: { status: 'Failed' } },
-      ).catch((statusError) => logger.error('mail-campaign.send.status-reset.failed', {
-        campaignId: campaignIdForError,
-        message: statusError?.message,
-      }));
-    }
     if (error?.name === 'CastError') {
       return res.status(400).json({ success: false, message: 'Campaign identifier is invalid.' });
     }
@@ -1762,7 +1466,7 @@ exports.processScheduledCampaigns = async (baseUrl) => {
         const response = await fetch(`${baseUrl}/api/mail-campaigns/${candidate._id}/send`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ scheduled: true }),
+          body: JSON.stringify({}),
         });
         if (!response.ok && response.status >= 500) {
           const current = await MailCampaign.findById(candidate._id).select('status').lean();

@@ -76,7 +76,7 @@ const AssetSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['available', 'outwarding', 'rented', 'sold', 'returned', 'damaged', 'lost'],
+      enum: ['available', 'outwarding', 'dispatching', 'rented', 'sold', 'returned', 'damaged', 'lost'],
       default: 'available',
     },
     price: {
@@ -140,6 +140,31 @@ const AssetSchema = new mongoose.Schema(
     customerId: {
       type: String,
       default: '',
+    },
+    currentOPFNo: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    currentDCId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'DeliveryChallan',
+      default: null,
+    },
+    currentDCNumber: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    lastReturnChallanId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'ReturnedChallan',
+      default: null,
+    },
+    lastReturnChallanNumber: {
+      type: String,
+      default: '',
+      trim: true,
     },
     documentNumber: {
       type: String,

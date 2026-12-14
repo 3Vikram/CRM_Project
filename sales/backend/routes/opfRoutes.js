@@ -8,8 +8,11 @@ const {
   updateOPF,
   deleteOPF,
   sendOPFPdf,
+  getInventoryOPFOptions,
 } = require('../controllers/opfController');
 
+router.get('/inventory-options', getInventoryOPFOptions);
+router.get('/inventory-options/:id', getInventoryOPFOptions);
 router.get('/', getOPFs);
 router.get('/:id', getOPFById);
 router.post('/', upload.fields([
