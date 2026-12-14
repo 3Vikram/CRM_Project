@@ -685,14 +685,14 @@ exports.getCustomers = async (req, res) => {
       if (dateRange) query.createdAt = dateRange;
     }
 
-    if (req.inventoryUser?.role === 'admin') {
+    if (!req.user && req.inventoryUser?.role === 'admin') {
       req.user = {
         id: 'admin',
         email: req.inventoryUser.email || '',
         name: 'Admin',
         role: 'admin',
       };
-    } else if (req.inventoryUser?.role === 'employee') {
+    } else if (!req.user && req.inventoryUser?.role === 'employee') {
       const inventoryEmail = String(req.inventoryUser.email || '').trim().toLowerCase();
       const employee = inventoryEmail
         ? await Employee.findOne({ email: inventoryEmail, status: 'Active' })
@@ -714,7 +714,7 @@ exports.getCustomers = async (req, res) => {
         role: 'employee',
         employeeType: employee.employeeType || '',
       };
-    } else {
+    } else if (!req.user) {
       return res.status(401).json({
         success: false,
         message: 'Inventory sign-in required.',
@@ -792,14 +792,14 @@ exports.getCustomerSummary = async (req, res) => {
   try {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    if (req.inventoryUser?.role === 'admin') {
+    if (!req.user && req.inventoryUser?.role === 'admin') {
       req.user = {
         id: 'admin',
         email: req.inventoryUser.email || '',
         name: 'Admin',
         role: 'admin',
       };
-    } else if (req.inventoryUser?.role === 'employee') {
+    } else if (!req.user && req.inventoryUser?.role === 'employee') {
       const inventoryEmail = String(req.inventoryUser.email || '').trim().toLowerCase();
       const employee = inventoryEmail
         ? await Employee.findOne({ email: inventoryEmail, status: 'Active' })
@@ -821,7 +821,7 @@ exports.getCustomerSummary = async (req, res) => {
         role: 'employee',
         employeeType: employee.employeeType || '',
       };
-    } else {
+    } else if (!req.user) {
       return res.status(401).json({
         success: false,
         message: 'Inventory sign-in required.',
