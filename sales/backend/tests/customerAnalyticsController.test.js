@@ -1,8 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const jwt = require('jsonwebtoken');
 const Customer = require('../models/Customer');
 const Lead = require('../models/Lead');
 const OPF = require('../models/OPF');
+const { JWT_SECRET, authMiddleware, requirePermission } = require('../middleware/authMiddleware');
 const {
   _buildCustomerAnalytics,
   _parseCustomerAnalyticsRange,
@@ -120,10 +122,31 @@ test('customer analytics endpoint scopes customer and revenue queries and applie
     json(body) { this.body = body; return this; },
   };
   try {
-    await getCustomerAnalytics({
+    const req = {
+      method: 'GET',
+      headers: {
+        authorization: `Bearer ${jwt.sign({
+          id: 'employee-1',
+          name: 'Alex',
+          role: 'employee',
+          permissions: { customers: { view: true } },
+        }, JWT_SECRET, { expiresIn: '1h' })}`,
+      },
       query: { startDate: '2026-03-01', endDate: '2026-03-31' },
-      user: { id: 'employee-1', name: 'Alex', role: 'employee' },
-    }, res);
+    };
+    let authenticated = false;
+    authMiddleware(req, res, () => {
+      authenticated = true;
+    });
+    assert.equal(authenticated, true);
+
+    let permitted = false;
+    requirePermission('customers')(req, res, () => {
+      permitted = true;
+    });
+    assert.equal(permitted, true);
+
+    await getCustomerAnalytics(req, res);
 
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.data.kpis.totalCustomers, 1);
