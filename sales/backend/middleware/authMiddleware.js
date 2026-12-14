@@ -99,6 +99,19 @@ const inventoryAuthMiddleware = (req, res, next) => {
   }
 };
 
+const salesOrInventoryAuthMiddleware = (req, res, next) => {
+  const authorization = req.headers.authorization || '';
+  const token = authorization.startsWith('Bearer ')
+    ? authorization.slice(7)
+    : '';
+
+  if (!token || token.split('.').length !== 2) {
+    return authMiddleware(req, res, next);
+  }
+
+  return inventoryAuthMiddleware(req, res, next);
+};
+
 const actionForMethod = (method) => {
   if (method === 'GET') return 'view';
   if (method === 'POST') return 'create';
@@ -120,6 +133,11 @@ const requirePermission = (moduleName, action) => (req, res, next) => {
     success: false,
     message: 'You do not have permission to perform this action.'
   });
+};
+
+const requireSalesPermissionOrInventory = (moduleName, action) => (req, res, next) => {
+  if (req.inventoryUser && !req.user) return next();
+  return requirePermission(moduleName, action)(req, res, next);
 };
 
 const requireAnyPermission = (permissions) => (req, res, next) => {
@@ -253,7 +271,9 @@ const requireLeadRecordPermission = (action, resource = 'lead') =>
 module.exports = {
   authMiddleware,
   inventoryAuthMiddleware,
+  salesOrInventoryAuthMiddleware,
   requirePermission,
+  requireSalesPermissionOrInventory,
   requireAnyPermission,
   requireAdmin,
   requireFullAccess,

@@ -48,7 +48,9 @@ The chat request should return a completion. No `SALES_AI_BASE_URL` or `SALES_AI
 
 The configured AI endpoint is restricted to localhost. If the local service is unavailable or not configured, the assistant returns an explicit error and does not fabricate an answer. No AI credentials belong in frontend environment variables.
 
-The assistant loads the authenticated user's authorized analytics from MongoDB before it calls the inference service. If a request fails, check the backend log's `phase` field:
+The Reports page accepts custom natural-language questions, keeps recent conversation turns for relevant follow-ups, and streams model-generated answers as they arrive. Explicit current/previous month and year phrases override the page filter. Common KPI and record-list questions are answered from freshly computed authorized CRM data without a model round-trip. Other CRM questions send only question-relevant authorized aggregates and records to the local model. Analytics queries are bounded by the requested/comparison periods where possible and use date indexes; report results are intentionally not cached so CRM changes are reflected immediately.
+
+If a request fails, check the backend log's `phase` field:
 
 - `sales-data`: verify the MongoDB connection and DNS/network access to the configured cluster.
 - `ai-provider`: verify the local inference service is running, `SALES_AI_BASE_URL` points to its chat-completions endpoint, and `SALES_AI_MODEL` names a model installed in that service.

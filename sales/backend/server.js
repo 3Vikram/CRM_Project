@@ -36,7 +36,15 @@ const Activity = require('./models/Activity');
 const Customer = require('./models/Customer');
 const { processScheduledCampaigns } = require('./controllers/mailCampaignController');
 const { processScheduledRenewalReminders } = require('./services/renewalReminderService');
-const { authMiddleware, inventoryAuthMiddleware, requirePermission, requireAnyPermission, requireFullAccess, requireReportAccess } = require('./middleware/authMiddleware');
+const {
+  authMiddleware,
+  salesOrInventoryAuthMiddleware,
+  requirePermission,
+  requireSalesPermissionOrInventory,
+  requireAnyPermission,
+  requireFullAccess,
+  requireReportAccess,
+} = require('./middleware/authMiddleware');
 const { getInventorySupplierOptions } = require('./controllers/supplierController');
 const { getInventoryCustomerOptions } = require('./controllers/customerController');
 const { getInventoryProductOptions } = require('./controllers/inventoryProductController');
@@ -50,7 +58,12 @@ app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.get('/api/sales/global-search', authMiddleware, getGlobalSearch);
-app.get('/api/customers/inventory-options', inventoryAuthMiddleware, getInventoryCustomerOptions);
+app.get(
+  '/api/customers/inventory-options',
+  salesOrInventoryAuthMiddleware,
+  requireSalesPermissionOrInventory('customers'),
+  getInventoryCustomerOptions
+);
 app.get(
   '/api/quotations/inventory-products',
   authMiddleware,
@@ -63,8 +76,12 @@ app.get(
 app.use('/api/customers', authMiddleware, requirePermission('customers'), customerRoutes);
 app.use('/api/customer-mapping', authMiddleware, requireFullAccess, customerMappingRoutes);
 app.use('/api/contacts', authMiddleware, requirePermission('contacts'), contactRoutes);
-app.get('/api/suppliers/inventory-options', inventoryAuthMiddleware, getInventorySupplierOptions);
-console.info('Registered GET /api/suppliers/inventory-options with Inventory authentication.');
+app.get(
+  '/api/suppliers/inventory-options',
+  salesOrInventoryAuthMiddleware,
+  requireSalesPermissionOrInventory('suppliers'),
+  getInventorySupplierOptions
+);
 app.use('/api/suppliers', authMiddleware, requirePermission('suppliers'), supplierRoutes);
 app.use('/api/mail-campaigns', mailCampaignRoutes);
 app.use('/api/leads', authMiddleware, leadRoutes);
@@ -72,8 +89,18 @@ app.use('/api/funnels', authMiddleware, requirePermission('funnels'), funnelRout
 app.use('/api/activities', authMiddleware, requirePermission('activities'), activityRoutes);
 app.use('/api/calendar', authMiddleware, requirePermission('calendar'), calendarRoutes);
 app.use('/api/company-profiles', authMiddleware, requirePermission('companyProfiles'), companyProfileRoutes);
-app.get('/api/opf/inventory-options', inventoryAuthMiddleware, getInventoryOPFOptions);
-app.get('/api/opf/inventory-options/:id', inventoryAuthMiddleware, getInventoryOPFOptions);
+app.get(
+  '/api/opf/inventory-options',
+  salesOrInventoryAuthMiddleware,
+  requireSalesPermissionOrInventory('opf'),
+  getInventoryOPFOptions
+);
+app.get(
+  '/api/opf/inventory-options/:id',
+  salesOrInventoryAuthMiddleware,
+  requireSalesPermissionOrInventory('opf'),
+  getInventoryOPFOptions
+);
 app.use('/api/opf', authMiddleware, requirePermission('opf'), opfRoutes);
 app.use('/api/employees', authMiddleware, employeeRoutes);
 app.use('/api/auth', authRoutes);
