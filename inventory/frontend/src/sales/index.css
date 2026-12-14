@@ -49,6 +49,7 @@
 
 :root {
   color-scheme: light;
+  --select-highlight: #F8F7F3;
   --background: #F7F5F2;
   --foreground: #1f1d1a;
   --card: #FFFFFF;
@@ -158,6 +159,29 @@
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
   }
+}
+
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select option:hover,
+  select option:checked,
+  select option:focus,
+  select::picker(select) option:hover,
+  select::picker(select) option:checked,
+  select::picker(select) option:focus {
+    background-color: var(--select-highlight);
+    color: #1f1d1a;
+  }
+}
+
+.sales-searchable-select-option:hover,
+.sales-searchable-select-option.is-active {
+  background-color: var(--select-highlight);
+  color: #1f1d1a;
 }
 
 @layer base {

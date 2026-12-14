@@ -142,6 +142,22 @@ function SalesLayout({ children }: { children: React.ReactNode }) {
   const isDashboard = pathname === '/sales' || pathname.startsWith('/sales/dashboard')
   const requiredPermission = getSalesRoutePermission(pathname)
   const canView = !requiredPermission || hasPermission(requiredPermission.moduleName, requiredPermission.action)
+  if (import.meta.env.DEV && requiredPermission) {
+    const permissions = getStoredAuth()?.user.permissions
+    const modulePermission = requiredPermission.moduleName === 'dashboard'
+      ? permissions?.dashboard
+      : permissions?.[requiredPermission.moduleName]
+    const permissionValue = modulePermission && typeof modulePermission === 'object'
+      ? modulePermission[requiredPermission.action]
+      : modulePermission
+    console.debug('[Sales route permission diagnostic]', {
+      pathname,
+      module: requiredPermission.moduleName,
+      action: requiredPermission.action,
+      permissionValue,
+      allowed: canView,
+    })
+  }
 
   return (
     <div className="sales-module-typography flex h-screen overflow-hidden bg-[#F8F7F3]">

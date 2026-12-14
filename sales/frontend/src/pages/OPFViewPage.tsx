@@ -55,10 +55,10 @@ const numberToWords = (value: number): string => {
 }
 
 const resolveImageUrl = (filePath?: string) => {
-  if (!filePath) return ''
-  if (/^https?:\/\//i.test(filePath)) return filePath
-  const base = (import.meta.env.VITE_API_URL || 'http://localhost:5001/api').replace(/\/api$/, '')
-  return `${base}${filePath}`
+  const path = filePath?.trim()
+  if (!path) return ''
+  if (/^https?:\/\//i.test(path)) return path
+  return path.startsWith('/') ? path : `/${path}`
 }
 
 const waitForImages = async (element: HTMLElement) => {
@@ -221,7 +221,7 @@ export default function OPFViewPage() {
     <div ref={printRef} className="opf-doc-shell">
       <div className="opf-doc">
         <div className="opf-head">
-          <h1>Order Processing Format</h1>
+          <h1>Order processing format</h1>
           {logoUrl && <img src={logoUrl} alt="Company logo" />}
         </div>
 
@@ -285,7 +285,7 @@ export default function OPFViewPage() {
         .opf-doc-shell .opf-doc { border:1px solid #000; color:#000; font-family:"Times New Roman",Times,serif; box-sizing:border-box; }
         .opf-doc-shell .opf-doc * { font-family:"Times New Roman",Times,serif; font-size:9.33px; line-height:12px; box-sizing:border-box; }
         .opf-doc-shell .opf-head { position:relative; height:94px; padding:23px 50px 0 0; border-bottom:1px solid #000; text-align:center; }
-        .opf-doc-shell .opf-head h1 { margin:0; font-size:13.33px; line-height:16px; font-weight:bold; text-transform:uppercase; }
+        .opf-doc-shell .opf-head h1 { margin:0; font-size:13.33px; line-height:16px; font-weight:bold; text-transform:none; }
         .opf-doc-shell .opf-head img { position:absolute; top:4px; right:5px; height:80px; width:auto; max-width:200px; object-fit:contain; }
         .opf-doc-shell .opf-meta { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); padding:5px 0 5px 11px; border-bottom:1px solid #000; }
         .opf-doc-shell .opf-meta div { font-size:13.33px; line-height:17px; font-weight:bold; padding-right:6px; }
@@ -315,7 +315,8 @@ export default function OPFViewPage() {
         .opf-web-card { background:#fff; border:1px solid #e5e7eb; border-radius:4px; padding:55px 31px 28px; color:#212121; box-sizing:border-box; }
         .opf-web-card * { box-sizing:border-box; }
         .opf-web-card .opf-web-head { display:grid; grid-template-columns:minmax(0,1fr) 316px; align-items:center; height:148px; border-top:1px solid #333; border-bottom:1px solid #333; }
-        .opf-web-card .opf-web-head h1 { margin:0; text-align:center; font-size:19px; line-height:24px; font-weight:bold; text-transform:uppercase; }
+        .opf-web-card .opf-web-head.opf-web-head-no-logo { grid-template-columns:minmax(0,1fr); }
+        .opf-web-card .opf-web-head h1 { margin:0; text-align:center; font-size:19px; line-height:24px; font-weight:bold; text-transform:none; }
         .opf-web-card .opf-web-logo { display:flex; align-items:center; padding-left:26px; }
         .opf-web-card .opf-web-logo img { height:100px; width:auto; max-width:200px; object-fit:contain; }
         .opf-web-card .opf-web-metawrap { border-bottom:1px solid #333; }
@@ -324,7 +325,7 @@ export default function OPFViewPage() {
         .opf-web-card .opf-web-title { margin:28px 0 5px; font-size:13px; line-height:16px; font-weight:bold; }
         .opf-web-card .opf-web-table { width:100%; border-collapse:collapse; }
         .opf-web-card .opf-web-table th, .opf-web-card .opf-web-table td { border:1px solid #333; padding:6px 7px; text-align:left; vertical-align:top; font-size:12px; line-height:17px; color:#555; background:#fafafa; }
-        .opf-web-card .opf-web-table th { font-weight:bold; color:#212121; background:#fff; }
+        .opf-web-card .opf-web-table th { font-weight:bold; color:#17233B; background:#EDE7F6; }
         .opf-web-card .opf-web-table .opf-total td { font-weight:bold; }
         .opf-web-card .opf-web-table b { font-weight:normal; }
         .opf-web-card .opf-web-table td div { font-size:12px; line-height:17px; }
@@ -349,7 +350,7 @@ export default function OPFViewPage() {
     <div className="px-1 py-2">
       {styles}
       <div className="opf-web-card">
-        <div className="opf-web-head"><h1>Order Processing Format</h1><div className="opf-web-logo">{logoUrl && <img src={logoUrl} alt="Company logo" />}</div></div>
+        <div className={`opf-web-head${logoUrl ? '' : ' opf-web-head-no-logo'}`}><h1>Order processing format</h1>{logoUrl && <div className="opf-web-logo"><img src={logoUrl} alt="Company logo" /></div>}</div>
         <div className="opf-web-metawrap"><div className="opf-web-meta">
           <div>Quot No: {opf.quotationNumber || quotation?.quotationId || ''}</div>
           <div>PO No: {opf.customerPONo || ''}</div>

@@ -11,16 +11,20 @@ import {
   BriefcaseBusiness,
   CheckCircle2,
   CircleDollarSign,
+  FileText,
   Download,
   FileSpreadsheet,
+  Mail,
   Package,
   RefreshCw,
   Search,
   Send,
+  X,
   ArrowUpDown,
   Target,
   Users,
 } from 'lucide-react'
+import { Toast } from '@/sales/components/toast'
 import {
   Bar,
   BarChart,
@@ -44,7 +48,10 @@ import {
   AnalyticsPeriod,
   AnalyticsRow,
   AssistantResult,
+  GeneratedSalesPerformanceReport,
+  SalesPerformanceEmailResult,
   SalesAnalytics,
+  SalesPerformanceReportType,
   salesAnalyticsApi,
 } from '../lib/salesAnalyticsApi'
 
@@ -86,6 +93,36 @@ const formatDate = (date: Date) => {
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
+
+const getReportDates = (reportType: SalesPerformanceReportType, value = formatDate(new Date())) => {
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(year, month - 1, day || 1)
+  if (reportType === 'custom') return { startDate: value, endDate: value }
+  if (reportType === 'yearly') {
+    return { startDate: `${year}-01-01`, endDate: `${year}-12-31` }
+  }
+  if (reportType === 'quarterly') {
+    const firstMonth = Math.floor(date.getMonth() / 3) * 3
+    return {
+      startDate: formatDate(new Date(year, firstMonth, 1)),
+      endDate: formatDate(new Date(year, firstMonth + 3, 0)),
+    }
+  }
+  return {
+    startDate: formatDate(new Date(year, month - 1, 1)),
+    endDate: formatDate(new Date(year, month, 0)),
+  }
+}
+
+const isReportRangeAligned = (
+  reportType: SalesPerformanceReportType,
+  startDate: string,
+  endDate: string,
+) => reportType === 'custom' || (
+  Boolean(startDate && endDate)
+  && getReportDates(reportType, startDate).startDate === startDate
+  && getReportDates(reportType, startDate).endDate === endDate
+)
 
 const isNonEmpty = (value: string) => value.length > 0
 
@@ -214,10 +251,28 @@ export default function ReportsPage() {
   const [assistantError, setAssistantError] = useState('')
   const [assistantResult, setAssistantResult] = useState<AssistantResult | null>(null)
   const [dateError, setDateError] = useState('')
+  const [reportDialogOpen, setReportDialogOpen] = useState(false)
+  const [reportType, setReportType] = useState<SalesPerformanceReportType>('monthly')
+  const [reportStartDate, setReportStartDate] = useState(() => getReportDates('monthly').startDate)
+  const [reportEndDate, setReportEndDate] = useState(() => getReportDates('monthly').endDate)
+  const [reportGenerating, setReportGenerating] = useState(false)
+  const [reportError, setReportError] = useState('')
+  const [generatedReport, setGeneratedReport] = useState<GeneratedSalesPerformanceReport | null>(null)
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false)
+  const [emailAddress, setEmailAddress] = useState('')
+  const [emailSubject, setEmailSubject] = useState('')
+  const [emailMessage, setEmailMessage] = useState('')
+  const [emailSending, setEmailSending] = useState(false)
+  const [emailStatusChecking, setEmailStatusChecking] = useState(false)
+  const [emailStatusResult, setEmailStatusResult] = useState<SalesPerformanceEmailResult | null>(null)
+  const [emailError, setEmailError] = useState('')
+  const [toastMessage, setToastMessage] = useState('')
+  const [toastType, setToastType] = useState<'success' | 'error'>('success')
   const [tableView, setTableView] = useState<'revenue' | 'customers' | 'employees' | 'products'>('revenue')
   const [tableSearch, setTableSearch] = useState('')
   const [sortAscending, setSortAscending] = useState(false)
   const reportElement = useRef<HTMLDivElement>(null)
+  const emailSubmissionLock = useRef(false)
 
   const filters = useMemo<AnalyticsFilters>(() => ({
     period,
@@ -309,6 +364,180 @@ export default function ReportsPage() {
     }
   }
 
+  const updateReportType = (value: SalesPerformanceReportType) => {
+    const range = getReportDates(value)
+    setReportType(value)
+    setReportStartDate(range.startDate)
+    setReportEndDate(range.endDate)
+    setReportError('')
+  }
+
+  const updateReportDate = (field: 'start' | 'end', value: string) => {
+    setReportError('')
+    if (reportType !== 'custom') {
+      const range = value ? getReportDates(reportType, value) : { startDate: '', endDate: '' }
+      setReportStartDate(range.startDate)
+      setReportEndDate(range.endDate)
+      return
+    }
+    if (field === 'start') setReportStartDate(value)
+    else setReportEndDate(value)
+  }
+
+  const handleGeneratePerformanceReport = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!reportStartDate || !reportEndDate) {
+      setReportError('Please select both report dates.')
+      return
+    }
+    if (reportStartDate > reportEndDate) {
+      setReportError('Report start date must be on or before the end date.')
+      return
+    }
+    if (!isReportRangeAligned(reportType, reportStartDate, reportEndDate)) {
+      const label = reportType === 'monthly' ? 'a complete calendar month'
+        : reportType === 'quarterly' ? 'a complete calendar quarter'
+          : 'a complete calendar year'
+      setReportError(`Please select ${label}, or choose Custom Date Range.`)
+      return
+    }
+
+    setReportGenerating(true)
+    setReportError('')
+    try {
+      const generated = await salesAnalyticsApi.generatePerformanceReport({
+        reportType,
+        startDate: reportStartDate,
+        endDate: reportEndDate,
+      })
+      setGeneratedReport(generated)
+      setEmailStatusResult(null)
+      setReportDialogOpen(false)
+      setToastType('success')
+      setToastMessage('Sales Performance Report generated.')
+    } catch (cause) {
+      setReportError(cause instanceof Error ? cause.message : 'Unable to generate the Sales Performance Report.')
+    } finally {
+      setReportGenerating(false)
+    }
+  }
+
+  const downloadPerformanceReport = () => {
+    if (!generatedReport) return
+    const bytes = Uint8Array.from(atob(generatedReport.pdfBase64), (character) => character.charCodeAt(0))
+    const file = new Blob([bytes], { type: 'application/pdf' })
+    const objectUrl = URL.createObjectURL(file)
+    const link = document.createElement('a')
+    link.href = objectUrl
+    link.download = generatedReport.filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(objectUrl)
+  }
+
+  const openEmailDialog = () => {
+    if (!generatedReport) return
+    setEmailSubject(`Sales Performance Report – ${generatedReport.report.periodLabel} – Synov IT Services`)
+    setEmailMessage([
+      'Dear Manager,',
+      '',
+      `Please find attached the Sales Performance Report for ${generatedReport.report.periodLabel}.`,
+      '',
+      'The report includes an overview of sales performance, lead conversion, revenue performance, customer acquisition, employee performance, quotation performance and key management observations.',
+      '',
+      'Kindly review the attached report.',
+      '',
+      'Regards,',
+      'Sales Department',
+      'Synov IT Services',
+    ].join('\n'))
+    setEmailError('')
+    setEmailDialogOpen(true)
+  }
+
+  const handleSendPerformanceReport = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!generatedReport || emailSubmissionLock.current) return
+    if (emailStatusResult?.status === 'unknown' || emailStatusResult?.status === 'processing') {
+      setEmailError('Check the current email status before retrying this recipient.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress.trim())) {
+      setEmailError('Enter a valid recipient email address.')
+      return
+    }
+    if (!emailSubject.trim() || emailSubject.length > 200) {
+      setEmailError('Enter an email subject of 200 characters or fewer.')
+      return
+    }
+    if (!emailMessage.trim() || emailMessage.length > 10000) {
+      setEmailError('Enter an email message of 10,000 characters or fewer.')
+      return
+    }
+
+    emailSubmissionLock.current = true
+    setEmailSending(true)
+    setEmailError('')
+    setEmailStatusResult({ status: 'processing', message: 'Submitting the report to the email provider…' })
+    try {
+      const result = await salesAnalyticsApi.emailPerformanceReport({
+        reportId: generatedReport.reportId,
+        pdfBase64: generatedReport.pdfBase64,
+        pdfToken: generatedReport.pdfToken,
+        filename: generatedReport.filename,
+        recipient: emailAddress.trim(),
+        subject: emailSubject.trim(),
+        message: emailMessage.trim(),
+      })
+      setEmailStatusResult(result)
+      if (result.status === 'accepted') {
+        setEmailDialogOpen(false)
+        setToastType('success')
+        setToastMessage(`${result.message}${result.messageId ? ` Message ID: ${result.messageId}` : ''}`)
+      } else {
+        setEmailError(result.message)
+        setToastType('error')
+        setToastMessage(result.message)
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Unable to determine the Sales Performance email status.'
+      setEmailStatusResult({ status: 'unknown', message })
+      setEmailError(message)
+      setToastType('error')
+      setToastMessage(message)
+    } finally {
+      emailSubmissionLock.current = false
+      setEmailSending(false)
+    }
+  }
+
+  const handleCheckEmailStatus = async () => {
+    if (!generatedReport || !emailAddress.trim() || emailStatusChecking || emailSending) return
+    setEmailStatusChecking(true)
+    setEmailError('')
+    try {
+      const result = await salesAnalyticsApi.getPerformanceEmailStatus({
+        reportId: generatedReport.reportId,
+        recipient: emailAddress.trim(),
+      })
+      setEmailStatusResult(result)
+      if (result.status === 'accepted') {
+        setEmailDialogOpen(false)
+        setToastType('success')
+        setToastMessage(`${result.message}${result.messageId ? ` Message ID: ${result.messageId}` : ''}`)
+      } else if (result.status === 'failed' || result.status === 'unknown') {
+        setEmailError(result.message)
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Unable to check the Sales Performance email status.'
+      setEmailStatusResult({ status: 'unknown', message })
+      setEmailError(message)
+    } finally {
+      setEmailStatusChecking(false)
+    }
+  }
+
   const handleAssistantSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!question.trim()) return
@@ -327,6 +556,23 @@ export default function ReportsPage() {
 
   const chartData = data?.charts
   const totalFunnelLeads = chartData?.funnel.reduce((sum, row) => sum + Number(row.count || 0), 0) || 0
+  const emailStatusNeedsCheck = emailStatusResult?.status === 'unknown' || emailStatusResult?.status === 'processing'
+  const emailStatusLabel = emailStatusResult?.status === 'accepted'
+    ? 'Accepted by email provider'
+    : emailStatusResult?.status === 'failed'
+      ? 'Failed'
+      : emailStatusResult?.status === 'processing'
+        ? 'Processing'
+        : emailStatusResult?.status === 'not_found'
+          ? 'No attempt recorded'
+          : emailStatusResult?.status === 'unknown'
+            ? 'Unknown'
+            : ''
+  const emailStatusStyle = emailStatusResult?.status === 'failed' || emailStatusResult?.status === 'unknown'
+    ? 'border-amber-200 bg-amber-50 text-amber-900'
+    : emailStatusResult?.status === 'accepted'
+      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+      : 'border-slate-200 bg-slate-50 text-slate-700'
   const assistantChart = useMemo(() => {
     if (!chartData || !assistantResult?.chartKey) return null
     const chart = {
@@ -373,7 +619,7 @@ export default function ReportsPage() {
       <style>{`
         #root .reports-analytics,
         #root .reports-analytics * {
-          font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+          font-family: "Times New Roman", Times, serif !important;
         }
         #root .reports-analytics {
           font-size: 14px !important;
@@ -395,6 +641,9 @@ export default function ReportsPage() {
             <input type="date" value={endDate} min={startDate || undefined} onChange={(event) => changeCustomDate('end', event.target.value)} className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800" />
           </label>
         </>}
+        <button type="button" onClick={() => { setReportError(''); setReportDialogOpen(true) }} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800">
+          <FileText className="h-4 w-4" /> Generate Sales Report
+        </button>
         <button type="button" onClick={handlePdfExport} disabled={!data || loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
           <Download className="h-4 w-4" /> Download PDF
         </button>
@@ -433,7 +682,8 @@ export default function ReportsPage() {
           : error
             ? <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Charts are unavailable until the analytics request succeeds.</div>
             : <>
-              <section aria-label="Revenue reports" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <section aria-label="Revenue reports" className="contents">
                 <ChartCard title="Revenue Trend" subtitle="Actual revenue by day or month in the selected period" empty={EmptyChart(chartData?.revenueTrend, 'revenue')}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData?.revenueTrend} margin={{ top: 8, right: 12, bottom: 4, left: 8 }}>
@@ -458,19 +708,8 @@ export default function ReportsPage() {
                     </BarChart>
                   </ResponsiveContainer>
                 </ChartCard>
-              </section>
-              <section aria-label="Monthly revenue report" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                <ChartCard title="Revenue by Month" subtitle="Monthly revenue totals in the selected period" empty={EmptyChart(chartData?.monthlyRevenue, 'revenue')}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartData?.monthlyRevenue} margin={{ top: 8, right: 12, bottom: 4, left: 8 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                      <YAxis tickFormatter={compactMoney} tick={{ fontSize: 11 }} width={68} />
-                      <Tooltip formatter={(value) => money.format(Number(value || 0))} />
-                      <Bar dataKey="revenue" name="Revenue" fill="#0d9488" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </ChartCard>
+                </section>
+                <section aria-label="Customer acquisition report" className="contents">
                 <ChartCard title="New Customers Over Time" subtitle="New CRM customers created during the period" empty={EmptyChart(chartData?.customerAcquisition, 'count')}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData?.customerAcquisition} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
@@ -484,7 +723,7 @@ export default function ReportsPage() {
                 </ChartCard>
               </section>
 
-              <section aria-label="Lead and funnel reports" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <section aria-label="Lead and funnel reports" className="contents">
                 <ChartCard title="Lead Conversion Funnel" subtitle="Authorized lead pipeline created through the selected period end" empty={EmptyChart(chartData?.funnel, 'count')} emptyMessage="No authorized leads are on record through this period end.">
                   <ResponsiveContainer width="100%" height="100%">
                     <FunnelChart margin={{ top: 12, right: 84, bottom: 12, left: 84 }}>
@@ -498,12 +737,11 @@ export default function ReportsPage() {
                     </FunnelChart>
                   </ResponsiveContainer>
                 </ChartCard>
-                <PiePanel title="Lead Status Distribution" subtitle={`${countValue(totalFunnelLeads)} authorized leads on record through period end`} rows={chartData?.leadStatus} nameKey="status" valueKey="count" emptyMessage="No authorized leads are on record through this period end." />
                 <PiePanel title="Lead Sources" subtitle="Source breakdown for the pipeline through period end" rows={chartData?.leadSources} nameKey="source" valueKey="count" emptyMessage="No lead sources are recorded for the authorized pipeline." />
                 <PiePanel title="Converted vs Pending Leads" subtitle="Current outcome for opportunities created through period end" rows={chartData?.leadConversion} nameKey="status" valueKey="count" emptyMessage="No authorized opportunities are on record through this period end." />
               </section>
 
-              <section aria-label="Customer reports" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <section aria-label="Customer reports" className="contents">
                 <ChartCard title="Top 10 Customers by Revenue" subtitle="Revenue from order forms" empty={EmptyChart(chartData?.customerRevenue, 'revenue')} emptyMessage="Customer revenue is unavailable because no financial order forms match this period. Customer and quotation reports remain available.">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartData?.customerRevenue} layout="vertical" margin={{ top: 2, right: 18, bottom: 2, left: 10 }}>
@@ -529,7 +767,7 @@ export default function ReportsPage() {
                 </ChartCard>
               </section>
 
-              <section aria-label="Employee reports" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <section aria-label="Employee reports" className="contents">
                 <ChartCard title="Employee Performance" subtitle="Revenue by employee from order forms" empty={EmptyChart(chartData?.employeeRevenue, 'revenue')} emptyMessage="Employee revenue is unavailable because no financial order forms match this period.">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartData?.employeeRevenue} margin={{ top: 8, right: 12, bottom: 22, left: 4 }}>
@@ -567,7 +805,7 @@ export default function ReportsPage() {
                 </ChartCard>
               </section>
 
-              <section aria-label="Product reports" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <section aria-label="Product reports" className="contents">
                 <ChartCard title="Product-wise Revenue" subtitle="Top products with financial order form records" empty={EmptyChart(chartData?.productRevenue, 'revenue')} emptyMessage="Product revenue is unavailable because no financial order forms match this period.">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartData?.productRevenue} layout="vertical" margin={{ top: 2, right: 12, bottom: 2, left: 10 }}>
@@ -593,7 +831,7 @@ export default function ReportsPage() {
                 </ChartCard>
               </section>
 
-              <section aria-label="Activity reports" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <section aria-label="Activity reports" className="contents">
                 <ChartCard title="Daily Activities" subtitle="Activities grouped by activity date" empty={EmptyChart(chartData?.activityTrend, 'count')} emptyMessage="No activities have an activity date in this selected period.">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData?.activityTrend} margin={{ top: 8, right: 10, bottom: 4, left: 0 }}>
@@ -619,6 +857,7 @@ export default function ReportsPage() {
                   </ResponsiveContainer>
                 </ChartCard>
               </section>
+              </div>
               <section aria-label="Detailed filtered report data" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                   <div>
@@ -740,6 +979,185 @@ export default function ReportsPage() {
           )}
         </div>
       </section>
+      {reportDialogOpen && (
+        <div className="fixed inset-0 z-[10050] flex items-center justify-center bg-slate-950/60 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !reportGenerating) setReportDialogOpen(false) }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="sales-report-dialog-title" className="w-full max-w-xl rounded-xl bg-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
+            <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-5">
+              <div>
+                <h2 id="sales-report-dialog-title" className="text-xl font-semibold text-slate-900">Generate Sales Performance Report</h2>
+                <p className="mt-1 text-sm text-slate-500">Choose a reporting period. The report uses authorized CRM records and compares the immediately preceding equivalent period.</p>
+              </div>
+              <button type="button" aria-label="Close report generator" disabled={reportGenerating} onClick={() => setReportDialogOpen(false)} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-50">
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <form onSubmit={handleGeneratePerformanceReport} className="space-y-5 px-6 py-5">
+              <label className="block text-sm font-medium text-slate-700">
+                Report Type
+                <select value={reportType} onChange={(event) => updateReportType(event.target.value as SalesPerformanceReportType)} className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                  <option value="monthly">Monthly Report</option>
+                  <option value="quarterly">Quarterly Report</option>
+                  <option value="yearly">Yearly Report</option>
+                  <option value="custom">Custom Date Range</option>
+                </select>
+              </label>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-medium text-slate-700">
+                  Report Start Date
+                  <input type="date" value={reportStartDate} max={reportType === 'custom' ? reportEndDate || undefined : undefined} onChange={(event) => updateReportDate('start', event.target.value)} required className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+                </label>
+                <label className="block text-sm font-medium text-slate-700">
+                  Report End Date
+                  <input type="date" value={reportEndDate} min={reportType === 'custom' ? reportStartDate || undefined : undefined} onChange={(event) => updateReportDate('end', event.target.value)} required className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+                </label>
+              </div>
+              <p className="text-xs leading-5 text-slate-500">For monthly, quarterly and yearly reports, selecting either date sets the complete calendar period. Choose Custom Date Range to select exact start and end dates.</p>
+              {reportError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{reportError}</p>}
+              <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+                <button type="button" disabled={reportGenerating} onClick={() => setReportDialogOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
+                <button type="submit" disabled={reportGenerating} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">
+                  {reportGenerating ? <RefreshCw className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                  {reportGenerating ? 'Generating…' : 'Generate Report'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {generatedReport && (
+        <div className="fixed inset-0 z-[10050] flex items-center justify-center bg-slate-950/65 p-3 sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget && !emailSending) setGeneratedReport(null) }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="sales-report-preview-title" className="flex max-h-[calc(100vh-1.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-slate-100 shadow-2xl sm:max-h-[calc(100vh-3rem)]" onMouseDown={(event) => event.stopPropagation()}>
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+              <div className="min-w-0">
+                <h2 id="sales-report-preview-title" className="truncate text-lg font-semibold text-slate-900">Sales Performance Report Preview</h2>
+                <p className="text-sm text-slate-500">{generatedReport.report.periodLabel} · {generatedReport.report.reportTypeLabel}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={downloadPerformanceReport} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  <Download className="h-4 w-4" /> Download PDF
+                </button>
+                <button type="button" onClick={openEmailDialog} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800">
+                  <Mail className="h-4 w-4" /> Send Through Email
+                </button>
+                <button type="button" aria-label="Close report preview" onClick={() => setGeneratedReport(null)} className="rounded-md p-2 text-slate-500 hover:bg-slate-100">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </header>
+            <main className="overflow-y-auto p-3 sm:p-6">
+              <article className="mx-auto max-w-4xl border border-slate-200 bg-white px-5 py-8 shadow-sm sm:px-10">
+                <div className="border-b border-slate-200 pb-6 text-center">
+                  <p className="text-sm font-semibold tracking-wide text-blue-900">{generatedReport.report.companyName}</p>
+                  <h1 className="mt-6 text-2xl font-bold tracking-wide text-slate-900">{generatedReport.report.title}</h1>
+                  <p className="mt-3 text-base text-slate-700">{generatedReport.report.reportTypeLabel}</p>
+                  <p className="mt-1 text-sm text-slate-600">{generatedReport.report.periodLabel}</p>
+                  <p className="mt-4 text-xs text-slate-500">Report generated {new Date(generatedReport.report.generatedAt).toLocaleDateString('en-IN')}</p>
+                  <p className="mt-5 text-xs font-semibold text-rose-800">{generatedReport.report.confidentiality}</p>
+                </div>
+                <div className="space-y-7 pt-7">
+                  {generatedReport.report.sections.map((section) => (
+                    <section key={section.title} className="break-inside-avoid">
+                      <h2 className="border-b border-slate-200 pb-2 text-lg font-semibold text-blue-900">{section.title}</h2>
+                      {section.paragraphs.map((paragraph, index) => <p key={`${section.title}-paragraph-${index}`} className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{paragraph}</p>)}
+                      {section.metrics?.length ? (
+                        <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {section.metrics.map((item) => (
+                            <div key={`${section.title}-${item.label}`} className="flex items-start justify-between gap-4 rounded-md bg-slate-50 px-3 py-2 text-sm">
+                              <dt className="text-slate-600">{item.label}</dt>
+                              <dd className="text-right font-semibold text-slate-900">{item.value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      ) : null}
+                      {section.tables?.map((table) => (
+                        <div key={`${section.title}-${table.title}`} className="mt-4">
+                          <h3 className="mb-2 text-sm font-semibold text-slate-800">{table.title}</h3>
+                          <div className="overflow-x-auto rounded-md border border-slate-200">
+                            <table className="w-full min-w-[480px] border-collapse text-left text-xs">
+                              <thead className="bg-slate-50 text-slate-600">
+                                <tr>{table.headers.map((header) => <th key={header} className="px-3 py-2 font-semibold">{header}</th>)}</tr>
+                              </thead>
+                              <tbody>
+                                {table.rows.map((row, rowIndex) => (
+                                  <tr key={`${table.title}-${rowIndex}`} className="border-t border-slate-100">
+                                    {row.map((cell, cellIndex) => <td key={`${table.title}-${rowIndex}-${cellIndex}`} className="px-3 py-2 text-slate-700">{cell}</td>)}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      ))}
+                    </section>
+                  ))}
+                </div>
+              </article>
+            </main>
+            <footer className="border-t border-slate-200 bg-white px-4 py-3 text-right text-xs text-slate-500 sm:px-6">
+              {generatedReport.report.companyName} · {generatedReport.report.confidentiality}
+            </footer>
+          </div>
+        </div>
+      )}
+      {emailDialogOpen && generatedReport && (
+        <div className="fixed inset-0 z-[10060] flex items-center justify-center bg-slate-950/65 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !emailSending) setEmailDialogOpen(false) }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="sales-report-email-title" className="flex max-h-[calc(100vh-2rem)] min-h-0 w-full max-w-xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
+            <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-6 py-5">
+              <div>
+                <h2 id="sales-report-email-title" className="text-xl font-semibold text-slate-900">Send Through Email</h2>
+                <p className="mt-1 text-sm text-slate-500">The generated PDF preview will be attached to this email.</p>
+              </div>
+              <button type="button" aria-label="Close email form" disabled={emailSending} onClick={() => setEmailDialogOpen(false)} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-50">
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <form onSubmit={handleSendPerformanceReport} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
+                <label className="block text-sm font-medium text-slate-700">
+                  Recipient Email Address
+                  <input type="email" required value={emailAddress} onChange={(event) => { setEmailAddress(event.target.value); setEmailStatusResult(null); setEmailError('') }} maxLength={254} autoComplete="email" className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+                </label>
+                <label className="block text-sm font-medium text-slate-700">
+                  Email Subject
+                  <input type="text" required value={emailSubject} onChange={(event) => setEmailSubject(event.target.value)} maxLength={200} className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+                </label>
+                <label className="block text-sm font-medium text-slate-700">
+                  Email Message
+                  <textarea required value={emailMessage} onChange={(event) => setEmailMessage(event.target.value)} maxLength={10000} rows={9} className="mt-1.5 w-full resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm leading-5 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+                </label>
+                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                  <FileText className="h-4 w-4 shrink-0 text-blue-700" />
+                  <span className="truncate">{generatedReport.filename}</span>
+                  <span className="ml-auto shrink-0">PDF attachment</span>
+                </div>
+                {emailStatusResult && (
+                  <div role="status" className={`rounded-lg border px-3 py-2 text-sm ${emailStatusStyle}`}>
+                    <p className="font-semibold">{emailStatusLabel}</p>
+                    <p className="mt-1">{emailStatusResult.message}</p>
+                    {emailStatusResult.messageId && <p className="mt-1 break-all text-xs">Message ID: {emailStatusResult.messageId}</p>}
+                    {emailStatusResult.providerResponse && <p className="mt-1 break-words text-xs">Provider response: {emailStatusResult.providerResponse}</p>}
+                  </div>
+                )}
+                {emailError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{emailError}</p>}
+              </div>
+              <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-slate-100 bg-white px-6 py-4">
+                {(emailStatusNeedsCheck || emailStatusResult?.status === 'not_found') && (
+                  <button type="button" disabled={emailSending || emailStatusChecking || !emailAddress.trim()} onClick={handleCheckEmailStatus} className="inline-flex items-center gap-2 rounded-lg border border-blue-200 px-4 py-2.5 text-sm font-medium text-blue-800 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50">
+                    {emailStatusChecking ? <RefreshCw className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                    {emailStatusChecking ? 'Checking…' : 'Check Status'}
+                  </button>
+                )}
+                <button type="button" disabled={emailSending || emailStatusChecking} onClick={() => setEmailDialogOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
+                <button type="submit" disabled={emailSending || emailStatusChecking || emailStatusNeedsCheck} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">
+                  {emailSending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  {emailSending ? 'Sending...' : 'Send Email'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {toastMessage && <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage('')} />}
     </div>
   )
 }

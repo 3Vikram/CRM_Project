@@ -1,5 +1,6 @@
 "use client"
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -242,21 +243,21 @@ export default function FunnelFormPage() {
         <button type="button" onClick={() => navigate('/sales/funnels')} className="inline-flex items-center gap-2 text-sm font-medium text-[#111827] hover:underline">
           <ArrowLeft className="h-4 w-4" /> Back to Funnel
         </button>
-        <h1 className="crm-page-heading">{isEditing ? 'EDIT FUNNEL' : 'GENERATE FUNNEL'}</h1>
+        <PageTitle>{isEditing ? 'Edit funnel' : 'Generate funnel'}</PageTitle>
       </div>
 
       <form onSubmit={handleSubmit} className="rounded-xl border border-[#EFECE5] bg-white p-6 shadow-sm">
         <div className="space-y-6">
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <label className="space-y-2">
-              <span className="text-sm font-semibold text-gray-700">Customer Name <span className="text-red-500">*</span></span>
+              <span className="text-sm font-semibold text-gray-700">Customer name <span className="text-red-500">*</span></span>
               <select
                 name="customerName"
                 value={form.customerName}
                 onChange={handleChange}
                 className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               >
-                <option value="">Select Customer</option>
+                <option value="">Select customer</option>
                 {customers.map((customer) => (
                   <option key={customer._id} value={customer.companyName || customer.customerName || ''}>
                     {customer.companyName || customer.customerName || 'Unnamed Customer'}
@@ -267,14 +268,14 @@ export default function FunnelFormPage() {
             </label>
 
             <label className="space-y-2">
-              <span className="text-sm font-semibold text-gray-700">Contact Person <span className="text-red-500">*</span></span>
+              <span className="text-sm font-semibold text-gray-700">Contact person <span className="text-red-500">*</span></span>
               <select
                 name="contactPerson"
                 value={form.contactPerson}
                 onChange={handleChange}
                 className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               >
-                <option value="">Select Contact Person</option>
+                <option value="">Select contact person</option>
                 {(selectedCustomer?.contacts || []).filter((contact) => contact.name || contact.email).map((contact, index) => {
                   const contactName = contact.name || contact.email || ''
                   return <option key={`${contact.email || contactName}-${index}`} value={contactName}>{contactName}</option>
@@ -290,7 +291,7 @@ export default function FunnelFormPage() {
             </label>
 
             <label className="space-y-2">
-              <span className="text-sm font-semibold text-gray-700">Meeting Date <span className="text-red-500">*</span></span>
+              <span className="text-sm font-semibold text-gray-700">Meeting date <span className="text-red-500">*</span></span>
               <input
                 type="date"
                 name="meetingDate"
@@ -302,7 +303,7 @@ export default function FunnelFormPage() {
             </label>
 
             <label className="space-y-2 xl:col-span-1">
-              <span className="text-sm font-semibold text-gray-700">Details of Requirement <span className="text-red-500">*</span></span>
+              <span className="text-sm font-semibold text-gray-700">Details of requirement <span className="text-red-500">*</span></span>
               <input
                 name="detailsOfRequirement"
                 value={form.detailsOfRequirement}
@@ -482,7 +483,7 @@ export default function FunnelFormPage() {
             </label>
 
             <label className="space-y-2">
-              <span className="text-sm font-semibold text-gray-700">POC</span>
+              <span className="text-sm font-semibold text-gray-700">Poc</span>
               <select
                 name="poc"
                 value={form.poc}
@@ -499,7 +500,7 @@ export default function FunnelFormPage() {
 
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <label className="space-y-2">
-              <span className="text-sm font-semibold text-gray-700">Expected Date of Closure <span className="text-red-500">*</span></span>
+              <span className="text-sm font-semibold text-gray-700">Expected date of closure <span className="text-red-500">*</span></span>
               <input
                 type="date"
                 name="expectedDateOfClosure"
@@ -511,7 +512,7 @@ export default function FunnelFormPage() {
             </label>
 
             <label className="space-y-2">
-              <span className="text-sm font-semibold text-gray-700">Tag a Resource</span>
+              <span className="text-sm font-semibold text-gray-700">Tag a resource</span>
               <input
                 list="funnel-resource-options"
                 name="tagResource"

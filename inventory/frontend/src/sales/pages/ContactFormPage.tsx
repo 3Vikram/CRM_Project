@@ -6,6 +6,7 @@ import { ArrowLeft, Plus } from 'lucide-react'
 import { createContact, fetchContactById, fetchEmployeeBatchGroups, updateContact, type ContactPayload, type ContactRecord, type EmployeeBatchSummary } from '@/sales/lib/contactApi'
 import { getStoredAuth } from '@/sales/lib/auth'
 import { PHONE_ERROR_MESSAGE, isValidPhoneNumber, sanitizePhoneInput } from '@/sales/lib/phone'
+import { FieldError } from '@/sales/components/FieldError'
 
 type RequiredContactField = 'customerName' | 'contactName' | 'designation' | 'contactNumber' | 'email'
 type ContactFieldErrors = Partial<Record<RequiredContactField, string>>
@@ -77,6 +78,7 @@ export default function ContactFormPage() {
     if (!form.designation.trim()) nextFieldErrors.designation = 'Designation is required.'
     if (!form.contactNumber.trim()) nextFieldErrors.contactNumber = 'Phone Number is required.'
     if (!form.email.trim()) nextFieldErrors.email = 'Email Address is required.'
+    else if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) nextFieldErrors.email = 'Please enter a valid email address.'
 
     if (Object.keys(nextFieldErrors).length > 0) {
       setFieldErrors(nextFieldErrors)
@@ -115,7 +117,7 @@ export default function ContactFormPage() {
 
       <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
         <h1 className="crm-page-heading">{isEditing ? 'Edit Contact' : 'Add Contact'}</h1>
-        <form onSubmit={handleSubmit} className="crm-form space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="crm-form space-y-4">
           {submitError ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{submitError}</div> : null}
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block">
@@ -127,27 +129,27 @@ export default function ContactFormPage() {
                 className={`crm-input ${fieldErrors.customerName ? 'crm-input-invalid' : ''}`}
                 aria-invalid={Boolean(fieldErrors.customerName)}
               />
-              {fieldErrors.customerName ? <span className="mt-1 block text-xs text-red-500">{fieldErrors.customerName}</span> : null}
+              <FieldError message={fieldErrors.customerName} />
             </label>
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-slate-700">Contact Name <span className="required-asterisk">*</span></span>
               <input value={form.contactName} onChange={(event) => handleChange('contactName', event.target.value)} placeholder="Enter contact name" className={`crm-input ${fieldErrors.contactName ? 'crm-input-invalid' : ''}`} aria-invalid={Boolean(fieldErrors.contactName)} />
-              {fieldErrors.contactName ? <span className="mt-1 block text-xs text-red-500">{fieldErrors.contactName}</span> : null}
+              <FieldError message={fieldErrors.contactName} />
             </label>
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-slate-700">Designation <span className="required-asterisk">*</span></span>
               <input value={form.designation} onChange={(event) => handleChange('designation', event.target.value)} placeholder="Enter designation" className={`crm-input ${fieldErrors.designation ? 'crm-input-invalid' : ''}`} aria-invalid={Boolean(fieldErrors.designation)} />
-              {fieldErrors.designation ? <span className="mt-1 block text-xs text-red-500">{fieldErrors.designation}</span> : null}
+              <FieldError message={fieldErrors.designation} />
             </label>
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-slate-700">Phone Number <span className="required-asterisk">*</span></span>
               <input type="tel" value={form.contactNumber} onChange={(event) => handleChange('contactNumber', sanitizePhoneInput(event.target.value))} inputMode="numeric" maxLength={10} placeholder="Enter phone number" className={`crm-input ${fieldErrors.contactNumber ? 'crm-input-invalid' : ''}`} aria-invalid={Boolean(fieldErrors.contactNumber)} />
-              {fieldErrors.contactNumber ? <span className="mt-1 block text-xs text-red-500">{fieldErrors.contactNumber}</span> : null}
+              <FieldError message={fieldErrors.contactNumber} />
             </label>
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-slate-700">Email Address <span className="required-asterisk">*</span></span>
               <input type="email" value={form.email} onChange={(event) => handleChange('email', event.target.value)} placeholder="Enter email address" className={`crm-input ${fieldErrors.email ? 'crm-input-invalid' : ''}`} aria-invalid={Boolean(fieldErrors.email)} />
-              {fieldErrors.email ? <span className="mt-1 block text-xs text-red-500">{fieldErrors.email}</span> : null}
+              <FieldError message={fieldErrors.email} />
             </label>
             {!isEditing ? (
               <label className="block">

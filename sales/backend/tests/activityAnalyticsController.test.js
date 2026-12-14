@@ -86,7 +86,8 @@ test('activity analytics rejects invalid filters before querying records', async
   assert.match(res.body.message, /activity type/i);
 });
 
-test('activity analytics applies activity, employee, date and owner filters to database reads', async () => {
+test('activity analytics applies activity, employee, date and owner filters to database reads', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-18T12:00:00+05:30') });
   const originalFind = Activity.find;
   const capturedQueries = [];
   Activity.find = (query) => {
@@ -129,5 +130,6 @@ test('activity analytics applies activity, employee, date and owner filters to d
     assert.match(mainQueryText, /"createdById":"user-9"/);
   } finally {
     Activity.find = originalFind;
+    t.mock.timers.reset();
   }
 });

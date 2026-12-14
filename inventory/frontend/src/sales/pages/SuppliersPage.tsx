@@ -10,7 +10,7 @@ import { PermissionGate } from '@/sales/components/PermissionGate'
 import { ActionMenu } from '@/sales/components/ActionMenu'
 import { clearApiCache } from '@/sales/lib/apiCache'
 import { downloadExcelReport } from '@/lib/downloadExcelReport'
-import { PageFilters, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterValues } from '@/sales/components/PageFilters'
 
 const tableCellClass = 'px-6 py-3 border-r border-[#D1D5DB]'
 
@@ -21,6 +21,7 @@ export default function SuppliersPage() {
   const [knownProductOptions, setKnownProductOptions] = useState<string[]>([])
   const [knownCreatorOptions, setKnownCreatorOptions] = useState<string[]>([])
   const [searchQuery, setSearchQuery] = useState('')
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [productFilter, setProductFilter] = useState('all')
   const [createdByFilter, setCreatedByFilter] = useState('')
   const [page, setPage] = useState(1)
@@ -158,18 +159,7 @@ export default function SuppliersPage() {
               className="w-full rounded-lg border border-[#EFECE5] bg-white py-2 pl-9 pr-3 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
             />
           </div>
-          <PageFilters
-            fields={supplierFilterFields}
-            values={{ product: productFilter === 'all' ? '' : productFilter, createdBy: createdByFilter }}
-            onApply={(values: PageFilterValues) => {
-              setProductFilter(values.product || 'all')
-              setCreatedByFilter(values.createdBy || '')
-            }}
-            onClear={() => {
-              setProductFilter('all')
-              setCreatedByFilter('')
-            }}
-          />
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           <button onClick={handleDownloadReport} className="flex items-center gap-2 rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-[#E7E3DA]">
             <Download className="h-4 w-4" />
             Download Report
@@ -182,6 +172,21 @@ export default function SuppliersPage() {
           </PermissionGate>
         </div>
       </div>
+
+      <PageFilters
+        fields={supplierFilterFields}
+        values={{ product: productFilter === 'all' ? '' : productFilter, createdBy: createdByFilter }}
+        isOpen={isFilterPanelOpen}
+        onApply={(values: PageFilterValues) => {
+          setProductFilter(values.product || 'all')
+          setCreatedByFilter(values.createdBy || '')
+        }}
+        onClear={() => {
+          setProductFilter('all')
+          setCreatedByFilter('')
+        }}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
 
       {feedbackMessage ? (
         <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{feedbackMessage}</div>

@@ -61,6 +61,15 @@ export interface CustomerListResponse {
   };
 }
 
+export interface CustomerImportResult {
+  success: boolean;
+  message: string;
+  total: number;
+  imported: number;
+  failed: number;
+  errors: Array<{ row: number; message: string }>;
+}
+
 export interface CustomerSummary {
   total: number;
   active: number;
@@ -240,6 +249,22 @@ export async function createCustomer(payload: CustomerPayload, files: File[] = [
   }
   clearApiCache();
   return response.json();
+}
+
+export async function importCustomers(file: File): Promise<CustomerImportResult> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${API_BASE_URL}/customers/import`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: formData,
+  });
+  const result = await response.json().catch(() => ({})) as Partial<CustomerImportResult> & { message?: string };
+  if (!response.ok) {
+    throw new Error(result.message || 'Unable to import customers.');
+  }
+  clearApiCache();
+  return result as CustomerImportResult;
 }
 
 export async function updateCustomer(id: string, payload: CustomerPayload, files: File[] = []) {

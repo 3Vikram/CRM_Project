@@ -1,3 +1,4 @@
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Building2, Mail, Phone, CalendarDays, UserCircle2, Activity, StickyNote, BadgeCheck } from 'lucide-react';
@@ -50,7 +51,7 @@ export default function LeadDetailsPage() {
           <button onClick={() => navigate('/sales/leads')} className="mb-3 flex items-center gap-2 text-sm font-medium text-[#111827]">
             <ArrowLeft className="h-4 w-4" /> Back to Leads
           </button>
-          <h1 className="crm-page-heading">Lead Details</h1>
+          <PageTitle>Lead details</PageTitle>
           <p className="text-gray-600">Track the full journey of {lead.companyName}</p>
         </div>
         <div className={`rounded-full px-3 py-1 text-sm font-semibold ${statusColors[lead.leadStatus || 'New'] || 'bg-blue-100 text-blue-700'}`}>
@@ -87,7 +88,7 @@ export default function LeadDetailsPage() {
 
         <div className="space-y-6">
           <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
-            <h3 className="mb-4 text-lg font-serif font-semibold text-gray-900">Lead Score</h3>
+            <h3 className="mb-4 text-lg font-serif font-semibold text-gray-900">Lead score</h3>
             <div className="flex items-center gap-3">
               <div className="text-4xl font-bold text-gray-900">{lead.leadScore || 0}</div>
               <div className={`rounded-full px-3 py-1 text-sm font-semibold ${lead.leadScore && lead.leadScore > 80 ? 'bg-red-100 text-red-700' : lead.leadScore && lead.leadScore >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-700'}`}>
@@ -97,7 +98,7 @@ export default function LeadDetailsPage() {
             <p className="mt-3 text-sm text-gray-600">Priority: <span className="font-semibold text-gray-900">{lead.priority || 'Low'}</span></p>
           </div>
           <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
-            <h3 className="mb-4 text-lg font-serif font-semibold text-gray-900">Assigned User</h3>
+            <h3 className="mb-4 text-lg font-serif font-semibold text-gray-900">Assigned user</h3>
             <div className="flex items-center gap-3">
               <UserCircle2 className="h-6 w-6 text-[#111827]" />
               <div>

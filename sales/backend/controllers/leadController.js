@@ -153,11 +153,21 @@ exports.getLeads = async (req, res) => {
     const searchValue = regexFromSearch(search);
     if (searchValue) {
       query.$or = [
+        { leadId: searchValue },
+        { quotationId: searchValue },
+        { customerId: searchValue },
         { companyName: searchValue },
         { contactPerson: searchValue },
         { email: searchValue },
         { mobile: searchValue },
+        { assignedTo: searchValue },
+        { createdBy: searchValue },
+        { leadStatus: searchValue },
         { campaignName: searchValue },
+        { 'quotationDetails.stage': searchValue },
+        { 'quotationDetails.expectedClosure': searchValue },
+        { 'products.productName': searchValue },
+        { 'products.productDescription': searchValue },
       ];
     }
     if (status) query.leadStatus = status;
@@ -265,6 +275,24 @@ exports.updateLead = async (req, res) => {
     const payload = normalizeLeadPayload(req.body);
     const existing = await Lead.findById(req.params.id);
     if (!existing) return res.status(404).json({ success: false, message: 'Lead not found' });
+    const uploadedLineItems = Array.isArray(req.files) ? req.files : [];
+    if (Array.isArray(payload.products)) {
+      payload.products = payload.products.map((product) => {
+        if (!product || typeof product !== 'object') return product;
+        const { lineItemsUploadIndex, ...savedProduct } = product;
+        const fileIndex = Number(lineItemsUploadIndex);
+        const file = Number.isInteger(fileIndex) ? uploadedLineItems[fileIndex] : null;
+        return file
+          ? {
+              ...savedProduct,
+              lineItems: {
+                fileName: file.originalname,
+                filePath: `/uploads/${file.filename}`,
+              },
+            }
+          : savedProduct;
+      });
+    }
     const updated = setLeadMetadata({ ...existing.toObject(), ...payload });
     updated.timeline = existing.timeline || [];
     if (payload.leadStatus && payload.leadStatus !== existing.leadStatus) {

@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
@@ -100,12 +101,12 @@ export default function ContactFormPage() {
       </div>
 
       <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
-        <h1 className="crm-page-heading">{isEditing ? 'Edit Contact' : 'Add Contact'}</h1>
+        <PageTitle>{isEditing ? 'Edit contact' : 'Add contact'}</PageTitle>
         <form onSubmit={handleSubmit} className="space-y-4">
           {submitError ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{submitError}</div> : null}
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Customer Name <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Customer name <span className="required-asterisk">*</span></span>
               <input
                 value={form.customerName || ''}
                 onChange={(event) => handleChange('customerName', event.target.value)}
@@ -115,7 +116,7 @@ export default function ContactFormPage() {
               {fieldErrors.customerName ? <span className="mt-1 block text-xs text-red-500">{fieldErrors.customerName}</span> : null}
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Contact Name <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Contact name <span className="required-asterisk">*</span></span>
               <input value={form.contactName} onChange={(event) => handleChange('contactName', event.target.value)} placeholder="Contact Name" className={`w-full rounded-lg border ${fieldErrors.contactName ? 'border-red-500' : 'border-[#EFECE5]'} bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`} />
               {fieldErrors.contactName ? <span className="mt-1 block text-xs text-red-500">{fieldErrors.contactName}</span> : null}
             </label>
@@ -125,12 +126,12 @@ export default function ContactFormPage() {
               {fieldErrors.designation ? <span className="mt-1 block text-xs text-red-500">{fieldErrors.designation}</span> : null}
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Phone Number <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Phone number <span className="required-asterisk">*</span></span>
               <input value={form.contactNumber} onChange={(event) => handleChange('contactNumber', event.target.value)} placeholder="Phone Number" className={`w-full rounded-lg border ${fieldErrors.contactNumber ? 'border-red-500' : 'border-[#EFECE5]'} bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`} />
               {fieldErrors.contactNumber ? <span className="mt-1 block text-xs text-red-500">{fieldErrors.contactNumber}</span> : null}
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Email Address <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Email address <span className="required-asterisk">*</span></span>
               <input type="email" value={form.email} onChange={(event) => handleChange('email', event.target.value)} placeholder="Email Address" className={`w-full rounded-lg border ${fieldErrors.email ? 'border-red-500' : 'border-[#EFECE5]'} bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`} />
               {fieldErrors.email ? <span className="mt-1 block text-xs text-red-500">{fieldErrors.email}</span> : null}
             </label>

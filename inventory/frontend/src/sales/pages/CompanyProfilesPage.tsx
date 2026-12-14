@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { Plus, Search, Eye, Pencil, Trash2 } from 'lucide-react'
 import { deleteCompanyProfile, fetchCompanyProfiles, type CompanyProfileRecord } from '@/sales/lib/companyProfileApi'
 import { PermissionGate } from '@/sales/components/PermissionGate'
-import { PageFilters, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
 
 const PAGE_SIZE = 20
 
@@ -14,6 +14,7 @@ export default function CompanyProfilesPage() {
   const [profiles, setProfiles] = useState<CompanyProfileRecord[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [filters, setFilters] = useState<PageFilterValues>({})
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [page, setPage] = useState(1)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -106,12 +107,7 @@ export default function CompanyProfilesPage() {
               className="w-full rounded-lg border border-[#EFECE5] bg-white py-2 pl-9 pr-3 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
             />
           </div>
-          <PageFilters
-            fields={filterFields}
-            values={filters}
-            onApply={(values) => { setFilters(values); setPage(1) }}
-            onClear={() => { setFilters({}); setPage(1) }}
-          />
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           <PermissionGate moduleName="companyProfiles" action="create">
             <button onClick={() => navigate('/sales/company-profiles/new')} className="flex items-center gap-2 rounded-lg bg-[#111827] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1E293B]">
               <Plus className="h-4 w-4" />
@@ -120,6 +116,15 @@ export default function CompanyProfilesPage() {
           </PermissionGate>
         </div>
       </div>
+
+      <PageFilters
+        fields={filterFields}
+        values={filters}
+        isOpen={isFilterPanelOpen}
+        onApply={(values) => { setFilters(values); setPage(1) }}
+        onClear={() => { setFilters({}); setPage(1) }}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
 
       <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
         {error ? (

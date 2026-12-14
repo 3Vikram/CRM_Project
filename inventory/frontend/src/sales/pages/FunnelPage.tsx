@@ -7,17 +7,14 @@ import {
   ChevronRight,
   BarChart3,
   Check,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   BriefcaseBusiness,
   CheckCircle2,
   CircleDollarSign,
+  XCircle,
   Download,
   Pencil,
   X,
   FileText,
-  LayoutGrid,
   Plus,
   RefreshCw,
   Search,
@@ -30,7 +27,7 @@ import { fetchCustomers } from '@/sales/lib/customerApi'
 import { deleteLead, fetchLeadById, fetchLeads, updateLead, type LeadRecord } from '@/sales/lib/leadApi'
 import { downloadExcelReport } from '@/lib/downloadExcelReport'
 import { toExcelDate } from '@/sales/lib/excelFormat'
-import { PageFilters, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
 import { fetchOPFs, type OPFRecord } from '@/sales/lib/opfApi'
 import { hasPermission } from '@/sales/lib/permissions'
 import { clearApiCache } from '@/sales/lib/apiCache'
@@ -111,7 +108,47 @@ const formatCurrency = (value: number | null) => value === null
   ? '-'
   : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
 
+const getFunnelNumber = (row: LeadRecord) => {
+  const rawId = String(row.leadId || '')
+  const sequence = rawId.match(/(\d+)$/)?.[1]
+  if (!sequence) return rawId || row._id
+
+  const createdDate = row.createdDate ? new Date(row.createdDate) : new Date()
+  const validDate = Number.isNaN(createdDate.getTime()) ? new Date() : createdDate
+  const dateParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(validDate)
+  const year = Number(dateParts.find((part) => part.type === 'year')?.value)
+  const month = Number(dateParts.find((part) => part.type === 'month')?.value)
+  const startYear = month >= 4 ? year : year - 1
+  const financialYear = `${startYear}-${String(startYear + 1).slice(-2)}`
+
+  return `SIS/F/${financialYear}/${sequence.padStart(3, '0')}`
+}
+
 const getStage = (row: LeadRecord) => row.quotationDetails?.stage || row.leadStatus || 'New'
+type FunnelCardFilter = 'total' | 'open' | 'rfqPending' | 'closed' | 'opfOrWon' | 'lost' | 'revenue' | 'margin'
+
+const isOpenFunnel = (row: LeadRecord) =>
+  !['OPF', 'Won', 'Lost', 'Scrapped', 'Hold'].includes(getStage(row))
+  && !row.isConverted
+  && !row.isScrapped
+
+const isRFQPendingFunnel = (row: LeadRecord) => {
+  const stage = getStage(row)
+  return stage.toLowerCase().includes('rfq') || stage === 'Proposal Sent'
+}
+
+const isOpfOrWonFunnel = (row: LeadRecord, opfQuoteNumbers: Set<string | undefined>) => {
+  const stage = getStage(row)
+  const isWon = stage === 'Won' || (row.isConverted && !['Lost', 'Scrapped'].includes(stage))
+  return isWon || stage === 'OPF' || opfQuoteNumbers.has(row.quotationId?.trim())
+}
+
+const isLostFunnel = (row: LeadRecord) => ['Lost', 'Hold'].includes(getStage(row))
+
 const isFunnelRecord = (row: LeadRecord) => Boolean(
   row.quotationId
   || row.quotationDetails?.stage
@@ -155,7 +192,7 @@ const getAccountTypeByCompany = (companyName: string | undefined, customerMap: R
   return customerMap[companyName] || '-'
 }
 
-function SummaryCard({ label, value, icon: Icon, tone }: { label: string; value: string; icon: LucideIcon; tone: 'blue' | 'violet' | 'amber' | 'green' | 'teal' }) {
+function SummaryCard({ label, value, icon: Icon, tone, selected, onClick }: { label: string; value: string; icon: LucideIcon; tone: 'blue' | 'violet' | 'amber' | 'green' | 'teal'; selected: boolean; onClick: () => void }) {
   const tones = {
     blue: 'bg-blue-50 text-blue-700',
     violet: 'bg-violet-50 text-violet-700',
@@ -164,13 +201,13 @@ function SummaryCard({ label, value, icon: Icon, tone }: { label: string; value:
     teal: 'bg-teal-50 text-teal-700',
   }
   return (
-    <div className="flex min-h-[92px] flex-col justify-between rounded-xl border border-[#E7EAF0] bg-white p-2.5 shadow-[0_3px_12px_rgba(27,44,74,0.04)]">
+    <button type="button" aria-pressed={selected} onClick={onClick} className={`flex min-h-[76px] w-full cursor-pointer flex-col justify-between rounded-xl border bg-white p-1.5 text-left shadow-[0_3px_12px_rgba(27,44,74,0.04)] transition hover:border-[#B9C8DF] ${selected ? 'border-[#5272AB] ring-2 ring-[#DCE5F5]' : 'border-[#E7EAF0]'}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="text-sm font-semibold text-[#667085]">{label}</div>
         <span className={`rounded-lg p-1.5 ${tones[tone]}`}><Icon className="h-4 w-4" /></span>
       </div>
-      <div className="mt-1 text-2xl font-bold tracking-tight text-[#172B4D]">{value}</div>
-    </div>
+      <div className="text-2xl font-bold tracking-tight text-[#172B4D]">{value}</div>
+    </button>
   )
 }
 
@@ -186,6 +223,7 @@ export default function FunnelPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const selectedRecordId = searchParams.get('recordId')
+  const searchParam = searchParams.get('search') || ''
   const [funnels, setFunnels] = useState<LeadRecord[]>([])
   const [customers, setCustomers] = useState<Array<{ companyName?: string; customerName?: string; accountType?: string }>>([])
   const [opfs, setOpfs] = useState<OPFRecord[]>([])
@@ -197,12 +235,18 @@ export default function FunnelPage() {
   const [stageDraft, setStageDraft] = useState('')
   const [savingStageId, setSavingStageId] = useState<string | null>(null)
   const [filters, setFilters] = useState<PageFilterValues>({})
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [entriesPerPage, setEntriesPerPage] = useState(10)
   const [page, setPage] = useState(1)
   const [searchQuery, setSearchQuery] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
-  const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table')
+  const [activeCardFilter, setActiveCardFilter] = useState<FunnelCardFilter | null>(null)
   const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' }>({ key: 'createdDate', direction: 'desc' })
+
+  useEffect(() => {
+    setSearchQuery(searchParam)
+    setPage(1)
+  }, [searchParam])
 
   useEffect(() => {
     const loadPageData = async () => {
@@ -281,9 +325,34 @@ export default function FunnelPage() {
     { key: 'accountType', label: 'Account Type', type: 'select', options: filterOptions.accountTypeOptions },
   ]
 
+  const opfQuoteNumbers = useMemo(
+    () => new Set(opfs.map((opf) => opf.quotationId?.trim()).filter(Boolean)),
+    [opfs],
+  )
+
   const filteredFunnels = useMemo(() => {
     return funnels.filter((row) => {
-      if (selectedRecordId) return row._id === selectedRecordId || row.quotationId === selectedRecordId || row.leadId === selectedRecordId
+      const matchesCardFilter = () => {
+        switch (activeCardFilter) {
+          case 'open':
+            return isOpenFunnel(row)
+          case 'rfqPending':
+            return isRFQPendingFunnel(row)
+          case 'closed':
+            return isOpfOrWonFunnel(row, opfQuoteNumbers) || isLostFunnel(row)
+          case 'opfOrWon':
+            return isOpfOrWonFunnel(row, opfQuoteNumbers)
+          case 'lost':
+            return isLostFunnel(row)
+          default:
+            return true
+        }
+      }
+
+      if (selectedRecordId) {
+        return (row._id === selectedRecordId || row.quotationId === selectedRecordId || row.leadId === selectedRecordId)
+          && matchesCardFilter()
+      }
       if (filters.createdBy && (row.createdBy || 'System') !== filters.createdBy) return false
       if (filters.createdDate && getDateFilterValue(row.createdDate) !== filters.createdDate) return false
       if (filters.expectedClosure) {
@@ -294,15 +363,20 @@ export default function FunnelPage() {
       if (filters.stage && getStage(row) !== filters.stage) return false
       if (filters.sbu && row.quotationDetails?.sbu !== filters.sbu) return false
       if (filters.accountType && getAccountTypeByCompany(row.companyName, customerAccountMap) !== filters.accountType) return false
+      if (!matchesCardFilter()) return false
 
       if (!searchQuery.trim()) return true
 
       const search = searchQuery.trim().toLowerCase()
       return [
-        row.quotationId || row.leadId,
+        row.quotationId || getFunnelNumber(row),
+        row.customerId,
+        row.leadId,
         row.createdBy,
         row.companyName,
         row.contactPerson,
+        row.email,
+        row.mobile,
         row.assignedTo,
         row.remarks,
         getStage(row),
@@ -315,13 +389,13 @@ export default function FunnelPage() {
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(search))
     })
-  }, [funnels, selectedRecordId, filters, searchQuery, customerAccountMap])
+  }, [funnels, selectedRecordId, filters, searchQuery, customerAccountMap, activeCardFilter, opfQuoteNumbers])
 
   const sortedFunnels = useMemo(() => {
     const valueFor = (row: LeadRecord, key: string): string | number => {
       switch (key) {
         case 'funnel':
-          return row.leadId || row._id
+          return getFunnelNumber(row)
         case 'quote':
           return row.quotationId || ''
         case 'createdBy':
@@ -366,32 +440,31 @@ export default function FunnelPage() {
   const pageCount = Math.max(1, Math.ceil(sortedFunnels.length / entriesPerPage))
   const pageData = sortedFunnels.slice((page - 1) * entriesPerPage, page * entriesPerPage)
   const totals = useMemo(() => {
-    const stages = funnels.map(getStage)
-    const opfQuoteNumbers = new Set(opfs.map((opf) => opf.quotationId?.trim()).filter(Boolean))
-    const opfOrWon = funnels.filter((row) => {
-      const stage = getStage(row)
-      const isWon = stage === 'Won' || (row.isConverted && !['Lost', 'Scrapped'].includes(stage))
-      return isWon || stage === 'OPF' || opfQuoteNumbers.has(row.quotationId?.trim())
-    }).length
-    const lost = funnels.filter((row) => ['Lost', 'Hold'].includes(getStage(row))).length
+    const opfOrWon = funnels.filter((row) => isOpfOrWonFunnel(row, opfQuoteNumbers)).length
+    const lost = funnels.filter(isLostFunnel).length
     const revenue = funnels.reduce((sum, row) => sum + (getRevenue(row) ?? 0), 0)
     const margin = funnels.reduce((sum, row) => sum + (getMargin(row) ?? 0), 0)
     return {
       total: funnels.length,
-      open: funnels.filter((row) => !['OPF', 'Won', 'Lost', 'Scrapped', 'Hold'].includes(getStage(row)) && !row.isConverted && !row.isScrapped).length,
-      rfqPending: stages.filter((stage) => stage.toLowerCase().includes('rfq') || stage === 'Proposal Sent').length,
+      open: funnels.filter(isOpenFunnel).length,
+      rfqPending: funnels.filter(isRFQPendingFunnel).length,
       opfOrWon,
       lost,
       revenue,
       margin,
     }
-  }, [funnels, opfs])
+  }, [funnels, opfQuoteNumbers])
 
   const toggleSort = (key: string) => {
     setSort((current) => ({
       key,
       direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc',
     }))
+  }
+
+  const toggleCardFilter = (filter: FunnelCardFilter) => {
+    setActiveCardFilter((current) => current === filter ? null : filter)
+    setPage(1)
   }
 
   const saveStage = async (row: LeadRecord) => {
@@ -444,7 +517,7 @@ export default function FunnelPage() {
     const rows = sortedFunnels.map((row) => {
       const poFile = getPOFile(row, opfs)
       return [
-        String(row.leadId || row._id),
+        getFunnelNumber(row),
         String(row.quotationId || ''),
         row.createdBy || '',
         row.assignedTo || '',
@@ -496,15 +569,7 @@ export default function FunnelPage() {
           <button type="button" onClick={() => navigate('/sales/funnels/analytics')} className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-[#E4E8EF] bg-white px-3 text-sm font-medium text-[#344054] shadow-sm transition hover:bg-[#F7F9FC]">
             <BarChart3 className="h-4 w-4 text-[#5272AB]" /> Analytics
           </button>
-          <PageFilters
-            fields={filterFields}
-            values={filters}
-            onApply={(nextFilters) => { setFilters(nextFilters); setPage(1) }}
-            onClear={() => { setFilters({}); setPage(1) }}
-          />
-          <button type="button" onClick={() => setViewMode((mode) => mode === 'table' ? 'kanban' : 'table')} aria-pressed={viewMode === 'kanban'} className={`inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-medium shadow-sm transition ${viewMode === 'kanban' ? 'border-[#253B62] bg-[#253B62] text-white' : 'border-[#E4E8EF] bg-white text-[#344054] hover:bg-[#F7F9FC]'}`}>
-            <LayoutGrid className="h-4 w-4" /> {viewMode === 'kanban' ? 'Table View' : 'Kanban View'}
-          </button>
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           <button type="button" onClick={() => void downloadReport()} className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-[#E4E8EF] bg-white px-3 text-sm font-medium text-[#344054] shadow-sm transition hover:bg-[#F7F9FC]">
             <Download className="h-4 w-4" /> Download Report
           </button>
@@ -522,38 +587,49 @@ export default function FunnelPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <SummaryCard label="Total Funnels" value={totals.total.toLocaleString('en-IN')} icon={BriefcaseBusiness} tone="blue" />
-        <SummaryCard label="Open Funnels" value={totals.open.toLocaleString('en-IN')} icon={Users} tone="violet" />
-        <SummaryCard label="RFQ Pending" value={totals.rfqPending.toLocaleString('en-IN')} icon={FileText} tone="amber" />
-        <div className="flex min-h-[92px] flex-col justify-between rounded-xl border border-[#E7EAF0] bg-white p-2.5 shadow-[0_3px_12px_rgba(27,44,74,0.04)]">
+      <PageFilters
+        fields={filterFields}
+        values={filters}
+        isOpen={isFilterPanelOpen}
+        onApply={(nextFilters) => { setFilters(nextFilters); setPage(1) }}
+        onClear={() => { setFilters({}); setPage(1) }}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-7">
+        <SummaryCard label="Total Funnels" value={totals.total.toLocaleString('en-IN')} icon={BriefcaseBusiness} tone="blue" selected={activeCardFilter === 'total'} onClick={() => toggleCardFilter('total')} />
+        <SummaryCard label="Open Funnels" value={totals.open.toLocaleString('en-IN')} icon={Users} tone="violet" selected={activeCardFilter === 'open'} onClick={() => toggleCardFilter('open')} />
+        <SummaryCard label="RFQ Pending" value={totals.rfqPending.toLocaleString('en-IN')} icon={FileText} tone="amber" selected={activeCardFilter === 'rfqPending'} onClick={() => toggleCardFilter('rfqPending')} />
+        <div onClick={() => toggleCardFilter('closed')} className={`flex min-h-[76px] cursor-pointer flex-col justify-between rounded-xl border bg-white p-0.5 shadow-[0_3px_12px_rgba(27,44,74,0.04)] transition hover:border-[#B9C8DF] xl:col-span-2 ${activeCardFilter === 'closed' ? 'border-[#5272AB] ring-2 ring-[#DCE5F5]' : 'border-[#E7EAF0]'}`}>
           <div className="flex items-start justify-between">
             <div className="text-sm font-semibold text-[#667085]">Closed Funnel</div>
             <span className="rounded-lg bg-emerald-50 p-1.5 text-emerald-700"><CheckCircle2 className="h-4 w-4" /></span>
           </div>
-          <div className="mt-1 text-2xl font-bold tracking-tight text-[#172B4D]">{(totals.opfOrWon + totals.lost).toLocaleString('en-IN')}</div>
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#667085]">
-            <span>OPF / Won <strong className="ml-1 text-emerald-700">{totals.opfOrWon}</strong></span>
-            <span>Hold / Lost <strong className="ml-1 text-rose-700">{totals.lost}</strong></span>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" title="Click to filter by OPF / Won" aria-pressed={activeCardFilter === 'opfOrWon'} onClick={(event) => { event.stopPropagation(); toggleCardFilter('opfOrWon') }} className={`flex min-w-0 cursor-pointer items-center justify-between gap-1 rounded-lg border px-2 py-0 text-left transition hover:bg-emerald-100 ${activeCardFilter === 'opfOrWon' ? 'border-emerald-500 bg-emerald-100 ring-2 ring-emerald-200' : 'border-emerald-200 bg-emerald-50'}`}>
+              <span className="min-w-0">
+                <span className="block whitespace-nowrap text-[9px] font-bold uppercase leading-3 text-emerald-700">OPF / WON</span>
+                <span className="block text-2xl font-bold leading-7 text-[#172B4D]">{totals.opfOrWon}</span>
+              </span>
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+            </button>
+            <button type="button" title="Click to filter by Hold / Lost" aria-pressed={activeCardFilter === 'lost'} onClick={(event) => { event.stopPropagation(); toggleCardFilter('lost') }} className={`flex min-w-0 cursor-pointer items-center justify-between gap-1 rounded-lg border px-2 py-0 text-left transition hover:bg-rose-100 ${activeCardFilter === 'lost' ? 'border-rose-500 bg-rose-100 ring-2 ring-rose-200' : 'border-rose-200 bg-rose-50'}`}>
+              <span className="min-w-0">
+                <span className="block whitespace-nowrap text-[9px] font-bold uppercase leading-3 text-rose-700">HOLD / LOST</span>
+                <span className="block text-2xl font-bold leading-7 text-[#172B4D]">{totals.lost}</span>
+              </span>
+              <XCircle className="h-4 w-4 shrink-0 text-rose-700" />
+            </button>
           </div>
         </div>
-        <SummaryCard label="Total Revenue" value={formatCurrency(totals.revenue)} icon={CircleDollarSign} tone="green" />
-      </div>
-      <div className="w-full">
-        <div className="flex min-h-[82px] items-center justify-between gap-4 rounded-xl border border-[#E7EAF0] bg-white px-4 py-3 shadow-[0_3px_12px_rgba(27,44,74,0.04)]">
-          <div>
-            <div className="text-base font-semibold text-[#667085]">Total Margin</div>
-            <div className="mt-1 text-2xl font-bold tracking-tight text-[#172B4D]">{formatCurrency(totals.margin)}</div>
-          </div>
-          <span className="rounded-lg bg-teal-50 p-1.5 text-teal-700"><CircleDollarSign className="h-4 w-4" /></span>
-        </div>
+        <SummaryCard label="Total Revenue" value={formatCurrency(totals.revenue)} icon={CircleDollarSign} tone="green" selected={activeCardFilter === 'revenue'} onClick={() => toggleCardFilter('revenue')} />
+        <SummaryCard label="Total Margin" value={formatCurrency(totals.margin)} icon={CircleDollarSign} tone="teal" selected={activeCardFilter === 'margin'} onClick={() => toggleCardFilter('margin')} />
       </div>
 
       <div className="rounded-xl border border-[#E7EAF0] bg-white shadow-[0_4px_18px_rgba(27,44,74,0.045)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EDF0F4] px-4 py-3 sm:px-5">
           <div>
-            <h2 className="text-base font-semibold text-[#23324A]">Funnel Records</h2>
-            <p className="mt-0.5 text-xs text-[#778196]">Showing {filteredFunnels.length.toLocaleString('en-IN')} matching records</p>
+            <h2 className="text-base font-semibold text-[#23324A]">Funnel Master</h2>
           </div>
           <label className="flex items-center gap-2 text-xs font-medium text-[#667085]">
             Show entries
@@ -563,8 +639,7 @@ export default function FunnelPage() {
           </label>
         </div>
 
-        {viewMode === 'table' ? (
-          <div className="overflow-x-auto rounded-b-xl">
+        <div className="overflow-x-auto rounded-b-xl">
             <table className="min-w-[1800px] w-full border-collapse text-left text-[12px] text-[#39465B]">
               <thead className="bg-[#F6F8FB] text-[11px] font-semibold uppercase tracking-wide text-[#667085]">
                 <tr>
@@ -580,7 +655,6 @@ export default function FunnelPage() {
                         ? label
                         : <button type="button" onClick={() => toggleSort(key)} className="inline-flex items-center gap-1 whitespace-nowrap hover:text-[#29446F]">
                           {label}
-                          {sort.key !== key ? <ArrowUpDown className="h-3 w-3 opacity-50" /> : sort.direction === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
                         </button>}
                     </th>
                   ))}
@@ -597,7 +671,7 @@ export default function FunnelPage() {
                   return (
                     <tr key={row._id} className="border-t border-[#EEF1F5] transition hover:bg-[#FAFBFD]">
                       <td className="sticky left-0 z-[1] bg-white px-3 py-2.5"><ActionMenu moduleName="funnels" onView={() => navigate(`/sales/quotations/view/${row._id}`)} onEdit={() => navigate(`/sales/funnels/edit/${row._id}`)} onDelete={() => setPendingDeleteId(row._id)} /></td>
-                      <td className="whitespace-nowrap px-3 py-2.5 font-medium text-[#29446F]">{row.leadId || row._id}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-medium text-[#29446F]">{getFunnelNumber(row)}</td>
                       <td className="whitespace-nowrap px-3 py-2.5">{row.quotationId || '-'}</td>
                       <td className="whitespace-nowrap px-3 py-2.5">{row.createdBy || 'System'}</td>
                       <td className="whitespace-nowrap px-3 py-2.5">{row.assignedTo || '-'}</td>
@@ -670,34 +744,6 @@ export default function FunnelPage() {
               </tbody>
             </table>
           </div>
-        ) : (
-          <div className="flex gap-4 overflow-x-auto p-4">
-            {filterOptions.stageOptions.map((stage) => {
-              const stageFunnels = sortedFunnels.filter((row) => getStage(row) === stage)
-              return (
-                <section key={stage} className="w-[270px] shrink-0 rounded-xl bg-[#F6F8FB] p-3">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-[#344054]">{stage}</h3>
-                    <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-[#667085]">{stageFunnels.length}</span>
-                  </div>
-                  <div className="space-y-2">
-                    {stageFunnels.map((row) => (
-                      <button key={row._id} type="button" onClick={() => navigate(`/sales/funnels/edit/${row._id}`)} className="block w-full rounded-lg border border-[#E7EAF0] bg-white p-3 text-left shadow-sm transition hover:border-[#B9C8DF] hover:shadow">
-                        <div className="truncate text-sm font-semibold text-[#263650]">{row.companyName || 'Company not recorded'}</div>
-                        <div className="mt-1 truncate text-xs text-[#7A8495]">{row.quotationId || row.leadId || row._id}</div>
-                        <div className="mt-3 flex items-center justify-between gap-2 text-xs">
-                          <span className="truncate text-[#667085]">{row.assignedTo || 'Unassigned'}</span>
-                          <span className="shrink-0 font-semibold text-[#29446F]">{formatCurrency(getRevenue(row))}</span>
-                        </div>
-                      </button>
-                    ))}
-                    {stageFunnels.length === 0 ? <p className="rounded-lg border border-dashed border-[#D8DEE8] px-3 py-5 text-center text-xs text-[#98A1B1]">No funnels in this stage</p> : null}
-                  </div>
-                </section>
-              )
-            })}
-          </div>
-        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EDF0F4] px-4 py-3 text-xs text-[#667085] sm:px-5">
           <div>Showing {pageData.length ? (page - 1) * entriesPerPage + 1 : 0}–{Math.min(page * entriesPerPage, sortedFunnels.length)} of {sortedFunnels.length.toLocaleString('en-IN')} entries</div>

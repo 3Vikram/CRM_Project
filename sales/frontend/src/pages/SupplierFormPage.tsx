@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Accordion, AccordionSummary, AccordionDetails } from '@mui/material'
@@ -185,23 +186,23 @@ export default function SupplierFormPage() {
       </div>
 
       <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
-        <h1 className="crm-page-heading">{isEditing ? 'Edit Supplier' : 'INPUT SUPPLIER DETAILS'}</h1>
+        <PageTitle>{isEditing ? 'Edit supplier' : 'Add supplier'}</PageTitle>
         <form onSubmit={handleSubmit} className="space-y-4">
           {submitError ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{submitError}</div> : null}
           {submitSuccess ? <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{submitSuccess}</div> : null}
 
           <Accordion expanded={expanded === 'company'} onChange={() => setExpanded(expanded === 'company' ? '' : 'company')} className={panelClass}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <span className="text-sm font-semibold text-slate-700">1. Company Information</span>
+              <span className="sales-section-heading text-sm font-semibold text-slate-700">1. Company information</span>
             </AccordionSummary>
             <AccordionDetails>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Supplier Name <span className="required-asterisk">*</span></span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Supplier name <span className="required-asterisk">*</span></span>
                   <input value={form.supplierName} onChange={(event) => handleChange('supplierName', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">GST Number</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">GST number</span>
                   <input value={form.gstNumber} onChange={(event) => handleChange('gstNumber', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
@@ -212,14 +213,14 @@ export default function SupplierFormPage() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Payment Terms <span className="required-asterisk">*</span></span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Payment terms <span className="required-asterisk">*</span></span>
                   <select value={form.paymentTerms} onChange={(event) => handleChange('paymentTerms', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]">
                     <option value="">Select payment terms</option>
                     {paymentTermsOptions.map((option) => <option key={option} value={option}>{option}</option>)}
                   </select>
                 </label>
                 <label className="block md:col-span-2">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Address Line 1 <span className="required-asterisk">*</span></span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Address line 1 <span className="required-asterisk">*</span></span>
                   <input value={form.addressLine1} onChange={(event) => handleChange('addressLine1', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
@@ -241,7 +242,7 @@ export default function SupplierFormPage() {
                   <input value={form.city} onChange={(event) => handleChange('city', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Pin Code</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Pin code</span>
                   <input value={form.pinCode} onChange={(event) => handleChange('pinCode', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
               </div>
@@ -250,36 +251,36 @@ export default function SupplierFormPage() {
 
           <Accordion expanded={expanded === 'bank'} onChange={() => setExpanded(expanded === 'bank' ? '' : 'bank')} className={panelClass}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <span className="text-sm font-semibold text-slate-700">2. Bank Details</span>
+              <span className="sales-section-heading text-sm font-semibold text-slate-700">2. Bank details</span>
             </AccordionSummary>
             <AccordionDetails>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Bank Name</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Bank name</span>
                   <input value={form.bankName} onChange={(event) => handleChange('bankName', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Bank Address</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Bank address</span>
                   <input value={form.bankAddress} onChange={(event) => handleChange('bankAddress', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Account Holder</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Account holder</span>
                   <input value={form.accountHolder} onChange={(event) => handleChange('accountHolder', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Account Number</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Account number</span>
                   <input value={form.accountNumber} onChange={(event) => handleChange('accountNumber', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">IFSC Code</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Ifsc code</span>
                   <input value={form.ifscCode} onChange={(event) => handleChange('ifscCode', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Login Email ID</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Login email ID</span>
                   <input value={form.loginEmailId} onChange={(event) => handleChange('loginEmailId', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Login Password</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Login password</span>
                   <input type="password" value={form.loginPassword} onChange={(event) => handleChange('loginPassword', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
               </div>
@@ -288,12 +289,12 @@ export default function SupplierFormPage() {
 
           <Accordion expanded={expanded === 'contact'} onChange={() => setExpanded(expanded === 'contact' ? '' : 'contact')} className={panelClass}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <span className="text-sm font-semibold text-slate-700">3. Contact Information</span>
+              <span className="sales-section-heading text-sm font-semibold text-slate-700">3. Contact information</span>
             </AccordionSummary>
             <AccordionDetails>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Contact Type</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Contact type</span>
                   <select value={form.contactType} onChange={(event) => handleChange('contactType', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]">
                     <option value="">Select contact type</option>
                     {contactTypeOptions.map((option) => <option key={option} value={option}>{option}</option>)}
@@ -312,7 +313,7 @@ export default function SupplierFormPage() {
                   <input value={form.emailId} onChange={(event) => handleChange('emailId', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Contact Number</span>
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Contact number</span>
                   <input value={form.contactNumber} onChange={(event) => handleChange('contactNumber', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">

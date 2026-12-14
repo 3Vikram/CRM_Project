@@ -46,7 +46,7 @@ export function LeadDetailsDrawer({ lead, isOpen, onClose }: LeadDetailsDrawerPr
         aria-label="Lead details"
       >
         <div className="flex items-center justify-between border-b border-[#EFECE5] bg-[#FAF8F2] px-5 py-4">
-          <h2 className="text-lg font-semibold text-gray-900">Lead Details</h2>
+          <h2 className="text-lg font-semibold text-gray-900">Lead details</h2>
           <button type="button" onClick={onClose} className="rounded p-2 text-gray-600 hover:bg-white" aria-label="Close lead details">
             <X className="h-5 w-5" />
           </button>

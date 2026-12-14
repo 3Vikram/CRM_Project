@@ -9,7 +9,7 @@ import { deleteCampaign, getCampaigns, MailCampaignRecord } from '@/sales/lib/ma
 import { PermissionGate } from '@/sales/components/PermissionGate'
 import { ActionMenu } from '@/sales/components/ActionMenu'
 import { downloadExcelReport } from '@/lib/downloadExcelReport'
-import { PageFilters, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterValues } from '@/sales/components/PageFilters'
 
 type CampaignStatus = 'Draft' | 'Scheduled' | 'Sent'
 
@@ -18,6 +18,7 @@ export default function MailCampaignPage({ statusFilter }: { statusFilter?: Camp
   const location = useLocation()
   const [campaigns, setCampaigns] = useState<MailCampaignRecord[]>([])
   const [search, setSearch] = useState('')
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [campaignFilters, setCampaignFilters] = useState<PageFilterValues>({})
@@ -210,18 +211,7 @@ export default function MailCampaignPage({ statusFilter }: { statusFilter?: Camp
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} className="w-full rounded-lg border border-[#EFECE5] bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#CEC9BD]" placeholder="Search campaign" aria-label="Search campaign" />
           </label>
-          <PageFilters
-            fields={campaignFilterFields}
-            values={campaignFilters}
-            onApply={(values) => {
-              setCampaignFilters(values)
-              setPage(1)
-            }}
-            onClear={() => {
-              setCampaignFilters({})
-              setPage(1)
-            }}
-          />
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           <button type="button" onClick={() => void handleDownloadReport()} disabled={isDownloading} className="flex items-center gap-2 rounded-lg border border-[#EFECE5] bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm disabled:opacity-60">
             <Download className="h-4 w-4" />
             {isDownloading ? 'Downloading...' : 'Download Report'}
@@ -231,6 +221,21 @@ export default function MailCampaignPage({ statusFilter }: { statusFilter?: Camp
           </PermissionGate>
         </div>
       </div>
+
+      <PageFilters
+        fields={campaignFilterFields}
+        values={campaignFilters}
+        isOpen={isFilterPanelOpen}
+        onApply={(values) => {
+          setCampaignFilters(values)
+          setPage(1)
+        }}
+        onClear={() => {
+          setCampaignFilters({})
+          setPage(1)
+        }}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
 
       {!statusFilter ? (
         <div className="grid gap-6 md:grid-cols-3">

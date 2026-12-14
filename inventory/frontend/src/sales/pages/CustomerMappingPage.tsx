@@ -12,7 +12,7 @@ import {
   type MappingCustomer,
   type MappingEmployee,
 } from '@/sales/lib/customerMappingApi'
-import { PageFilters, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterValues } from '@/sales/components/PageFilters'
 import { ActionMenu } from '@/sales/components/ActionMenu'
 
 const tableCellClass = 'px-4 py-3 border-r border-[#D1D5DB]'
@@ -24,6 +24,7 @@ export default function CustomerMappingPage() {
   const [search, setSearch] = useState('')
   const [assignment, setAssignment] = useState('all')
   const [employeeId, setEmployeeId] = useState('')
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(10)
   const [total, setTotal] = useState(0)
@@ -120,20 +121,23 @@ export default function CustomerMappingPage() {
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search customer" className="w-full rounded-lg border border-[#EFECE5] py-2 pl-9 pr-3 text-sm outline-none focus:border-[#111827]" aria-label="Search customer" />
           </label>
-          <PageFilters
-            fields={mappingFilterFields}
-            values={{ assignment: assignment === 'all' ? '' : assignment, employeeId }}
-            onApply={(values: PageFilterValues) => {
-              setAssignment(values.assignment || 'all')
-              setEmployeeId(values.employeeId || '')
-            }}
-            onClear={() => {
-              setAssignment('all')
-              setEmployeeId('')
-            }}
-          />
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
         </div>
       </div>
+      <PageFilters
+        fields={mappingFilterFields}
+        values={{ assignment: assignment === 'all' ? '' : assignment, employeeId }}
+        isOpen={isFilterPanelOpen}
+        onApply={(values: PageFilterValues) => {
+          setAssignment(values.assignment || 'all')
+          setEmployeeId(values.employeeId || '')
+        }}
+        onClear={() => {
+          setAssignment('all')
+          setEmployeeId('')
+        }}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
       {message && (
         <div className={`flex items-center justify-between rounded-lg px-4 py-3 text-sm ${message.type === 'success' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
           <span>{message.text}</span>

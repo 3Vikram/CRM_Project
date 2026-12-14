@@ -1,10 +1,11 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Modal } from '@/components/modal'
 import { Toast } from '@/components/toast'
-import { deleteCustomer, fetchCustomers, type CustomerApiRecord } from '@/lib/customerApi'
+import { deleteCustomer, fetchCustomers, type CustomerApiRecord, type CustomerImportResult } from '@/lib/customerApi'
 import { PermissionGate } from '@/components/PermissionGate'
 import {
   Search,
@@ -48,6 +49,7 @@ const tableCellClass = 'px-6 py-3 border-r border-[#D1D5DB]'
 
 export default function CustomersPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [customers, setCustomers] = useState<Customer[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [createdByFilter, setCreatedByFilter] = useState('all')
@@ -66,6 +68,7 @@ export default function CustomersPage() {
   const [showToast, setShowToast] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
   const [toastType, setToastType] = useState<'success' | 'error' | 'info'>('success')
+  const [uploadFeedback, setUploadFeedback] = useState<CustomerImportResult | null>(null)
   const customerCacheRef = useRef<Map<string, { data: Customer[]; totalPages: number; totalCount: number }>>(new Map())
 
   const notify = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
@@ -73,6 +76,13 @@ export default function CustomersPage() {
     setToastType(type)
     setShowToast(true)
   }, [])
+
+  useEffect(() => {
+    const state = location.state as { customerUploadSummary?: CustomerImportResult } | null
+    if (!state?.customerUploadSummary) return
+    setUploadFeedback(state.customerUploadSummary)
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.pathname, location.state, navigate])
 
   const loadCustomers = useCallback(async (
     nextPage: number,
@@ -192,7 +202,7 @@ export default function CustomersPage() {
     ])
 
     const csv = [
-      ['Customer Name', 'Contact Name', 'Email', 'Phone', 'Status', 'Account Type', 'Created By', 'Created Date'],
+      ['Customer name', 'Contact name', 'Email', 'Phone', 'Status', 'Account type', 'Created by', 'Created date'],
       ...rows,
     ]
       .map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(','))
@@ -211,9 +221,9 @@ export default function CustomersPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="crm-page-heading">
-            Customer List
-          </h1>
+          <PageTitle>
+            Customers
+          </PageTitle>
           <p className="text-gray-600">
             {/* Manage customer accounts and contacts in one place. */}
           </p>
@@ -248,10 +258,31 @@ export default function CustomersPage() {
         </div>
       </div>
 
+      {uploadFeedback ? (
+        <section className={`rounded-lg border px-4 py-3 text-sm ${uploadFeedback.failed ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-green-200 bg-green-50 text-green-800'}`} role="status">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold">
+                Customer upload complete: {uploadFeedback.imported} imported, {uploadFeedback.failed} failed.
+              </p>
+              {uploadFeedback.errors.length ? (
+                <ul className="mt-2 list-inside list-disc space-y-1">
+                  {uploadFeedback.errors.slice(0, 10).map((error, index) => (
+                    <li key={`${error.row}-${index}`}>Row {error.row}: {error.message}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {uploadFeedback.errors.length > 10 ? <p className="mt-1">And {uploadFeedback.errors.length - 10} more row errors.</p> : null}
+            </div>
+            <button type="button" onClick={() => setUploadFeedback(null)} className="text-sm font-medium underline">Dismiss</button>
+          </div>
+        </section>
+      ) : null}
+
       <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
         <div className="flex flex-wrap gap-3">
           <label className="min-w-[160px] flex-1">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Created By</span>
+            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Created by</span>
             <select className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" value={createdByFilter} onChange={(event) => setCreatedByFilter(event.target.value)}>
               <option value="all">All</option>
               {createdByOptions.map((option) => (
@@ -261,14 +292,14 @@ export default function CustomersPage() {
           </label>
 
           <label className="min-w-[160px] flex-1">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Created Date</span>
+            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Created date</span>
             <select className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" value={createdDateFilter} onChange={(event) => setCreatedDateFilter(event.target.value)}>
               <option value="all">All</option>
               <option value="today">Today</option>
               <option value="yesterday">Yesterday</option>
-              <option value="last7days">Last 7 Days</option>
-              <option value="last30days">Last 30 Days</option>
-              <option value="thismonth">This Month</option>
+              <option value="last7days">Last 7 days</option>
+              <option value="last30days">Last 30 days</option>
+              <option value="thismonth">This month</option>
             </select>
           </label>
 
@@ -282,7 +313,7 @@ export default function CustomersPage() {
           </label>
 
           <label className="min-w-[160px] flex-1">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Account Type</span>
+            <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-500">Account type</span>
             <select className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" value={accountTypeFilter} onChange={(event) => setAccountTypeFilter(event.target.value)}>
               <option value="all">All</option>
               {accountTypeOptions.map((option) => (
@@ -305,12 +336,12 @@ export default function CustomersPage() {
                 <thead>
                   <tr className="border-b border-[#EFECE5] bg-[#F2EFE8]">
                     <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Customer ID</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Created By</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Customer Name</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact Name</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact Email</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact Number</th>
-                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Account Type</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Created by</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Customer name</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact name</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact email</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Contact number</th>
+                    <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Account type</th>
                     <th className={tableCellClass + ' text-left text-xs font-semibold uppercase tracking-wider text-gray-600'}>Action</th>
                   </tr>
                 </thead>
@@ -405,7 +436,7 @@ export default function CustomersPage() {
       <Modal
         isOpen={!!pendingDeleteCustomer}
         onClose={() => !isDeleting && setPendingDeleteCustomer(null)}
-        title="Delete Customer"
+        title="Delete customer"
         footer={(
           <div className="flex justify-end gap-3">
             <button type="button" onClick={() => setPendingDeleteCustomer(null)} disabled={isDeleting} className="rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2 text-sm font-medium text-gray-700 disabled:opacity-50">

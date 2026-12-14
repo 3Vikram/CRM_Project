@@ -1,11 +1,11 @@
 'use client'
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Modal } from '@/sales/components/modal'
 import { Toast } from '@/sales/components/toast'
-import { PageFilters, type PageFilterValues } from '@/sales/components/PageFilters'
-import { deleteCustomer, fetchCustomerSummary, fetchCustomers, type CustomerApiRecord, type CustomerSummary } from '@/sales/lib/customerApi'
+import { PageFilters, PageFiltersToggle, type PageFilterValues } from '@/sales/components/PageFilters'
+import { deleteCustomer, fetchCustomerById, fetchCustomerSummary, fetchCustomers, type CustomerApiRecord, type CustomerImportResult, type CustomerSummary } from '@/sales/lib/customerApi'
 import { PermissionGate } from '@/sales/components/PermissionGate'
 import { ActionMenu } from '@/sales/components/ActionMenu'
 import { downloadExcelReport } from '@/lib/downloadExcelReport'
@@ -59,9 +59,14 @@ const tableCellClass = 'px-6 py-3 border-r border-[#D1D5DB]'
 
 export default function CustomersPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
+  const searchParam = searchParams.get('search') || ''
+  const selectedRecordId = searchParams.get('recordId')
   const [customers, setCustomers] = useState<Customer[]>([])
   const [summary, setSummary] = useState<CustomerSummary>({ total: 0, active: 0, inactive: 0, newThisMonth: 0 })
   const [searchQuery, setSearchQuery] = useState('')
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [createdByFilter, setCreatedByFilter] = useState('all')
   const [createdDateFilter, setCreatedDateFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -78,6 +83,7 @@ export default function CustomersPage() {
   const [showToast, setShowToast] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
   const [toastType, setToastType] = useState<'success' | 'error' | 'info'>('success')
+  const [uploadFeedback, setUploadFeedback] = useState<CustomerImportResult | null>(null)
   const customerCacheRef = useRef<Map<string, { data: Customer[]; totalPages: number; totalCount: number }>>(new Map())
 
   const notify = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
@@ -85,6 +91,30 @@ export default function CustomersPage() {
     setToastType(type)
     setShowToast(true)
   }, [])
+
+  useEffect(() => {
+    const state = location.state as { customerUploadSummary?: CustomerImportResult } | null
+    if (!state?.customerUploadSummary) return
+    setUploadFeedback(state.customerUploadSummary)
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.pathname, location.state, navigate])
+
+  useEffect(() => {
+    setSearchQuery(searchParam)
+  }, [searchParam])
+
+  useEffect(() => {
+    if (!selectedRecordId) return
+    let cancelled = false
+    void fetchCustomerById(selectedRecordId)
+      .then((response) => {
+        if (!cancelled && response?.data) setSelectedCustomer(mapApiCustomer(response.data as CustomerApiRecord))
+      })
+      .catch((error) => {
+        if (!cancelled) notify(error instanceof Error ? error.message : 'Failed to load customer details', 'error')
+      })
+    return () => { cancelled = true }
+  }, [selectedRecordId, notify])
 
   const loadCustomers = useCallback(async (
     nextPage: number,
@@ -283,7 +313,7 @@ export default function CustomersPage() {
           <button type="button" onClick={() => navigate('/sales/customers/analytics')} className="inline-flex items-center gap-2 rounded-lg border border-[#E8EAF0] bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">
             <BarChart3 className="h-4 w-4 text-blue-600" /> Analytics
           </button>
-          <PageFilters fields={customerFilterFields} values={customerFilterValues} onApply={applyCustomerFilters} onClear={() => applyCustomerFilters({})} />
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           <button type="button" onClick={() => void handleDownloadReport()} className="inline-flex items-center gap-2 rounded-lg border border-[#E8EAF0] bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">
             <Download className="h-4 w-4" /> Download Report
           </button>
@@ -294,6 +324,36 @@ export default function CustomersPage() {
           </PermissionGate>
         </div>
       </div>
+
+      <PageFilters
+        fields={customerFilterFields}
+        values={customerFilterValues}
+        isOpen={isFilterPanelOpen}
+        onApply={applyCustomerFilters}
+        onClear={() => applyCustomerFilters({})}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
+
+      {uploadFeedback ? (
+        <section className={`rounded-lg border px-4 py-3 text-sm ${uploadFeedback.failed ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-green-200 bg-green-50 text-green-800'}`} role="status">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold">
+                Customer upload complete: {uploadFeedback.imported} imported, {uploadFeedback.failed} failed.
+              </p>
+              {uploadFeedback.errors.length ? (
+                <ul className="mt-2 list-inside list-disc space-y-1">
+                  {uploadFeedback.errors.slice(0, 10).map((error, index) => (
+                    <li key={`${error.row}-${index}`}>Row {error.row}: {error.message}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {uploadFeedback.errors.length > 10 ? <p className="mt-1">And {uploadFeedback.errors.length - 10} more row errors.</p> : null}
+            </div>
+            <button type="button" onClick={() => setUploadFeedback(null)} className="text-sm font-medium underline">Dismiss</button>
+          </div>
+        </section>
+      ) : null}
 
       <section
         className="grid w-full grid-cols-2 gap-3"

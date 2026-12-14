@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ActionMenu } from '@/sales/components/ActionMenu'
 import { fetchOPFs, type OPFRecord } from '@/sales/lib/opfApi'
-import { PageFilters, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 type RenewalOPFRecord = OPFRecord & { revenue?: number | string; margin?: number | string; updatedAt?: string }
@@ -66,6 +66,7 @@ export default function RenewalsPage() {
   const [error, setError] = useState('')
   const [todayKey, setTodayKey] = useState(() => new Date().toDateString())
   const [filters, setFilters] = useState<PageFilterValues>({})
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc')
 
   const loadRenewals = useCallback(async () => {
@@ -142,12 +143,7 @@ export default function RenewalsPage() {
           <p className="mt-1 text-sm text-slate-500">{eligibleRenewals.length} unresolved renewal{eligibleRenewals.length === 1 ? '' : 's'} in the 90-day window, including overdue items</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <PageFilters
-            fields={filterFields}
-            values={filters}
-            onApply={setFilters}
-            onClear={() => setFilters({})}
-          />
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           {selectedRecordId ? (
             <button type="button" onClick={() => { const next = new URLSearchParams(searchParams); next.delete('recordId'); setSearchParams(next) }} className="rounded-lg border border-[#EFECE5] bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-[#F2EFE8]">
               Show all renewals
@@ -158,6 +154,15 @@ export default function RenewalsPage() {
           </button>
         </div>
       </div>
+
+      <PageFilters
+        fields={filterFields}
+        values={filters}
+        isOpen={isFilterPanelOpen}
+        onApply={setFilters}
+        onClear={() => setFilters({})}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
 
       <div className="overflow-x-auto rounded-lg border border-[#EFECE5] bg-white shadow-sm">
         {error ? <div className="m-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}

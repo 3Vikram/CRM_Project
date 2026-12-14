@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRightLeft, Building2, Building, Plus } from 'lucide-react'
 import { PermissionGate } from '@/components/PermissionGate'
@@ -25,7 +26,7 @@ export default function QuotationTypeSelectPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="crm-page-heading">Quotation</h1>
+        <PageTitle>Quotation</PageTitle>
         <PermissionGate moduleName="quotations" action="create">
           <button type="button" onClick={() => navigate('/sales/quotations/new/rent')} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#111827] px-4 text-sm font-medium text-white transition hover:bg-[#1E293B]">
             <Plus className="h-4 w-4" /> ADD NEW

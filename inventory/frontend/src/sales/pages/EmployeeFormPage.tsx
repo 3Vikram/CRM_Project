@@ -6,6 +6,7 @@ import { SearchableSelect } from "@/sales/components/SearchableSelect";
 import { fetchCompanyProfiles } from "@/sales/lib/companyProfileApi";
 import { createEmployee, fetchEmployeeById, fetchEmployees, updateEmployee, type EmployeePayload } from "@/sales/lib/employeeApi";
 import { PHONE_ERROR_MESSAGE, isValidPhoneNumber, sanitizePhoneInput } from '@/sales/lib/phone'
+import { FieldError, fieldErrorClassName } from '@/sales/components/FieldError'
 const defaultCrudOptions = ['Create', 'View', 'Edit', 'Delete']
 const defaultModuleOptions = [
   'Dashboard',
@@ -159,6 +160,7 @@ export default function EmployeeFormPage() {
   const [form, setForm] = useState<EmployeePayload>(initialForm)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [employeeOptions, setEmployeeOptions] = useState<string[]>([])
   const [branchOptions, setBranchOptions] = useState<{ value: string; label: string }[]>([])
 
@@ -245,45 +247,43 @@ export default function EmployeeFormPage() {
 
   const handleChange = (field: keyof EmployeePayload, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))
+    setFieldErrors((previous) => {
+      const next = { ...previous }
+      delete next[field]
+      return next
+    })
   }
 
   const handleReset = () => {
     setForm(initialForm)
     setSubmitError(null)
+    setFieldErrors({})
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
 
-    if (!form.employeeName?.trim()) {
-      setSubmitError('Full name is required.')
-      return
-    }
-
-    if (!form.email?.trim()) {
-      setSubmitError('Email is required.')
-      return
-    }
-    if (form.contactNo?.trim() && !isValidPhoneNumber(form.contactNo)) {
-      setSubmitError(PHONE_ERROR_MESSAGE)
-      return
-    }
-
-    if (!isEditing && !form.password?.trim()) {
-      setSubmitError('Password is required.')
-      return
-    }
-
+    const errors: Record<string, string> = {}
+    if (!form.employeeName?.trim()) errors.employeeName = 'Full name is required.'
+    if (!form.email?.trim()) errors.email = 'Email is required.'
+    else if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) errors.email = 'Please enter a valid email address.'
+    const phoneNumber = form.contactNo?.trim() || form.phone?.trim() || ''
+    if (phoneNumber && !isValidPhoneNumber(phoneNumber)) errors.contactNo = PHONE_ERROR_MESSAGE
+    if (!isEditing && !form.password?.trim()) errors.password = 'Password is required.'
     const selectedCrudOptions = formatArrayValues(form.crudOption)
     const selectedModuleOptions = formatArrayValues(form.modulesOption)
 
     if (selectedCrudOptions.length === 0) {
-      setSubmitError('Select at least one CRUD permission.')
-      return
+      errors.crudOption = 'Select at least one CRUD permission.'
     }
 
     if (selectedModuleOptions.length === 0) {
-      setSubmitError('Select at least one module permission.')
+      errors.modulesOption = 'Select at least one module permission.'
+    }
+
+    setFieldErrors(errors)
+    setSubmitError(null)
+    if (Object.keys(errors).length > 0) {
       return
     }
 
@@ -291,13 +291,15 @@ export default function EmployeeFormPage() {
     setSubmitError(null)
 
     try {
+      const employeeName = form.employeeName?.trim() || ''
+      const email = form.email?.trim() || ''
       const payload = {
         ...form,
         employeeCode: form.officialEmployeeId || form.employeeCode || '',
         officialEmployeeId: form.officialEmployeeId || form.employeeCode || '',
-        employeeName: form.employeeName.trim(),
-        fullName: form.employeeName.trim(),
-        email: form.email.trim(),
+        employeeName,
+        fullName: employeeName,
+        email,
         password: form.password?.trim() ? form.password : '',
         phone: form.phone?.trim() || form.contactNo?.trim() || '',
         contactNo: form.contactNo?.trim() || form.phone?.trim() || '',
@@ -346,7 +348,7 @@ export default function EmployeeFormPage() {
       </div>
 
       <div className="rounded border border-[#E5E7EB] bg-white p-5 shadow-sm">
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           {submitError ? <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{submitError}</div> : null}
 
           <div className="grid gap-4 md:grid-cols-4">
@@ -357,22 +359,26 @@ export default function EmployeeFormPage() {
 
             <label className="block">
               <span className="mb-1 block text-[13px] font-semibold uppercase tracking-wide text-slate-600">Full Name <span className="required-asterisk">*</span></span>
-              <input value={form.employeeName || ''} onChange={(event) => handleChange('employeeName', event.target.value)} className="w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200" />
+              <input value={form.employeeName || ''} onChange={(event) => handleChange('employeeName', event.target.value)} aria-invalid={Boolean(fieldErrors.employeeName)} className={`w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200 ${fieldErrorClassName(fieldErrors.employeeName)}`} />
+              <FieldError message={fieldErrors.employeeName} />
             </label>
 
             <label className="block">
               <span className="mb-1 block text-[13px] font-semibold uppercase tracking-wide text-slate-600">Email <span className="required-asterisk">*</span></span>
-              <input type="email" value={form.email || ''} onChange={(event) => handleChange('email', event.target.value)} className="w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200" />
+              <input type="email" value={form.email || ''} onChange={(event) => handleChange('email', event.target.value)} aria-invalid={Boolean(fieldErrors.email)} className={`w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200 ${fieldErrorClassName(fieldErrors.email)}`} />
+              <FieldError message={fieldErrors.email} />
             </label>
 
             <label className="block">
               <span className="mb-1 block text-[13px] font-semibold uppercase tracking-wide text-slate-600">{isEditing ? 'New Password (optional)' : <>Password <span className="required-asterisk">*</span></>}</span>
-              <input type="password" value={form.password || ''} onChange={(event) => handleChange('password', event.target.value)} className="w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200" />
+              <input type="password" value={form.password || ''} onChange={(event) => handleChange('password', event.target.value)} aria-invalid={Boolean(fieldErrors.password)} className={`w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200 ${fieldErrorClassName(fieldErrors.password)}`} />
+              <FieldError message={fieldErrors.password} />
             </label>
 
             <label className="block">
               <span className="mb-1 block text-[13px] font-semibold uppercase tracking-wide text-slate-600">Contact No</span>
-              <input value={form.contactNo || form.phone || ''} onChange={(event) => handleChange('contactNo', sanitizePhoneInput(event.target.value))} inputMode="numeric" maxLength={10} className="w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200" />
+              <input value={form.contactNo || form.phone || ''} onChange={(event) => handleChange('contactNo', sanitizePhoneInput(event.target.value))} inputMode="numeric" maxLength={10} aria-invalid={Boolean(fieldErrors.contactNo)} className={`w-full rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200 ${fieldErrorClassName(fieldErrors.contactNo)}`} />
+              <FieldError message={fieldErrors.contactNo} />
             </label>
 
             <label className="block">
@@ -440,24 +446,40 @@ export default function EmployeeFormPage() {
               />
             </label>
 
-            <div className="rounded border border-[#E5E7EB] bg-[#F8FAFC] p-3">
+            <div className={`rounded border bg-[#F8FAFC] p-3 ${fieldErrors.crudOption ? 'border-red-500' : 'border-[#E5E7EB]'}`}>
               <div className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-slate-600">CRUD Option *</div>
               <MultiSelectDropdown
                 value={formatArrayValues(form.crudOption)}
                 options={defaultCrudOptions}
                 placeholder="Select CRUD"
-                onChange={(nextValue) => setForm((prev) => ({ ...prev, crudOption: nextValue }))}
+                onChange={(nextValue) => {
+                  setForm((prev) => ({ ...prev, crudOption: nextValue }))
+                  setFieldErrors((previous) => {
+                    const next = { ...previous }
+                    delete next.crudOption
+                    return next
+                  })
+                }}
               />
+              <FieldError message={fieldErrors.crudOption} />
             </div>
 
-            <div className="rounded border border-[#E5E7EB] bg-[#F8FAFC] p-3">
+            <div className={`rounded border bg-[#F8FAFC] p-3 ${fieldErrors.modulesOption ? 'border-red-500' : 'border-[#E5E7EB]'}`}>
               <div className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-slate-600">Modules Option *</div>
               <MultiSelectDropdown
                 value={formatArrayValues(form.modulesOption)}
                 options={defaultModuleOptions}
                 placeholder="Select modules"
-                onChange={(nextValue) => setForm((prev) => ({ ...prev, modulesOption: nextValue }))}
+                onChange={(nextValue) => {
+                  setForm((prev) => ({ ...prev, modulesOption: nextValue }))
+                  setFieldErrors((previous) => {
+                    const next = { ...previous }
+                    delete next.modulesOption
+                    return next
+                  })
+                }}
               />
+              <FieldError message={fieldErrors.modulesOption} />
             </div>
 
             <div />

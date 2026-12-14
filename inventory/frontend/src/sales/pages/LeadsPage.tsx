@@ -27,7 +27,7 @@ import { LeadDetailsDrawer } from '@/sales/components/LeadDetailsDrawer'
 import { PermissionGate } from '@/sales/components/PermissionGate'
 import { ActionMenu } from '@/sales/components/ActionMenu'
 import { Toast } from '@/sales/components/toast'
-import { PageFilters, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
 import { fetchLeadById, fetchLeads, moveLeadToActivity, moveLeadToFunnel, generateLeadQuotation, convertLeadToCustomer, scrapLead, deleteLead, updateLead, type LeadRecord } from '@/sales/lib/leadApi'
 import { fetchEmployees, type EmployeeRecord } from '@/sales/lib/employeeApi'
 import { clearApiCache } from '@/sales/lib/apiCache'
@@ -67,6 +67,7 @@ export default function LeadsPage({
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const kpiFilter = searchParams.get('kpi') || 'all'
+  const searchParam = searchParams.get('search') || ''
   const selectedRecordId = searchParams.get('recordId')
   const [leads, setLeads] = useState<LeadRecord[]>([])
   const visibleLeads = leads
@@ -84,6 +85,7 @@ export default function LeadsPage({
   const [isSchedulingFollowUp, setIsSchedulingFollowUp] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [filters, setFilters] = useState<PageFilterValues>({})
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(8)
   const [totalPages, setTotalPages] = useState(1)
@@ -155,6 +157,10 @@ export default function LeadsPage({
   useEffect(() => { void loadLeads() }, [loadLeads])
 
   useEffect(() => {
+    setSearchQuery(searchParam)
+  }, [searchParam])
+
+  useEffect(() => {
     void fetchEmployees({ limit: 1000, status: 'Active' })
       .then((response) => setEmployees(response.data || []))
       .catch((error) => {
@@ -165,10 +171,10 @@ export default function LeadsPage({
 
   useEffect(() => { setPage(1) }, [searchQuery, filters])
   useEffect(() => {
-    setSearchQuery('')
+    if (!searchParam) setSearchQuery('')
     setFilters({})
     setPage(1)
-  }, [kpiFilter])
+  }, [kpiFilter, searchParam])
 
   const navigateToKpi = useCallback((path: string) => {
     navigate(path)
@@ -382,12 +388,7 @@ export default function LeadsPage({
             <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search lead" className="w-full rounded-lg border border-[#EFECE5] bg-white py-2 pl-9 pr-3 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
           </div>
           {!selectedRecordId ? (
-            <PageFilters
-              fields={filterFields}
-              values={filters}
-              onApply={(nextFilters) => { setFilters(nextFilters); setPage(1) }}
-              onClear={() => { setFilters({}); setPage(1) }}
-            />
+            <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           ) : null}
           <button type="button" onClick={() => navigate('/sales/leads/analytics')} className="flex items-center gap-2 rounded-lg border border-[#EFECE5] bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-[#F2EFE8]">
             <BarChart3 className="h-4 w-4 text-blue-600" /> Analytics
@@ -407,6 +408,17 @@ export default function LeadsPage({
           </PermissionGate>}
         </div>
       </div>
+
+      {!selectedRecordId ? (
+        <PageFilters
+          fields={filterFields}
+          values={filters}
+          isOpen={isFilterPanelOpen}
+          onApply={(nextFilters) => { setFilters(nextFilters); setPage(1) }}
+          onClear={() => { setFilters({}); setPage(1) }}
+          onClose={() => setIsFilterPanelOpen(false)}
+        />
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard labelClassName="stat-card-label-increased" icon={BarChart3} label="Total Leads" value={metrics.total} iconBg="bg-blue-50" iconColor="text-blue-600" onClick={() => navigateToKpi('/sales/leads?kpi=all')} />

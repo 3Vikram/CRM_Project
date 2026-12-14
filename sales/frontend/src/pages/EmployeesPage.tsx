@@ -1,12 +1,14 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Plus, Download, Eye, Pencil, Trash2, UserCog } from 'lucide-react'
+import { Search, Plus, Download, UserCog } from 'lucide-react'
 import { Modal } from '@/components/modal'
 import { Toast } from '@/components/toast'
 import { deleteEmployee, fetchEmployees, type EmployeeRecord } from '@/lib/employeeApi'
 import { PermissionGate } from '@/components/PermissionGate'
+import { ActionMenu } from '@/components/ActionMenu'
 
 const tableCellClass = 'px-3 py-3 border-r border-[#E5E7EB] align-top whitespace-nowrap'
 
@@ -116,7 +118,7 @@ export default function EmployeesPage() {
     ])
 
     const csv = [
-      ['Official Employee Id', 'Created By', 'Full Name', 'Email Id', 'Contact No', 'Designation', 'Department', 'Date of Join', 'Date of Birth', 'Reporting To', 'Branch Code', 'CRUD Option', 'Modules Option'],
+      ['Official employee ID', 'Created by', 'Full name', 'Email ID', 'Contact no', 'Designation', 'Department', 'Date of join', 'Date of birth', 'Reporting to', 'Branch code', 'CRUD option', 'Modules option'],
       ...rows,
     ]
       .map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(','))
@@ -134,7 +136,7 @@ export default function EmployeesPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3">
-        <h1 className="crm-page-heading">Employee List</h1>
+        <PageTitle>Employees</PageTitle>
         <div className="flex items-center gap-3">
           <PermissionGate moduleName="employees" action="create">
             <button type="button" onClick={handleAddNew} className="rounded bg-[#0F172A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1E293B]">
@@ -144,15 +146,11 @@ export default function EmployeesPage() {
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-2">
-          <button type="button" className="rounded border border-[#D1D5DB] bg-white px-2 py-1.5 text-xs font-medium text-slate-700">Copy</button>
-          <button type="button" className="rounded border border-[#D1D5DB] bg-white px-2 py-1.5 text-xs font-medium text-slate-700">CSV</button>
-          <button type="button" className="rounded border border-[#D1D5DB] bg-white px-2 py-1.5 text-xs font-medium text-slate-700">Print</button>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <div className="w-full md:w-80">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button type="button" className="h-10 rounded border border-[#D1D5DB] bg-white px-3 text-xs font-medium text-slate-700">Copy</button>
+        <button type="button" className="h-10 rounded border border-[#D1D5DB] bg-white px-3 text-xs font-medium text-slate-700">CSV</button>
+        <button type="button" className="h-10 rounded border border-[#D1D5DB] bg-white px-3 text-xs font-medium text-slate-700">Print</button>
+        <div className="w-full sm:w-64">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -160,10 +158,9 @@ export default function EmployeesPage() {
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Search"
-                className="w-full rounded border border-[#D1D5DB] bg-white py-2 pl-9 pr-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200"
+                className="h-10 w-full rounded border border-[#D1D5DB] bg-white py-2 pl-9 pr-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200"
               />
             </div>
-          </div>
         </div>
       </div>
 
@@ -179,20 +176,20 @@ export default function EmployeesPage() {
             <table className="min-w-[1500px] w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="bg-[#F8FAFC] text-slate-700">
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Official Employee Id</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Created By</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Full Name</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Email Id</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Contact No</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Designation</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Department</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Date of Join</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Date of Birth</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Reporting To</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Branch Code</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>CRUD Option</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Modules Option</th>
-                  <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Action</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Official employee ID</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Created by</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Full name</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Email ID</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Contact no</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Designation</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Department</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Date of join</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Date of birth</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Reporting to</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Branch code</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>CRUD option</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Modules option</th>
+                  <th className={`${tableCellClass} font-semibold uppercase text-[13px] tracking-wide`}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -219,23 +216,9 @@ export default function EmployeesPage() {
                       <td className={tableCellClass}>{employee.branchCode || '—'}</td>
                       <td className={tableCellClass}>{formatList(employee.crudOption)}</td>
                       <td className={tableCellClass}>{formatList(employee.modulesOption)}</td>
-                      <td className={`${tableCellClass} pr-2`}>
-                        <div className="flex items-center gap-2">
-                          <button type="button" onClick={() => handleView(employee)} className="rounded border border-[#E5E7EB] bg-white p-1.5 text-slate-600 hover:bg-slate-100" title="View">
-                            <Eye className="h-3.5 w-3.5" />
-                          </button>
-                          <PermissionGate moduleName="employees" action="edit">
-                            <button type="button" onClick={() => handleEdit(employee)} className="rounded border border-[#E5E7EB] bg-white p-1.5 text-slate-600 hover:bg-slate-100" title="Edit">
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                          </PermissionGate>
-                          <PermissionGate moduleName="employees" action="delete">
-                            <button type="button" onClick={() => handleDelete(employee)} className="rounded border border-[#E5E7EB] bg-white p-1.5 text-slate-600 hover:bg-slate-100" title="Delete">
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </PermissionGate>
-                        </div>
-                      </td>
+                      <td className={`${tableCellClass} pr-2`}><ActionMenu moduleName="employees" onView={() => handleView(employee)} onEdit={() => handleEdit(employee)} onDelete={() => {
+                        if (window.confirm(`Delete ${employee.employeeName || employee.fullName || 'this employee'}?`)) void handleDelete(employee)
+                      }} /></td>
                     </tr>
                   ))
                 ) : (
@@ -278,8 +261,8 @@ export default function EmployeesPage() {
         {selectedEmployee ? (
           <div className="space-y-4">
             <div className="grid gap-3 text-sm text-slate-700">
-              <div><span className="font-semibold text-slate-600">Official Employee Id:</span> {selectedEmployee.officialEmployeeId || selectedEmployee.employeeCode || '—'}</div>
-              <div><span className="font-semibold text-slate-600">Created By:</span> {selectedEmployee.createdBy || 'Admin'}</div>
+              <div><span className="font-semibold text-slate-600">Official employee ID:</span> {selectedEmployee.officialEmployeeId || selectedEmployee.employeeCode || '—'}</div>
+              <div><span className="font-semibold text-slate-600">Created by:</span> {selectedEmployee.createdBy || 'Admin'}</div>
               <div><span className="font-semibold text-slate-600">Full Name:</span> {selectedEmployee.employeeName || selectedEmployee.fullName || '—'}</div>
               <div><span className="font-semibold text-slate-600">Email Id:</span> {selectedEmployee.email || '—'}</div>
               <div><span className="font-semibold text-slate-600">Contact No:</span> {selectedEmployee.contactNo || selectedEmployee.phone || '—'}</div>

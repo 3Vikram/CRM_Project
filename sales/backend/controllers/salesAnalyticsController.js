@@ -268,7 +268,10 @@ const countActivitiesByStatus = (records, today) => {
 
 const getAnalyticsData = async (req) => {
   const range = getDateRange(req.query);
-  const comparisonRange = getComparisonRange(range);
+  const comparisonPeriod = String(req.query.comparisonPeriod || '');
+  const comparisonRange = ['monthly', 'quarterly', 'yearly'].includes(comparisonPeriod)
+    ? getComparisonRange({ ...range, period: comparisonPeriod })
+    : getComparisonRange(range);
   const fullAccess = hasReportFullAccess(req.user);
   const [leadScope, customerScope, activityScope, employees] = await Promise.all([
     buildReportOwnerScope(req, {
@@ -290,7 +293,7 @@ const getAnalyticsData = async (req) => {
   ]);
 
   const [leadsRaw, activities, customers, companyProfile] = await Promise.all([
-    Lead.find(leadScope).select('quotationId leadStatus createdDate createdAt createdBy createdById assignedTo assignedToId quotationDetails products isConverted source sourceOfLead').lean(),
+    Lead.find(leadScope).select('quotationId quotationType leadStatus createdDate createdAt createdBy createdById assignedTo assignedToId quotationDetails products isConverted source sourceOfLead').lean(),
     Activity.find({ $and: [{ deletedAt: null }, activityScope] }).select('activityDate followUpDate activityType status assignedUser assignedUserId createdAt createdBy createdById').lean(),
     Customer.find(customerScope).select('createdAt status accountType').lean(),
     CompanyProfile.findOne({}).select('companyName').lean(),
@@ -541,6 +544,32 @@ const getAnalyticsData = async (req) => {
     counts.set(accountType, (counts.get(accountType) || 0) + 1);
     return counts;
   }, new Map()), ([accountType, count]) => ({ accountType, count })).sort((left, right) => right.count - left.count);
+  const reportLeadSources = Array.from(opportunities.reduce((counts, lead) => {
+    const source = String(lead.sourceOfLead || lead.source || 'Not recorded').trim() || 'Not recorded';
+    const current = counts.get(source) || { source, leads: 0, converted: 0 };
+    current.leads += 1;
+    if (lead.isConverted || lead.leadStatus === 'Won') current.converted += 1;
+    counts.set(source, current);
+    return counts;
+  }, new Map()).values())
+    .map((row) => ({ ...row, conversionRate: row.leads ? (row.converted / row.leads) * 100 : null }))
+    .sort((left, right) => right.leads - left.leads);
+  const reportQuotationTypes = quotations.reduce((counts, lead) => {
+    const type = String(lead.quotationType || '').trim().toLowerCase();
+    if (type === 'rent') counts.rent += 1;
+    else if (type === 'sold') counts.sold += 1;
+    else counts.unclassified += 1;
+    return counts;
+  }, { rent: 0, sold: 0, unclassified: 0 });
+  const reportEmployeePerformance = Array.from(employeeMetrics.values())
+    .filter((row) => row.leadsAssigned || row.deals || row.activitiesCompleted)
+    .sort((left, right) => left.employee.localeCompare(right.employee))
+    .map((row) => ({
+      ...row,
+      conversionRate: row.leadsAssigned ? (row.leadsConverted / row.leadsAssigned) * 100 : null,
+    }));
+  const reportRevenueByEmployee = [...employeeRevenue]
+    .sort((left, right) => String(left.employee).localeCompare(String(right.employee)));
   const quotationStatus = ['Draft', 'Sent', 'Approved', 'Rejected'].map((status) => ({
     status,
     count: quotations.filter((lead) => {
@@ -633,6 +662,30 @@ const getAnalyticsData = async (req) => {
       conversionRate: previousDecided ? (wonAndLost ? (wonDeals.length / wonAndLost) * 100 : 0) - ((previousWon / previousDecided) * 100) : null,
       orders: percentageChange(rangeOPFs.length, priorOPFs.length),
       pendingFollowUps: percentageChange(pendingFollowUps.length, previousPendingFollowUps.length),
+    },
+    performanceReport: {
+      leadSources: reportLeadSources,
+      pendingLeads: opportunities.filter((lead) => !lead.isConverted && !['Won', 'Lost', 'Scrapped'].includes(lead.leadStatus || '')).length,
+      followUpLeads: opportunities.filter((lead) => lead.leadStatus === 'Follow-up').length,
+      proposalSentLeads: quotations.filter((lead) => lead.leadStatus === 'Proposal Sent').length,
+      newCustomers: customers.filter((customer) => isInRange(customer, range, 'createdAt')).length,
+      previousNewCustomers: customers.filter((customer) => isInRange(customer, comparisonRange, 'createdAt')).length,
+      customerTypes: customerDistribution,
+      quotationTypes: reportQuotationTypes,
+      acceptedQuotations: quotations.filter((lead) => lead.leadStatus === 'Won').length,
+      rejectedQuotations: quotations.filter((lead) => lead.leadStatus === 'Lost').length,
+      eligibleQuotations: decidedQuotations.length,
+      completedActivities: rangeActivities.filter((activity) => getEffectiveStatus(activity, today) === 'Completed').length,
+      employeePerformance: reportEmployeePerformance,
+      revenueByEmployee: reportRevenueByEmployee,
+      revenueByCustomer: groupRevenue(rangeOPFs, 'customerName', 'customer').slice(0, 10),
+      quotationsByCustomer,
+      hasActualRevenueRecords: rangeOPFs.length > 0,
+      hasPreviousRevenueRecords: priorOPFs.length > 0,
+      hasReliableMargin: rangeOPFs.length > 0 && rangeOPFs.every((opf) => (
+        (opf.margin !== undefined && opf.margin !== null && opf.margin !== '')
+        || ['vendorPrice', 'serviceCost', 'freightCost'].some((field) => Number(opf[field]) > 0)
+      )),
     },
     charts: {
       revenueTrend,

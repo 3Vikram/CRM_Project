@@ -1,3 +1,4 @@
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, RotateCcw, Save } from 'lucide-react';
@@ -137,17 +138,17 @@ export default function LeadFormPage() {
         <button onClick={() => navigate('/sales/leads')} className="mb-3 flex items-center gap-2 text-sm font-medium text-[#111827]">
           <ArrowLeft className="h-4 w-4" /> Back to Leads
         </button>
-        <h1 className="crm-page-heading">{isEditMode ? 'Edit Lead' : 'Add Lead'}</h1>
+        <PageTitle>{isEditMode ? 'Edit lead' : 'Add lead'}</PageTitle>
       </div>
 
       <form onSubmit={handleSubmit} className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
         <div className="grid gap-4 md:grid-cols-2">
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Company Name</span>
+            <span className="text-sm font-semibold text-gray-700">Company name</span>
             <input name="companyName" value={form.companyName} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Contact Person</span>
+            <span className="text-sm font-semibold text-gray-700">Contact person</span>
             <input name="contactPerson" value={form.contactPerson} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
           <label className="space-y-2">
@@ -159,13 +160,13 @@ export default function LeadFormPage() {
             <input name="email" value={form.email} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Mobile Number</span>
+            <span className="text-sm font-semibold text-gray-700">Mobile number</span>
             <input name="mobile" value={form.mobile} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Assign To</span>
+            <span className="text-sm font-semibold text-gray-700">Assign to</span>
             <select name="assignedToId" value={form.assignedToId} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm">
-              <option value="">Select Employee</option>
+              <option value="">Select employee</option>
               {employees.map((employee) => {
                 const employeeName = employee.employeeName || employee.fullName || employee.email;
                 return <option key={employee._id} value={employee._id}>{employeeName}</option>;
@@ -173,20 +174,20 @@ export default function LeadFormPage() {
             </select>
           </label>
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Follow-up Date</span>
+            <span className="text-sm font-semibold text-gray-700">Follow-up date</span>
             <input type="date" name="followUpDate" value={form.followUpDate} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Source Of Lead</span>
+            <span className="text-sm font-semibold text-gray-700">Source of lead</span>
             <select name="sourceOfLead" value={form.sourceOfLead} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm">
               <option value="Manual">Manual</option>
-              <option value="Mail Campaign">Mail Campaign</option>
+              <option value="Mail Campaign">Mail campaign</option>
               <option value="Website">Website</option>
               <option value="Referral">Referral</option>
             </select>
           </label>
           <label className="space-y-2 md:col-span-2">
-            <span className="text-sm font-semibold text-gray-700">Customer Requirements</span>
+            <span className="text-sm font-semibold text-gray-700">Customer requirements</span>
             <textarea name="customerRequirements" value={form.customerRequirements} onChange={handleChange} rows={3} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
           <label className="space-y-2 md:col-span-2">

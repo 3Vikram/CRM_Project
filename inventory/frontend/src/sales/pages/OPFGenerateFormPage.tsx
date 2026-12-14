@@ -10,6 +10,7 @@ import { fetchLeads, type LeadRecord } from '@/sales/lib/leadApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { fetchSuppliers, type SupplierRecord } from '@/sales/lib/supplierApi'
 import { PHONE_ERROR_MESSAGE, isValidPhoneNumber, sanitizePhoneInput } from '@/sales/lib/phone'
+import { FieldError, fieldErrorClassName } from '@/sales/components/FieldError'
 
 const taxOptions = ['--Select--', 'CGST + SGST 5%', 'IGST 5%', 'CGST + SGST 12%', 'IGST 12%', 'CGST + SGST 18%', 'IGST 18%', 'CGST + SGST 28%', 'IGST 28%', 'EGST 0%']
 const currencyOptions = ['Rupee ₹', 'Dollar $', 'Euro €', 'Pound £']
@@ -43,7 +44,7 @@ const FormField = ({ label, required, error, children, className }: any) => (
         {label} {required && <span className="text-red-500">*</span>}
       </span>
       {children}
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      <FieldError message={error} />
     </label>
   </div>
 )
@@ -104,6 +105,15 @@ export default function OPFGenerateFormPage() {
   const [enduserAddress, setEnduserAddress] = useState('')
   const [billToAddress, setBillToAddress] = useState('')
   const [shipToAddress, setShipToAddress] = useState('')
+
+  const clearFieldError = (field: string) => {
+    setErrors((previous) => {
+      if (!previous[field]) return previous
+      const next = { ...previous }
+      delete next[field]
+      return next
+    })
+  }
   const [customerPOFile, setCustomerPOFile] = useState<File | null>(null)
   const [existingCustomerPOFile, setExistingCustomerPOFile] = useState<OPFRecord['customerPOFile']>(null)
   const [existingUploadedDocuments, setExistingUploadedDocuments] = useState<NonNullable<OPFRecord['uploadedDocuments']>>([])
@@ -212,6 +222,8 @@ export default function OPFGenerateFormPage() {
 
   // Handle quotation selection and auto-fill
   const handleQuotationChange = (value: string) => {
+    clearFieldError('quotationNumber')
+    clearFieldError('customerName')
     const quotationId = value
     const lead = leads.find(l => l.quotationId === quotationId && l.quotationId)
 
@@ -252,6 +264,8 @@ export default function OPFGenerateFormPage() {
 
   // Handle supplier selection and auto-fill contact
   const handleSupplierChange = (value: string) => {
+    clearFieldError('supplierName')
+    clearFieldError('supplierContactPerson')
     const supplier = suppliers.find(s => s.supplierName === value)
 
     if (supplier) {
@@ -302,7 +316,6 @@ export default function OPFGenerateFormPage() {
     e.preventDefault()
     
     if (!validate()) {
-      setToast(enduserContact.trim() && !isValidPhoneNumber(enduserContact) ? PHONE_ERROR_MESSAGE : 'Please fill in all required fields')
       return
     }
 
@@ -509,7 +522,7 @@ export default function OPFGenerateFormPage() {
               <input
                 type="text"
                 value={supplierContactPerson}
-                onChange={(e) => setSupplierContactPerson(e.target.value)}
+                onChange={(e) => { setSupplierContactPerson(e.target.value); clearFieldError('supplierContactPerson') }}
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
                   errors.supplierContactPerson ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
@@ -519,7 +532,7 @@ export default function OPFGenerateFormPage() {
             <FormField label="Product" required error={errors.product}>
               <SearchableSelect
                 value={product}
-                onChange={(e) => setProduct(e)}
+                onChange={(e) => { setProduct(e); clearFieldError('product') }}
                 options={productOptions}
                 placeholder="Select or search product"
                 error={errors.product}
@@ -530,7 +543,7 @@ export default function OPFGenerateFormPage() {
               <input
                 type="text"
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => { setDescription(e.target.value); clearFieldError('description') }}
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
                   errors.description ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
@@ -541,7 +554,7 @@ export default function OPFGenerateFormPage() {
               <input
                 type="number"
                 value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
+                onChange={(e) => { setQuantity(e.target.value); clearFieldError('quantity') }}
                 step="0.01"
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
                   errors.quantity ? 'border-red-500' : 'border-[#EFECE5]'
@@ -553,7 +566,7 @@ export default function OPFGenerateFormPage() {
               <input
                 type="number"
                 value={unitPrice}
-                onChange={(e) => setUnitPrice(e.target.value)}
+                onChange={(e) => { setUnitPrice(e.target.value); clearFieldError('unitPrice') }}
                 step="0.01"
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
                   errors.unitPrice ? 'border-red-500' : 'border-[#EFECE5]'
@@ -565,7 +578,7 @@ export default function OPFGenerateFormPage() {
               <input
                 type="number"
                 value={vendorPrice}
-                onChange={(e) => setVendorPrice(e.target.value)}
+                onChange={(e) => { setVendorPrice(e.target.value); clearFieldError('vendorPrice') }}
                 step="0.01"
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
                   errors.vendorPrice ? 'border-red-500' : 'border-[#EFECE5]'
@@ -576,7 +589,7 @@ export default function OPFGenerateFormPage() {
             <FormField label="Tax" required error={errors.tax}>
               <SearchableSelect
                 value={tax}
-                onChange={setTax}
+                onChange={(value) => { setTax(value); clearFieldError('tax') }}
                 options={taxOptions.filter(option => option !== '--Select--')}
                 placeholder="Select tax option"
                 error={errors.tax}
@@ -587,7 +600,7 @@ export default function OPFGenerateFormPage() {
               <input
                 type="date"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => { setStartDate(e.target.value); clearFieldError('startDate') }}
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
                   errors.startDate ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
@@ -598,7 +611,7 @@ export default function OPFGenerateFormPage() {
               <input
                 type="date"
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                onChange={(e) => { setEndDate(e.target.value); clearFieldError('endDate') }}
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
                   errors.endDate ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
@@ -717,7 +730,7 @@ export default function OPFGenerateFormPage() {
                 value={customerPONo}
                 onChange={(e) => {
                   setCustomerPONo(e.target.value)
-                  setErrors((prev) => ({ ...prev, customerPONo: '' }))
+                  clearFieldError('customerPONo')
                 }}
                 className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               />
@@ -729,7 +742,7 @@ export default function OPFGenerateFormPage() {
                 value={customerPODate}
                 onChange={(e) => {
                   setCustomerPODate(e.target.value)
-                  setErrors((prev) => ({ ...prev, customerPODate: '' }))
+                  clearFieldError('customerPODate')
                 }}
                 className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               />
@@ -773,7 +786,7 @@ export default function OPFGenerateFormPage() {
                   value={amcRenewalDate}
                   onChange={(e) => {
                     setAmcRenewalDate(e.target.value)
-                    setErrors((prev) => ({ ...prev, amcRenewalDate: '' }))
+                    clearFieldError('amcRenewalDate')
                   }}
                   className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
                 />
@@ -831,14 +844,22 @@ export default function OPFGenerateFormPage() {
               />
             </FormField>
 
-            <FormField label="Enduser Contact">
+            <FormField label="Enduser Contact" error={errors.enduserContact}>
               <input
                 type="text"
                 value={enduserContact}
-                onChange={(e) => setEnduserContact(sanitizePhoneInput(e.target.value))}
+                onChange={(e) => {
+                  setEnduserContact(sanitizePhoneInput(e.target.value))
+                  setErrors((previous) => {
+                    const next = { ...previous }
+                    delete next.enduserContact
+                    return next
+                  })
+                }}
                 inputMode="numeric"
                 maxLength={10}
-                className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
+                aria-invalid={Boolean(errors.enduserContact)}
+                className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(errors.enduserContact)}`}
               />
             </FormField>
 

@@ -102,6 +102,47 @@ export interface SalesAnalytics {
   }
 }
 
+export type SalesPerformanceReportType = 'monthly' | 'quarterly' | 'yearly' | 'custom'
+
+export interface SalesPerformanceReportSection {
+  title: string
+  paragraphs: string[]
+  metrics?: Array<{ label: string; value: string }>
+  tables?: Array<{ title: string; headers: string[]; rows: string[][] }>
+}
+
+export interface SalesPerformanceReport {
+  companyName: string
+  title: string
+  reportType: SalesPerformanceReportType
+  reportTypeLabel: string
+  startDate: string
+  endDate: string
+  periodLabel: string
+  comparisonLabel: string
+  generatedAt: string
+  confidentiality: string
+  sections: SalesPerformanceReportSection[]
+}
+
+export interface GeneratedSalesPerformanceReport {
+  report: SalesPerformanceReport
+  reportId: string
+  pdfBase64: string
+  pdfToken: string
+  filename: string
+  expiresAt: number
+}
+
+export type SalesPerformanceEmailStatus = 'processing' | 'accepted' | 'failed' | 'unknown' | 'not_found'
+
+export interface SalesPerformanceEmailResult {
+  status: SalesPerformanceEmailStatus
+  message: string
+  messageId?: string
+  providerResponse?: string
+}
+
 export type AssistantIntent = 'greeting' | 'issue' | 'chat' | 'crm'
 export type AssistantChartKey = 'revenueTrend' | 'customers' | 'quotations' | 'employees' | 'funnel' | 'products' | 'activities'
 export type AssistantTable = { title: string; columns: string[]; rows: string[][] }
@@ -127,6 +168,19 @@ const getErrorMessage = (error: unknown, fallback: string) => {
   }
   if (error instanceof Error) return error.message
   return fallback
+}
+
+const parsePerformanceEmailResult = (data: unknown): SalesPerformanceEmailResult | null => {
+  if (!data || typeof data !== 'object') return null
+  const result = data as Record<string, unknown>
+  const statuses: SalesPerformanceEmailStatus[] = ['processing', 'accepted', 'failed', 'unknown', 'not_found']
+  if (!statuses.includes(result.status as SalesPerformanceEmailStatus) || typeof result.message !== 'string') return null
+  return {
+    status: result.status as SalesPerformanceEmailStatus,
+    message: result.message,
+    ...(typeof result.messageId === 'string' ? { messageId: result.messageId } : {}),
+    ...(typeof result.providerResponse === 'string' ? { providerResponse: result.providerResponse } : {}),
+  }
 }
 
 export const salesAnalyticsApi = {
@@ -166,6 +220,98 @@ export const salesAnalyticsApi = {
         message = getErrorMessage(error, message)
       }
       throw new Error(message)
+    }
+  },
+
+  async generatePerformanceReport(payload: {
+    reportType: SalesPerformanceReportType
+    startDate: string
+    endDate: string
+  }): Promise<GeneratedSalesPerformanceReport> {
+    try {
+      const response = await axios.post('/api/reports/sales-performance/generate', payload, {
+        headers: getAuthHeaders(),
+        timeout: 120000,
+      })
+      if (!response.data?.success || !response.data?.data?.report || !response.data?.data?.pdfBase64) {
+        throw new Error(response.data?.message || 'Unable to generate the Sales Performance Report.')
+      }
+      return response.data.data as GeneratedSalesPerformanceReport
+    } catch (error) {
+      throw new Error(getErrorMessage(error, 'Unable to generate the Sales Performance Report.'))
+    }
+  },
+
+  async emailPerformanceReport(payload: {
+    reportId: string
+    pdfBase64: string
+    pdfToken: string
+    filename: string
+    recipient: string
+    subject: string
+    message: string
+  }): Promise<SalesPerformanceEmailResult> {
+    try {
+      const response = await axios.post('/api/reports/sales-performance/email', payload, {
+        headers: getAuthHeaders(),
+        timeout: 60000,
+      })
+      const result = parsePerformanceEmailResult(response.data)
+      if (!result) throw new Error(response.data?.message || 'Unable to determine the email delivery status.')
+      return result
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        const result = parsePerformanceEmailResult(error.response?.data)
+        if (result) return result
+        const status = error.response?.status
+        if (status && status >= 400 && status < 500 && ![408, 409, 425, 429].includes(status)) {
+          return {
+            status: 'failed',
+            message: getErrorMessage(error, 'The email request was rejected before delivery.'),
+          }
+        }
+      }
+      if (axios.isAxiosError(error) && ['ECONNABORTED', 'ETIMEDOUT'].includes(error.code || '')) {
+        return {
+          status: 'unknown',
+          message: 'The email request timed out. Delivery status is unknown; check the recipient inbox before retrying this report to avoid a duplicate email.',
+        }
+      }
+      if (axios.isAxiosError(error) && !error.response) {
+        return {
+          status: 'unknown',
+          message: 'The email service connection was interrupted. Delivery status is unknown; check the recipient inbox before retrying this report to avoid a duplicate email.',
+        }
+      }
+      throw new Error(getErrorMessage(error, 'Unable to send the Sales Performance Report.'))
+    }
+  },
+
+  async getPerformanceEmailStatus(payload: {
+    reportId: string
+    recipient: string
+  }): Promise<SalesPerformanceEmailResult> {
+    try {
+      const response = await axios.get('/api/reports/sales-performance/email/status', {
+        headers: getAuthHeaders(),
+        params: payload,
+        timeout: 20000,
+      })
+      const result = parsePerformanceEmailResult(response.data)
+      if (!result) throw new Error(response.data?.message || 'Unable to determine the email delivery status.')
+      return result
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        const result = parsePerformanceEmailResult(error.response?.data)
+        if (result) return result
+        if (!error.response) {
+          return {
+            status: 'unknown',
+            message: 'The email status could not be refreshed because the server connection is unavailable.',
+          }
+        }
+      }
+      throw new Error(getErrorMessage(error, 'Unable to check the Sales Performance email status.'))
     }
   },
 

@@ -8,6 +8,7 @@ import { createLead } from '@/sales/lib/leadApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { clearApiCache } from '@/sales/lib/apiCache'
 import { getAuthHeaders } from '@/sales/lib/apiAuth'
+import { FieldError } from '@/sales/components/FieldError'
 
 const taxOptions = [
   '--Select--',
@@ -549,7 +550,7 @@ export default function QuotationFormPage() {
                 <option value="">Select Customer</option>
                 {customers.map((customer) => <option key={customer._id} value={customer._id}>{customer.companyName || customer.customerName}</option>)}
               </select>
-              {errors.customerName && <p className="text-xs text-red-600">{errors.customerName}</p>}
+              <FieldError message={errors.customerName} />
             </label>
 
             
@@ -648,7 +649,7 @@ export default function QuotationFormPage() {
                   )}
                 </div>
               )}
-              {errors.productName && <p className="text-xs text-red-600">{errors.productName}</p>}
+              <FieldError message={errors.productName} />
               {productLoadError ? <p className="text-xs text-red-600">{productLoadError}</p> : null}
             </div>
 
@@ -662,7 +663,7 @@ export default function QuotationFormPage() {
                 className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.productDescription ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                 placeholder="Product description"
               />
-              {errors.productDescription && <p className="text-xs text-red-600">{errors.productDescription}</p>}
+              <FieldError message={errors.productDescription} />
             </label>
 
             <label className="space-y-1">
@@ -687,7 +688,7 @@ export default function QuotationFormPage() {
                 className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.quantity ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                 placeholder="0"
               />
-              {errors.quantity && <p className="text-xs text-red-600">{errors.quantity}</p>}
+              <FieldError message={errors.quantity} />
             </label>
           </div>
 
@@ -705,7 +706,7 @@ export default function QuotationFormPage() {
                 className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.expectedVendorPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                 placeholder="0.00"
               />
-              {errors.expectedVendorPrice && <p className="text-xs text-red-600">{errors.expectedVendorPrice}</p>}
+              <FieldError message={errors.expectedVendorPrice} />
             </label>
 
             <label className="space-y-1">
@@ -720,7 +721,7 @@ export default function QuotationFormPage() {
                 className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.unitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                 placeholder="0.00"
               />
-              {errors.unitPrice && <p className="text-xs text-red-600">{errors.unitPrice}</p>}
+              <FieldError message={errors.unitPrice} />
             </label>
 
             <div ref={taxDropdownRef} className="relative space-y-1">
@@ -763,7 +764,7 @@ export default function QuotationFormPage() {
                   </div>
                 </div>
               )}
-              {errors.tax && <p className="text-xs text-red-600">{errors.tax}</p>}
+              <FieldError message={errors.tax} />
             </div>
 
             <label className="space-y-1">
@@ -861,7 +862,7 @@ export default function QuotationFormPage() {
                       )}
                     </div>
                   )}
-                  {errors.product2Name && <p className="text-xs text-red-600">{errors.product2Name}</p>}
+                  <FieldError message={errors.product2Name} />
                   {productLoadError ? <p className="text-xs text-red-600">{productLoadError}</p> : null}
                 </div>
 
@@ -875,7 +876,7 @@ export default function QuotationFormPage() {
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Description ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                     placeholder="Product description"
                   />
-                  {errors.product2Description && <p className="text-xs text-red-600">{errors.product2Description}</p>}
+                  <FieldError message={errors.product2Description} />
                 </label>
 
                 <label className="space-y-1">
@@ -900,7 +901,7 @@ export default function QuotationFormPage() {
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Quantity ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                     placeholder="0"
                   />
-                  {errors.product2Quantity && <p className="text-xs text-red-600">{errors.product2Quantity}</p>}
+                  <FieldError message={errors.product2Quantity} />
                 </label>
               </div>
 
@@ -917,7 +918,7 @@ export default function QuotationFormPage() {
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2ExpectedVendorPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                     placeholder="0.00"
                   />
-                  {errors.product2ExpectedVendorPrice && <p className="text-xs text-red-600">{errors.product2ExpectedVendorPrice}</p>}
+                  <FieldError message={errors.product2ExpectedVendorPrice} />
                 </label>
 
                 <label className="space-y-1">
@@ -932,7 +933,7 @@ export default function QuotationFormPage() {
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2UnitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                     placeholder="0.00"
                   />
-                  {errors.product2UnitPrice && <p className="text-xs text-red-600">{errors.product2UnitPrice}</p>}
+                  <FieldError message={errors.product2UnitPrice} />
                 </label>
 
                 <div ref={tax2DropdownRef} className="relative space-y-1">
@@ -975,7 +976,7 @@ export default function QuotationFormPage() {
                       </div>
                     </div>
                   )}
-                  {errors.product2Tax && <p className="text-xs text-red-600">{errors.product2Tax}</p>}
+                  <FieldError message={errors.product2Tax} />
                 </div>
               </div>
             </>
@@ -1139,7 +1140,7 @@ export default function QuotationFormPage() {
   <option value="Euro €">Euro €</option>
   <option value="Pound £">Pound £</option>
 </select>
-              {errors.currency && <p className="text-xs text-red-600">{errors.currency}</p>}
+              <FieldError message={errors.currency} />
             </label>
 
             <label className="space-y-1">
@@ -1153,7 +1154,7 @@ export default function QuotationFormPage() {
                 className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.validity ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                 placeholder="0"
               />
-              {errors.validity && <p className="text-xs text-red-600">{errors.validity}</p>}
+              <FieldError message={errors.validity} />
             </label>
 
             <label className="space-y-1">
@@ -1165,7 +1166,7 @@ export default function QuotationFormPage() {
                 className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.delivery ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
                 placeholder="Delivery"
               />
-              {errors.delivery && <p className="text-xs text-red-600">{errors.delivery}</p>}
+              <FieldError message={errors.delivery} />
             </label>
 
             <label className="space-y-1">
@@ -1199,7 +1200,7 @@ export default function QuotationFormPage() {
   <option value="90 Days">90 Days</option>
   <option value="Custom">Custom</option>
 </select>
-              {errors.payment && <p className="text-xs text-red-600">{errors.payment}</p>}
+              <FieldError message={errors.payment} />
             </label>
           </div>
 
@@ -1217,7 +1218,7 @@ export default function QuotationFormPage() {
                 aria-invalid={Boolean(errors.expectedClosure)}
                 className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               />
-              {errors.expectedClosure && <p className="text-xs text-red-600">{errors.expectedClosure}</p>}
+              <FieldError message={errors.expectedClosure} />
             </label>
 
             <label className="space-y-1">

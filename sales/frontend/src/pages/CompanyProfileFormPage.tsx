@@ -1,5 +1,6 @@
 'use client'
 
+import PageTitle from '@/components/PageTitle'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Upload } from 'lucide-react'
@@ -221,7 +222,7 @@ export default function CompanyProfileFormPage() {
       </div>
 
       <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
-        <h1 className="crm-page-heading">{isEditing ? 'Edit Company Profile' : 'Add Company Profile'}</h1>
+        <PageTitle>{isEditing ? 'Edit company profile' : 'Add company profile'}</PageTitle>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {submitError ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{submitError}</div> : null}
@@ -229,27 +230,27 @@ export default function CompanyProfileFormPage() {
 
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Director Name <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Director name <span className="required-asterisk">*</span></span>
               <input value={form.directorName} onChange={(event) => handleChange('directorName', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Director Designation <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Director designation <span className="required-asterisk">*</span></span>
               <input value={form.directorDesignation} onChange={(event) => handleChange('directorDesignation', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block md:col-span-2">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Company Name <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Company name <span className="required-asterisk">*</span></span>
               <input value={form.companyName} onChange={(event) => handleChange('companyName', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Branch Name</span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Branch name</span>
               <input value={form.branchName} onChange={(event) => handleChange('branchName', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Branch Code</span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Branch code</span>
               <input value={form.branchCode} onChange={(event) => handleChange('branchCode', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block md:col-span-2">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Registered Address</span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Registered address</span>
               <textarea value={form.registeredAddress} onChange={(event) => handleChange('registeredAddress', event.target.value)} className="crm-input form-control min-h-[88px]" />
             </label>
             <label className="block md:col-span-2">
@@ -265,7 +266,7 @@ export default function CompanyProfileFormPage() {
               <input value={form.state} onChange={(event) => handleChange('state', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">PIN <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Pin <span className="required-asterisk">*</span></span>
               <input value={form.pin} onChange={(event) => handleChange('pin', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
@@ -273,7 +274,7 @@ export default function CompanyProfileFormPage() {
               <input value={form.country} onChange={(event) => handleChange('country', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Contact Number</span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Contact number</span>
               <input value={form.companyContactNo} onChange={(event) => handleChange('companyContactNo', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
@@ -288,7 +289,7 @@ export default function CompanyProfileFormPage() {
 
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Company Logo</span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Company logo</span>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => { setUploadTarget('companyLogo'); fileInputRef.current?.click() }} className="crm-button-secondary">
                   <Upload className="h-4 w-4" /> Upload
@@ -297,7 +298,7 @@ export default function CompanyProfileFormPage() {
               </div>
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Document Logo</span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Document logo</span>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => { setUploadTarget('documentLogo'); fileInputRef.current?.click() }} className="crm-button-secondary">
                   <Upload className="h-4 w-4" /> Upload
@@ -306,7 +307,7 @@ export default function CompanyProfileFormPage() {
               </div>
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Document Header</span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Document header</span>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => { setUploadTarget('documentHeader'); fileInputRef.current?.click() }} className="crm-button-secondary">
                   <Upload className="h-4 w-4" /> Upload
@@ -315,7 +316,7 @@ export default function CompanyProfileFormPage() {
               </div>
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Document Footer</span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Document footer</span>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => { setUploadTarget('documentFooter'); fileInputRef.current?.click() }} className="crm-button-secondary">
                   <Upload className="h-4 w-4" /> Upload
@@ -329,78 +330,78 @@ export default function CompanyProfileFormPage() {
 
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">GST No. <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">GST no. <span className="required-asterisk">*</span></span>
               <input value={form.gstNo} onChange={(event) => handleChange('gstNo', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">PAN No. <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">PAN no. <span className="required-asterisk">*</span></span>
               <input value={form.panNo} onChange={(event) => handleChange('panNo', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Bank Name <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Bank name <span className="required-asterisk">*</span></span>
               <input value={form.bankName} onChange={(event) => handleChange('bankName', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Account Holder Name <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Account holder name <span className="required-asterisk">*</span></span>
               <input value={form.accountHolderName} onChange={(event) => handleChange('accountHolderName', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Account No. <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Account no. <span className="required-asterisk">*</span></span>
               <input value={form.accountNo} onChange={(event) => handleChange('accountNo', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">IFSC Code <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Ifsc code <span className="required-asterisk">*</span></span>
               <input value={form.ifscCode} onChange={(event) => handleChange('ifscCode', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Swift Code <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Swift code <span className="required-asterisk">*</span></span>
               <input value={form.swiftCode} onChange={(event) => handleChange('swiftCode', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">CIN <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Cin <span className="required-asterisk">*</span></span>
               <input value={form.cin} onChange={(event) => handleChange('cin', event.target.value)} className="crm-input form-control" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">IEC <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Iec <span className="required-asterisk">*</span></span>
               <input value={form.iec} onChange={(event) => handleChange('iec', event.target.value)} className="crm-input form-control" />
             </label>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block md:col-span-2">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Quotation Format <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Quotation format <span className="required-asterisk">*</span></span>
               <input value={form.quotationFormat} onChange={(event) => handleChange('quotationFormat', event.target.value)} className="crm-input form-control" placeholder="E.g. QTN-2024-###" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">ID No. Format <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">ID no. format <span className="required-asterisk">*</span></span>
               <input value={form.idNoFormat} onChange={(event) => handleChange('idNoFormat', event.target.value)} className="crm-input form-control" placeholder="E.g. IDN-###" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">OPF Format <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">OPF format <span className="required-asterisk">*</span></span>
               <input value={form.opfFormat} onChange={(event) => handleChange('opfFormat', event.target.value)} className="crm-input form-control" placeholder="E.g. OPF-###" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">PO Format <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">PO format <span className="required-asterisk">*</span></span>
               <input value={form.poFormat} onChange={(event) => handleChange('poFormat', event.target.value)} className="crm-input form-control" placeholder="E.g. PO-###" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">PI Format <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Pi format <span className="required-asterisk">*</span></span>
               <input value={form.piFormat} onChange={(event) => handleChange('piFormat', event.target.value)} className="crm-input form-control" placeholder="E.g. PI-###" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Invoice Format <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Invoice format <span className="required-asterisk">*</span></span>
               <input value={form.invoiceFormat} onChange={(event) => handleChange('invoiceFormat', event.target.value)} className="crm-input form-control" placeholder="E.g. INV-###" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">PR Format <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Pr format <span className="required-asterisk">*</span></span>
               <input value={form.prFormat} onChange={(event) => handleChange('prFormat', event.target.value)} className="crm-input form-control" placeholder="E.g. PR-###" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Enquiry Format <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Enquiry format <span className="required-asterisk">*</span></span>
               <input value={form.enquiryFormat} onChange={(event) => handleChange('enquiryFormat', event.target.value)} className="crm-input form-control" placeholder="E.g. ENQ-###" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Challan Format <span className="required-asterisk">*</span></span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Challan format <span className="required-asterisk">*</span></span>
               <input value={form.challanFormat} onChange={(event) => handleChange('challanFormat', event.target.value)} className="crm-input form-control" placeholder="E.g. CHL-###" />
             </label>
           </div>

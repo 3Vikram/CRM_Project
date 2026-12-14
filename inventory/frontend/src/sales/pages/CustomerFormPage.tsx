@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Plus, RefreshCcw, Save, Upload } from 'lucide-react'
 import { Country, State, City } from 'country-state-city'
 import Select from 'react-select'
+import { SalesTabs } from '@/sales/components/SalesTabs'
 import {
   createCustomer,
   fetchCustomerById,
@@ -14,6 +15,7 @@ import {
 } from '@/sales/lib/customerApi'
 import { ACCOUNT_TYPE_OPTIONS } from '@/sales/lib/accountTypes'
 import { PHONE_ERROR_MESSAGE, isValidPhoneNumber, sanitizePhoneInput } from '@/sales/lib/phone'
+import { FieldError, fieldErrorClassName } from '@/sales/components/FieldError'
 const generateId = () => {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID()
@@ -78,9 +80,9 @@ interface SelectOption {
 
 type SectionKey = 'company' | 'billing' | 'contact' | 'documents'
 const FORM_STEPS: Array<{ key: SectionKey; title: string }> = [
-  { key: 'company', title: 'Company Information' },
-  { key: 'billing', title: 'Billing Address' },
-  { key: 'contact', title: 'Contact Information' },
+  { key: 'company', title: 'Company Info' },
+  { key: 'billing', title: 'Billing' },
+  { key: 'contact', title: 'Contact' },
   { key: 'documents', title: 'Documents' },
 ]
 
@@ -134,10 +136,22 @@ const selectStyles = {
   menuPortal: (base: Record<string, unknown>) => ({ ...base, zIndex: 9999 }),
   option: (base: Record<string, unknown>, state: { isFocused: boolean; isSelected: boolean }) => ({
     ...base,
-    backgroundColor: state.isSelected || state.isFocused ? '#94A3B8' : '#ffffff',
-    color: '#0f172a',
+    backgroundColor: state.isSelected || state.isFocused ? 'var(--select-highlight)' : '#ffffff',
+    color: '#1f1d1a',
   }),
 }
+
+const getSelectStyles = (hasError = false) => ({
+  ...selectStyles,
+  control: (base: Record<string, unknown>, state: { isFocused: boolean }) => {
+    const control = selectStyles.control(base, state)
+    return {
+      ...control,
+      borderColor: hasError ? '#dc2626' : control.borderColor,
+      '&:hover': { borderColor: hasError ? '#dc2626' : '#111827' },
+    }
+  },
+})
 
 const filterByInput = (option: { label: string }, inputValue: string) => {
   return option.label.toLowerCase().includes(inputValue.toLowerCase())
@@ -183,6 +197,7 @@ export default function CustomerFormPage() {
   const [savedShipToSameAsBilling, setSavedShipToSameAsBilling] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [countries, setCountries] = useState<LocationOption[]>([])
   const [states, setStates] = useState<LocationOption[]>([])
   const [cities, setCities] = useState<LocationOption[]>([])
@@ -310,9 +325,19 @@ export default function CustomerFormPage() {
 
   const handleFieldChange = (field: keyof Omit<CustomerFormState, 'contacts' | 'documents'>, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))
+    setFieldErrors((previous) => {
+      const next = { ...previous }
+      delete next[field]
+      return next
+    })
   }
 
   const handleCountryChange = (value: string) => {
+    setFieldErrors((previous) => {
+      const next = { ...previous }
+      delete next.billingCountry
+      return next
+    })
     setForm((prev) => ({
       ...prev,
       billingCountry: value,
@@ -324,6 +349,11 @@ export default function CustomerFormPage() {
   }
 
   const handleStateChange = (value: string) => {
+    setFieldErrors((previous) => {
+      const next = { ...previous }
+      delete next.billingState
+      return next
+    })
     setForm((prev) => ({
       ...prev,
       billingState: value,
@@ -334,6 +364,11 @@ export default function CustomerFormPage() {
   }
 
   const handleCityChange = (value: string) => {
+    setFieldErrors((previous) => {
+      const next = { ...previous }
+      delete next.billingCity
+      return next
+    })
     setForm((prev) => ({
       ...prev,
       billingCity: value,
@@ -343,6 +378,14 @@ export default function CustomerFormPage() {
   }
 
   const handleContactChange = (index: number, field: keyof ContactItem, value: string) => {
+    const contact = form.contacts[index]
+    if (contact) {
+      setFieldErrors((previous) => {
+        const next = { ...previous }
+        delete next[`contacts.${contact.id}.${field}`]
+        return next
+      })
+    }
     setForm((prev) => ({
       ...prev,
       contacts: prev.contacts.map((contact, contactIndex) => (contactIndex === index ? { ...contact, [field]: value } : contact)),
@@ -367,6 +410,12 @@ export default function CustomerFormPage() {
   }
 
   const removeContact = (index: number) => {
+    const contact = form.contacts[index]
+    if (contact) {
+      setFieldErrors((previous) => Object.fromEntries(
+        Object.entries(previous).filter(([key]) => !key.startsWith(`contacts.${contact.id}.`))
+      ))
+    }
     setForm((prev) => ({
       ...prev,
       contacts: prev.contacts.filter((_, contactIndex) => contactIndex !== index),
@@ -405,33 +454,44 @@ export default function CustomerFormPage() {
     })
     setActiveSection('company')
     setSubmitError(null)
+    setFieldErrors({})
   }
 
   const validateForm = () => {
-    if (!form.companyName.trim()) return 'Company Name is required.'
-    if (!form.state.trim()) return 'State is required.'
-    if (!form.billingAddressLine.trim()) return 'Address Line is required.'
-    if (!form.billingCountry.trim()) return 'Country is required.'
-    if (!form.billingState.trim()) return 'State is required.'
-    if (!form.billingCity.trim()) return 'City is required.'
-    if (!form.billingArea.trim()) return 'Area is required.'
-    if (!form.billingPinCode.trim()) return 'Pin Code is required.'
-    if (!form.billingContactNumber.trim()) return 'Contact Number is required.'
-    if (!isValidPhoneNumber(form.billingContactNumber)) return PHONE_ERROR_MESSAGE
-    if (!form.billingEmail.trim()) return 'Email Address is required.'
+    const errors: Record<string, string> = {}
+    if (!form.companyName.trim()) errors.companyName = 'Company Name is required.'
+    if (!form.state.trim()) errors.state = 'State is required.'
+    if (!form.billingAddressLine.trim()) errors.billingAddressLine = 'Address Line is required.'
+    if (!form.billingCountry.trim()) errors.billingCountry = 'Country is required.'
+    if (!form.billingState.trim()) errors.billingState = 'State is required.'
+    if (!form.billingCity.trim()) errors.billingCity = 'City is required.'
+    if (!form.billingArea.trim()) errors.billingArea = 'Area is required.'
+    if (!form.billingPinCode.trim()) errors.billingPinCode = 'Pin Code is required.'
+    if (!form.billingContactNumber.trim()) errors.billingContactNumber = 'Contact Number is required.'
+    else if (!isValidPhoneNumber(form.billingContactNumber)) errors.billingContactNumber = PHONE_ERROR_MESSAGE
+    if (!form.billingEmail.trim()) errors.billingEmail = 'Email Address is required.'
+    else if (!/^\S+@\S+\.\S+$/.test(form.billingEmail.trim())) errors.billingEmail = 'Please enter a valid email address.'
 
-    const invalidContact = form.contacts.some((contact) => !contact.contactType || !contact.name || !contact.email || !contact.phone)
-    if (invalidContact) return 'Each contact must include Contact Type, Name, Email ID, and Contact Number.'
-    if (form.contacts.some((contact) => !isValidPhoneNumber(contact.phone))) return PHONE_ERROR_MESSAGE
+    form.contacts.forEach((contact) => {
+      if (!contact.contactType.trim()) errors[`contacts.${contact.id}.contactType`] = 'Contact Type is required.'
+      if (!contact.name.trim()) errors[`contacts.${contact.id}.name`] = 'Name is required.'
+      if (!contact.email.trim()) errors[`contacts.${contact.id}.email`] = 'Email ID is required.'
+      else if (!/^\S+@\S+\.\S+$/.test(contact.email.trim())) errors[`contacts.${contact.id}.email`] = 'Please enter a valid email address.'
+      if (!contact.phone.trim()) errors[`contacts.${contact.id}.phone`] = 'Contact Number is required.'
+      else if (!isValidPhoneNumber(contact.phone)) errors[`contacts.${contact.id}.phone`] = PHONE_ERROR_MESSAGE
+    })
 
-    return null
+    return errors
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    const validationError = validateForm()
-    if (validationError) {
-      setSubmitError(validationError)
+    setSubmitError(null)
+    const validationErrors = validateForm()
+    setFieldErrors(validationErrors)
+    const firstInvalidField = Object.keys(validationErrors)[0]
+    if (firstInvalidField) {
+      setActiveSection(firstInvalidField.startsWith('billing') ? 'billing' : firstInvalidField.startsWith('contacts.') ? 'contact' : 'company')
       return
     }
 
@@ -506,6 +566,13 @@ export default function CustomerFormPage() {
     }
   }
 
+  const sectionErrorCount = (section: SectionKey) => Object.keys(fieldErrors).filter((key) =>
+    section === 'billing' ? key.startsWith('billing')
+      : section === 'contact' ? key.startsWith('contacts.')
+        : section === 'company' ? key === 'companyName' || key === 'state'
+          : key.startsWith('documents')
+  ).length
+
   return (
     <div className="customer-form w-full rounded-xl border border-[#EFECE5] bg-white p-4 shadow-sm">
       <div className="mb-4 flex items-center justify-between">
@@ -518,38 +585,26 @@ export default function CustomerFormPage() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="crm-customer-form space-y-3">
+      <form onSubmit={handleSubmit} noValidate className="crm-customer-form space-y-3">
         {submitError ? (
           <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{submitError}</div>
         ) : null}
 
-        <div className="customer-form-steps grid grid-cols-4 gap-2">
-          {FORM_STEPS.map((step, index) => {
-            const isActive = activeSection === step.key
-            const isComplete = FORM_STEPS.findIndex((item) => item.key === activeSection) > index
-            return (
-              <button
-                key={step.key}
-                type="button"
-                onClick={() => setActiveSection(step.key)}
-                aria-current={isActive ? 'step' : undefined}
-                className={`flex min-h-[56px] min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition sm:gap-2 sm:px-3 sm:py-2 ${isActive ? 'border-[#111827] bg-[#111827] text-white shadow-sm' : isComplete ? 'border-emerald-200 bg-emerald-50 text-slate-800' : 'border-[#EFECE5] bg-[#F8F7F3] text-slate-700 hover:bg-[#F2EFE8]'}`}
-              >
-                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${isActive ? 'bg-white text-[#111827]' : isComplete ? 'bg-emerald-600 text-white' : 'bg-white text-slate-600'}`}>
-                  {index + 1}
-                </span>
-                <span className="min-w-0 text-[10px] font-semibold leading-tight sm:text-sm">{step.title}</span>
-              </button>
-            )
-          })}
-        </div>
+        <SalesTabs
+          tabs={FORM_STEPS.map((step) => ({ key: step.key, label: step.title }))}
+          activeTab={activeSection}
+          onChange={setActiveSection}
+          errorTabs={FORM_STEPS.filter((step) => sectionErrorCount(step.key) > 0).map((step) => step.key)}
+          ariaLabel="Customer information sections"
+        />
 
         {activeSection === 'company' && <SectionCard
           title="Company Information"
         >
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Company Name" required>
-              <input value={form.companyName} onChange={(event) => handleFieldChange('companyName', event.target.value)} placeholder="Company Name" className="crm-input form-control" />
+              <input value={form.companyName} onChange={(event) => handleFieldChange('companyName', event.target.value)} placeholder="Company Name" aria-invalid={Boolean(fieldErrors.companyName)} className={`crm-input form-control ${fieldErrorClassName(fieldErrors.companyName)}`} />
+              <FieldError message={fieldErrors.companyName} />
             </Field>
             <Field label="Nature of Business">
               <Select
@@ -583,9 +638,10 @@ export default function CustomerFormPage() {
                 placeholder="Search state"
                 className="text-sm"
                 classNamePrefix="crm-select"
-                styles={selectStyles as never}
+                styles={getSelectStyles(Boolean(fieldErrors.state)) as never}
                 filterOption={filterByInput as never}
               />
+              <FieldError message={fieldErrors.state} />
             </Field>
             <Field label="GST Number">
               <input value={form.gstNumber} onChange={(event) => handleFieldChange('gstNumber', event.target.value)} placeholder="GST Number" className="crm-input form-control" />
@@ -618,7 +674,8 @@ export default function CustomerFormPage() {
         >
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Address Line" required>
-              <input value={form.billingAddressLine} onChange={(event) => handleFieldChange('billingAddressLine', event.target.value)} placeholder="Address Line" className="crm-input form-control" />
+              <input value={form.billingAddressLine} onChange={(event) => handleFieldChange('billingAddressLine', event.target.value)} placeholder="Address Line" aria-invalid={Boolean(fieldErrors.billingAddressLine)} className={`crm-input form-control ${fieldErrorClassName(fieldErrors.billingAddressLine)}`} />
+              <FieldError message={fieldErrors.billingAddressLine} />
             </Field>
             <Field label="Country" required>
               <Select
@@ -632,8 +689,9 @@ export default function CustomerFormPage() {
                 placeholder="Search country"
                 className="text-sm"
                 classNamePrefix="crm-select"
-                styles={selectStyles as never}
+                styles={getSelectStyles(Boolean(fieldErrors.billingCountry)) as never}
               />
+              <FieldError message={fieldErrors.billingCountry} />
             </Field>
             <Field label="State" required>
               <Select
@@ -648,9 +706,10 @@ export default function CustomerFormPage() {
                 isDisabled={!form.billingCountry}
                 className="text-sm"
                 classNamePrefix="crm-select"
-                styles={selectStyles as never}
+                styles={getSelectStyles(Boolean(fieldErrors.billingState)) as never}
                 filterOption={filterByInput as never}
               />
+              <FieldError message={fieldErrors.billingState} />
             </Field>
             <Field label="City" required>
               <Select
@@ -665,17 +724,20 @@ export default function CustomerFormPage() {
                 isDisabled={!form.billingState}
                 className="text-sm"
                 classNamePrefix="crm-select"
-                styles={selectStyles as never}
+                styles={getSelectStyles(Boolean(fieldErrors.billingCity)) as never}
                 filterOption={filterByInput as never}
               />
+              <FieldError message={fieldErrors.billingCity} />
             </Field>
             <Field label="Area" required>
               <input
                 value={form.billingArea}
                 onChange={(event) => handleFieldChange('billingArea', event.target.value)}
                 placeholder="Area"
-                className="crm-input form-control"
+                aria-invalid={Boolean(fieldErrors.billingArea)}
+                className={`crm-input form-control ${fieldErrorClassName(fieldErrors.billingArea)}`}
               />
+              <FieldError message={fieldErrors.billingArea} />
             </Field>
             <Field label="Pin Code" required>
               <input
@@ -683,14 +745,18 @@ export default function CustomerFormPage() {
                 value={form.billingPinCode}
                 onChange={(event) => handleFieldChange('billingPinCode', event.target.value)}
                 placeholder="Pin Code"
-                className="crm-input form-control"
+                aria-invalid={Boolean(fieldErrors.billingPinCode)}
+                className={`crm-input form-control ${fieldErrorClassName(fieldErrors.billingPinCode)}`}
               />
+              <FieldError message={fieldErrors.billingPinCode} />
             </Field>
             <Field label="Contact Number" required>
-              <input value={form.billingContactNumber} onChange={(event) => handleFieldChange('billingContactNumber', sanitizePhoneInput(event.target.value))} inputMode="numeric" maxLength={10} placeholder="Contact Number" className="crm-input form-control" />
+              <input value={form.billingContactNumber} onChange={(event) => handleFieldChange('billingContactNumber', sanitizePhoneInput(event.target.value))} inputMode="numeric" maxLength={10} placeholder="Contact Number" aria-invalid={Boolean(fieldErrors.billingContactNumber)} className={`crm-input form-control ${fieldErrorClassName(fieldErrors.billingContactNumber)}`} />
+              <FieldError message={fieldErrors.billingContactNumber} />
             </Field>
             <Field label="Email Address" required>
-              <input type="email" value={form.billingEmail} onChange={(event) => handleFieldChange('billingEmail', event.target.value)} placeholder="Email" className="crm-input form-control" />
+              <input type="email" value={form.billingEmail} onChange={(event) => handleFieldChange('billingEmail', event.target.value)} placeholder="Email" aria-invalid={Boolean(fieldErrors.billingEmail)} className={`crm-input form-control ${fieldErrorClassName(fieldErrors.billingEmail)}`} />
+              <FieldError message={fieldErrors.billingEmail} />
             </Field>
           </div>
         </SectionCard>}
@@ -709,21 +775,25 @@ export default function CustomerFormPage() {
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                   <Field label="Contact Type" required>
-                    <select value={contact.contactType} onChange={(event) => handleContactChange(index, 'contactType', event.target.value)} className="crm-input form-select">
+                    <select value={contact.contactType} onChange={(event) => handleContactChange(index, 'contactType', event.target.value)} aria-invalid={Boolean(fieldErrors[`contacts.${contact.id}.contactType`])} className={`crm-input form-select ${fieldErrorClassName(fieldErrors[`contacts.${contact.id}.contactType`])}`}>
                       <option value="">Select</option>
                       {contactTypeOptions.map((option) => (
                         <option key={option} value={option}>{option}</option>
                       ))}
                     </select>
+                    <FieldError message={fieldErrors[`contacts.${contact.id}.contactType`]} />
                   </Field>
                   <Field label="Name" required>
-                    <input value={contact.name} onChange={(event) => handleContactChange(index, 'name', event.target.value)} placeholder="Contact Name" className="crm-input form-control" />
+                    <input value={contact.name} onChange={(event) => handleContactChange(index, 'name', event.target.value)} placeholder="Contact Name" aria-invalid={Boolean(fieldErrors[`contacts.${contact.id}.name`])} className={`crm-input form-control ${fieldErrorClassName(fieldErrors[`contacts.${contact.id}.name`])}`} />
+                    <FieldError message={fieldErrors[`contacts.${contact.id}.name`]} />
                   </Field>
                   <Field label="Email ID" required>
-                    <input type="email" value={contact.email} onChange={(event) => handleContactChange(index, 'email', event.target.value)} placeholder="Email" className="crm-input form-control" />
+                    <input type="email" value={contact.email} onChange={(event) => handleContactChange(index, 'email', event.target.value)} placeholder="Email" aria-invalid={Boolean(fieldErrors[`contacts.${contact.id}.email`])} className={`crm-input form-control ${fieldErrorClassName(fieldErrors[`contacts.${contact.id}.email`])}`} />
+                    <FieldError message={fieldErrors[`contacts.${contact.id}.email`]} />
                   </Field>
                   <Field label="Contact Number" required>
-                    <input value={contact.phone} onChange={(event) => handleContactChange(index, 'phone', sanitizePhoneInput(event.target.value))} inputMode="numeric" maxLength={10} placeholder="Contact Number" className="crm-input form-control" />
+                    <input value={contact.phone} onChange={(event) => handleContactChange(index, 'phone', sanitizePhoneInput(event.target.value))} inputMode="numeric" maxLength={10} placeholder="Contact Number" aria-invalid={Boolean(fieldErrors[`contacts.${contact.id}.phone`])} className={`crm-input form-control ${fieldErrorClassName(fieldErrors[`contacts.${contact.id}.phone`])}`} />
+                    <FieldError message={fieldErrors[`contacts.${contact.id}.phone`]} />
                   </Field>
                   <Field label="Designation">
                     <input value={contact.designation} onChange={(event) => handleContactChange(index, 'designation', event.target.value)} placeholder="Designation" className="crm-input form-control" />

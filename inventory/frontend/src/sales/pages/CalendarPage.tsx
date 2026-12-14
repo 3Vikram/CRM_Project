@@ -27,7 +27,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { completeCalendarEvent, deleteCalendarEvent, fetchCalendarEvents, type CalendarApiEvent } from '@/sales/lib/calendarApi'
-import { PageFilters, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
+import { PageFilters, PageFiltersToggle, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
 
 type CalendarModule =
   | 'All'
@@ -234,6 +234,7 @@ export default function CalendarPage() {
   const [currentDate, setCurrentDate] = useState(new Date())
   const [selectedView, setSelectedView] = useState<'Month' | 'Week' | 'Day' | 'List'>('Month')
   const [filters, setFilters] = useState<PageFilterValues>({})
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false)
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null)
   const [expandedDate, setExpandedDate] = useState<string | null>(null)
   const [eventPendingDeletion, setEventPendingDeletion] = useState<CalendarEvent | null>(null)
@@ -679,12 +680,7 @@ export default function CalendarPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <PageFilters
-            fields={filterFields}
-            values={filters}
-            onApply={setFilters}
-            onClear={() => setFilters({})}
-          />
+          <PageFiltersToggle isOpen={isFilterPanelOpen} onClick={() => setIsFilterPanelOpen((open) => !open)} />
           {[
             { label: 'Today', primary: false, onClick: goToToday },
             { label: 'Refresh', primary: false, onClick: () => void loadEvents(true) },
@@ -709,6 +705,15 @@ export default function CalendarPage() {
           ))}
         </div>
       </div>
+
+      <PageFilters
+        fields={filterFields}
+        values={filters}
+        isOpen={isFilterPanelOpen}
+        onApply={setFilters}
+        onClear={() => setFilters({})}
+        onClose={() => setIsFilterPanelOpen(false)}
+      />
 
       {actionError ? <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{actionError}</div> : null}
       {isLoadingEvents && events.length === 0 ? <div role="status" className="rounded-lg border border-[#EFECE5] bg-white px-4 py-6 text-center text-sm text-gray-500">Loading calendar activities...</div> : null}

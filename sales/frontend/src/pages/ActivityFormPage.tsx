@@ -1,3 +1,4 @@
+import PageTitle from '@/components/PageTitle'
 import axios from 'axios';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -333,7 +334,7 @@ export default function ActivityFormPage() {
           <button onClick={() => navigate('/sales/activities')} className="mb-3 flex items-center gap-2 text-sm font-medium text-[#111827]">
           <ArrowLeft className="h-4 w-4" /> Back to Activities
         </button>
-        <h1 className="crm-page-heading">{isEditMode ? 'Edit Activity' : 'Add Activity'}</h1>
+        <PageTitle>{isEditMode ? 'Edit activity' : 'Add activity'}</PageTitle>
         {/* <p className="text-sm text-gray-600">Create and track activity records for customers, partners, and leads.</p> */}
       </div>
 
@@ -342,9 +343,9 @@ export default function ActivityFormPage() {
         <fieldset disabled={isCompletedReadOnly} className="contents">
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Assigned To <span className="required-asterisk">*</span></span>
+            <span className="text-sm font-semibold text-gray-700">Assigned to <span className="required-asterisk">*</span></span>
             <select name="assignedUserId" value={form.assignedUserId} onChange={handleChange} required disabled={Boolean(lead && form.assignedUserId && employees.some((employee) => employee._id === form.assignedUserId))} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm">
-              <option value="">Select Sales employee</option>
+              <option value="">Select sales employee</option>
               {lead && form.assignedUserId && !employees.some((employee) => employee._id === form.assignedUserId)
                 ? <option value={form.assignedUserId}>{form.assignedUser}</option>
                 : null}
@@ -356,7 +357,7 @@ export default function ActivityFormPage() {
             {employeesError ? <span role="alert" className="text-xs text-red-600">{employeesError}</span> : null}
           </label>
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Customer / Partner Name <span className="required-asterisk">*</span></span>
+            <span className="text-sm font-semibold text-gray-700">Customer / partner name <span className="required-asterisk">*</span></span>
             <input list="customer-options" value={form.customerName} onChange={handleCustomerSelect} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
             <datalist id="customer-options">
               {customerOptions.map((name) => <option key={name} value={name} />)}
@@ -364,7 +365,7 @@ export default function ActivityFormPage() {
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Contact Person</span>
+            <span className="text-sm font-semibold text-gray-700">Contact person</span>
             <input name="contactPerson" value={form.contactPerson} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
 
@@ -379,12 +380,12 @@ export default function ActivityFormPage() {
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Mobile No</span>
+            <span className="text-sm font-semibold text-gray-700">Mobile no</span>
             <input name="mobileNo" value={form.mobileNo} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Activity Type <span className="required-asterisk">*</span></span>
+            <span className="text-sm font-semibold text-gray-700">Activity type <span className="required-asterisk">*</span></span>
             <select name="activityType" value={form.activityType} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm">
               <option value="">Select</option>
               {activityTypeOptions.map((option) => <option key={option} value={option}>{option}</option>)}
@@ -392,17 +393,17 @@ export default function ActivityFormPage() {
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Activity Date <span className="required-asterisk">*</span></span>
+            <span className="text-sm font-semibold text-gray-700">Activity date <span className="required-asterisk">*</span></span>
             <input type="date" name="activityDate" value={form.activityDate} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Follow-up Date{['Follow-Up Required', 'Awaiting Client', 'Rescheduled / No-Show'].includes(form.status) ? <span className="required-asterisk"> *</span> : null}</span>
+            <span className="text-sm font-semibold text-gray-700">Follow-up date{['Follow-Up Required', 'Awaiting Client', 'Rescheduled / No-Show'].includes(form.status) ? <span className="required-asterisk"> *</span> : null}</span>
             <input type="date" name="followUpDate" value={form.followUpDate} onChange={handleChange} required={['Follow-Up Required', 'Awaiting Client', 'Rescheduled / No-Show'].includes(form.status)} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Activity Status <span className="required-asterisk">*</span></span>
+            <span className="text-sm font-semibold text-gray-700">Activity status <span className="required-asterisk">*</span></span>
             <select name="status" value={form.status} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm">
               {statusOptions.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
@@ -421,14 +422,14 @@ export default function ActivityFormPage() {
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Follow Up</span>
+            <span className="text-sm font-semibold text-gray-700">Follow up</span>
             <select name="followUp" value={form.followUp} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm">
               {followUpOptions.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Tag Resource</span>
+            <span className="text-sm font-semibold text-gray-700">Tag resource</span>
             <input list="tag-resource-options" name="tagResource" value={form.tagResource} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
             <datalist id="tag-resource-options">
               {tagResourceOptions.map((option) => <option key={option} value={option} />)}
@@ -436,7 +437,7 @@ export default function ActivityFormPage() {
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-gray-700">Source Of Lead</span>
+            <span className="text-sm font-semibold text-gray-700">Source of lead</span>
             <select name="sourceOfLead" value={form.sourceOfLead} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm">
               {sourceOfLeadOptions.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
@@ -451,12 +452,12 @@ export default function ActivityFormPage() {
           </label>
 
           <label className="space-y-2 md:col-span-2 xl:col-span-3">
-            <span className="text-sm font-semibold text-gray-700">Customer Requirements</span>
+            <span className="text-sm font-semibold text-gray-700">Customer requirements</span>
             <textarea name="customerRequirements" value={form.customerRequirements} onChange={handleChange} rows={3} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
 
           <label className="space-y-2 md:col-span-2 xl:col-span-3">
-            <span className="text-sm font-semibold text-gray-700">Customer Remarks{['Rescheduled / No-Show', 'Cancelled'].includes(form.status) ? <span className="required-asterisk"> *</span> : null}</span>
+            <span className="text-sm font-semibold text-gray-700">Customer remarks{['Rescheduled / No-Show', 'Cancelled'].includes(form.status) ? <span className="required-asterisk"> *</span> : null}</span>
             <textarea name="customerRemarks" value={form.customerRemarks} onChange={handleChange} required={['Rescheduled / No-Show', 'Cancelled'].includes(form.status)} rows={3} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
           </label>
         </div>

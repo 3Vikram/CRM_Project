@@ -5,6 +5,7 @@ import { Toast } from '@/sales/components/toast';
 import { createLead, fetchLeadById, updateLead } from '@/sales/lib/leadApi';
 import { fetchEmployees, type EmployeeRecord } from '@/sales/lib/employeeApi';
 import { PHONE_ERROR_MESSAGE, isValidPhoneNumber, sanitizePhoneInput } from '@/sales/lib/phone';
+import { FieldError, fieldErrorClassName } from '@/sales/components/FieldError';
 
 const initialState = {
   companyName: '',
@@ -49,10 +50,6 @@ export default function LeadFormPage() {
   }, []);
 
   useEffect(() => {
-    setErrors(validate);
-  }, [validate]);
-
-  useEffect(() => {
     if (!isEditMode || !id) return;
 
     const loadLead = async () => {
@@ -82,13 +79,24 @@ export default function LeadFormPage() {
   const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = event.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+    setErrors((previous) => {
+      const next = { ...previous };
+      delete next[name];
+      return next;
+    });
+  };
+
+  const handleReset = () => {
+    setForm(initialState);
+    setErrors({});
+    setSubmitted(false);
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
+    setErrors(validate);
     if (Object.keys(validate).length > 0) {
-      setToast(validate.mobile || Object.values(validate)[0]);
       return;
     }
 
@@ -129,28 +137,28 @@ export default function LeadFormPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <label className="space-y-2">
             <span className="text-sm font-semibold text-gray-700">Company Name<span className="text-red-600"> *</span></span>
-            <input name="companyName" value={form.companyName} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
-            {submitted && errors.companyName ? <p className="mt-1 text-xs text-red-600">{errors.companyName}</p> : null}
+            <input name="companyName" value={form.companyName} onChange={handleChange} aria-invalid={Boolean(submitted && errors.companyName)} className={`w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm ${fieldErrorClassName(submitted ? errors.companyName : undefined)}`} />
+            {submitted ? <FieldError message={errors.companyName} /> : null}
           </label>
           <label className="space-y-2">
             <span className="text-sm font-semibold text-gray-700">Contact Person<span className="text-red-600"> *</span></span>
-            <input name="contactPerson" value={form.contactPerson} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
-            {submitted && errors.contactPerson ? <p className="mt-1 text-xs text-red-600">{errors.contactPerson}</p> : null}
+            <input name="contactPerson" value={form.contactPerson} onChange={handleChange} aria-invalid={Boolean(submitted && errors.contactPerson)} className={`w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm ${fieldErrorClassName(submitted ? errors.contactPerson : undefined)}`} />
+            {submitted ? <FieldError message={errors.contactPerson} /> : null}
           </label>
           <label className="space-y-2">
             <span className="text-sm font-semibold text-gray-700">Designation<span className="text-red-600"> *</span></span>
-            <input name="designation" value={form.designation} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
-            {submitted && errors.designation ? <p className="mt-1 text-xs text-red-600">{errors.designation}</p> : null}
+            <input name="designation" value={form.designation} onChange={handleChange} aria-invalid={Boolean(submitted && errors.designation)} className={`w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm ${fieldErrorClassName(submitted ? errors.designation : undefined)}`} />
+            {submitted ? <FieldError message={errors.designation} /> : null}
           </label>
           <label className="space-y-2">
             <span className="text-sm font-semibold text-gray-700">Email<span className="text-red-600"> *</span></span>
-            <input name="email" value={form.email} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
-            {submitted && errors.email ? <p className="mt-1 text-xs text-red-600">{errors.email}</p> : null}
+            <input name="email" value={form.email} onChange={handleChange} aria-invalid={Boolean(submitted && errors.email)} className={`w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm ${fieldErrorClassName(submitted ? errors.email : undefined)}`} />
+            {submitted ? <FieldError message={errors.email} /> : null}
           </label>
           <label className="space-y-2">
             <span className="text-sm font-semibold text-gray-700">Mobile Number<span className="text-red-600"> *</span></span>
-            <input name="mobile" value={form.mobile} onChange={(event) => setForm((prev) => ({ ...prev, mobile: sanitizePhoneInput(event.target.value) }))} inputMode="numeric" maxLength={10} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
-            {submitted && errors.mobile ? <p className="mt-1 text-xs text-red-600">{errors.mobile}</p> : null}
+            <input name="mobile" value={form.mobile} onChange={(event) => { setForm((prev) => ({ ...prev, mobile: sanitizePhoneInput(event.target.value) })); setErrors((previous) => { const next = { ...previous }; delete next.mobile; return next }) }} inputMode="numeric" maxLength={10} aria-invalid={Boolean(submitted && errors.mobile)} className={`w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm ${fieldErrorClassName(submitted ? errors.mobile : undefined)}`} />
+            {submitted ? <FieldError message={errors.mobile} /> : null}
           </label>
           <label className="space-y-2">
             <span className="text-sm font-semibold text-gray-700">Assign To</span>
@@ -164,8 +172,8 @@ export default function LeadFormPage() {
           </label>
           <label className="space-y-2">
             <span className="text-sm font-semibold text-gray-700">Follow-up Date<span className="text-red-600"> *</span></span>
-            <input type="date" name="followUpDate" value={form.followUpDate} onChange={handleChange} className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm" />
-            {submitted && errors.followUpDate ? <p className="mt-1 text-xs text-red-600">{errors.followUpDate}</p> : null}
+            <input type="date" name="followUpDate" value={form.followUpDate} onChange={handleChange} aria-invalid={Boolean(submitted && errors.followUpDate)} className={`w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm ${fieldErrorClassName(submitted ? errors.followUpDate : undefined)}`} />
+            {submitted ? <FieldError message={errors.followUpDate} /> : null}
           </label>
           <label className="space-y-2">
             <span className="text-sm font-semibold text-gray-700">Source Of Lead</span>
@@ -190,7 +198,7 @@ export default function LeadFormPage() {
           <button type="submit" className="flex items-center gap-2 rounded-lg bg-[#111827] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#1E293B]">
             <Save className="h-4 w-4" /> Submit
           </button>
-          <button type="button" onClick={() => setForm(initialState)} className="flex items-center gap-2 rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2.5 text-sm font-medium text-gray-700">
+          <button type="button" onClick={handleReset} className="flex items-center gap-2 rounded-lg border border-[#EFECE5] bg-[#F2EFE8] px-4 py-2.5 text-sm font-medium text-gray-700">
             <RotateCcw className="h-4 w-4" /> Reset
           </button>
           <button type="button" onClick={() => navigate('/sales/leads')} className="rounded-lg border border-[#EFECE5] px-4 py-2.5 text-sm font-medium text-gray-700">Cancel</button>
