@@ -9,6 +9,8 @@ const ReturnedChallanItemSchema = new mongoose.Schema(
     quantity: { type: Number, required: true, min: 0.01 },
     uom: { type: String, default: '' },
     serialNumber: { type: String, default: '' },
+    assetId: { type: mongoose.Schema.Types.ObjectId, ref: 'Asset', default: null },
+    deliveryChallanId: { type: mongoose.Schema.Types.ObjectId, ref: 'DeliveryChallan', default: null },
     unitPrice: { type: Number, default: 0, min: 0 },
     taxLabel: { type: String, default: '' },
     taxRate: { type: Number, default: 0, min: 0 },
@@ -30,6 +32,9 @@ const ReturnedChallanSchema = new mongoose.Schema(
     purpose: { type: String, default: '' },
     remarks: { type: String, default: '' },
     status: { type: String, enum: ['Open', 'Close'], default: 'Open' },
+    returnProcessingStarted: { type: Boolean, default: false },
+    returnProcessed: { type: Boolean, default: false },
+    returnError: { type: String, default: '' },
     items: {
       type: [ReturnedChallanItemSchema],
       default: [],

@@ -3,6 +3,7 @@ const router = express.Router();
 const upload = require('../middleware/upload');
 const {
   getCustomers,
+  getInventoryCustomerOptions,
   getCustomerSummary,
   getCustomerAnalytics,
   getCustomerById,
@@ -17,6 +18,7 @@ const {
 } = require('../controllers/customerController');
 const { getCustomerDetails } = require('../controllers/customerDetailsController');
 
+router.get('/inventory-options', getInventoryCustomerOptions);
 router.get('/', getCustomers);
 router.get('/analytics', getCustomerAnalytics);
 router.get('/summary', getCustomerSummary);

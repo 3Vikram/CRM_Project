@@ -16,6 +16,7 @@ const OPFSchema = new mongoose.Schema(
     opfNo: { type: String, trim: true, required: [true, 'OPF No. is required'], unique: true, sparse: true },
     quotationNumber: { type: String, trim: true, required: [true, 'Quotation Number is required'] },
     quotationId: { type: String, trim: true, default: '' },
+    transactionType: { type: String, enum: ['', 'Rent', 'Sold'], default: '' },
     customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null },
     customerName: { type: String, trim: true, required: [true, 'Customer Name is required'] },
     contactPerson: { type: String, trim: true, default: '' },

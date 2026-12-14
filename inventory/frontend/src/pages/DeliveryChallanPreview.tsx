@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Building2, Download, IndianRupee, Printer, ReceiptText, Truck, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { COMPANY_PROFILE } from '@/lib/companyProfile'
 
 type ChallanItem = {
   productName?: string
+  productModel?: string
   description?: string
   hsnSac?: string
   serialNumber?: string
@@ -47,6 +48,9 @@ type PartyDetails = {
 export type DeliveryChallanDocument = {
   id: string
   challanNumber?: string
+  transactionType?: 'Rent' | 'Sold' | ''
+  pdfUrl?: string
+  dispatchStatus?: string
   customerId?: string
   createdAt?: string
   dcDate?: string
@@ -63,6 +67,7 @@ export type DeliveryChallanDocument = {
   despatchDocumentNo?: string
   dcType?: string
   dispatchedThrough?: string
+  dispatchName?: string
   destination?: string
   returnDate?: string
   status?: string
@@ -78,6 +83,8 @@ export type DeliveryChallanDocument = {
 interface DeliveryChallanPreviewProps {
   challan: DeliveryChallanDocument
   onBack: () => void
+  autoSavePdf?: boolean
+  onPdfSaved?: (pdfUrl: string) => void
 }
 
 const optionalValue = (value: string | undefined) => value?.trim() || '—'
@@ -133,7 +140,17 @@ const DELIVERY_CHALLAN_TERMS = [
   'Demo material must be returned within the agreed demo duration, which shall not exceed 7 days. Any delay beyond this period, without written approval from Synov IT Services Pvt Ltd, will result in the material being billed at its DC value. The partner agrees to make payment for the same within 7 days from the date of invoice.',
 ]
 
-function PartyBox({ title, party, icon }: { title: string; party: PartyDetails; icon: ReactNode }) {
+function PartyBox({
+  title,
+  party,
+  icon,
+  omitMissingFields = false,
+}: {
+  title: string
+  party: PartyDetails
+  icon: ReactNode
+  omitMissingFields?: boolean
+}) {
   const address = [
     party.address,
     party.addressLine1,
@@ -146,22 +163,35 @@ function PartyBox({ title, party, icon }: { title: string; party: PartyDetails; 
   ]
     .filter((part): part is string => Boolean(part?.trim()))
     .join(', ')
+  const name = party.name || party.customerName
+  const gstNumber = party.gstNumber || party.gstNo
+  const showField = (value?: string) => !omitMissingFields || Boolean(value?.trim())
+  const displayField = (value?: string) => omitMissingFields ? value?.trim() || '' : optionalValue(value)
 
   return (
     <section className="dc-party">
       <h2>{icon}{title}</h2>
-      <strong>{optionalValue(party.name || party.customerName)}</strong>
-      {party.contactPerson && <div>Contact: {party.contactPerson}</div>}
-      <div>{optionalValue(address || undefined)}</div>
-      <div>GST No: {optionalValue(party.gstNumber || party.gstNo)}</div>
-      <div>Email: {optionalValue(party.email)}</div>
+      {showField(name) && <strong className="dc-party-name">{displayField(name)}</strong>}
+      {showField(party.contactPerson) && <div><b>Contact:</b> {displayField(party.contactPerson)}</div>}
+      {showField(address) && <div><b>Address:</b> {displayField(address || undefined)}</div>}
+      {showField(gstNumber) && <div><b>GST No:</b> {displayField(gstNumber)}</div>}
+      {showField(party.email) && <div><b>Email:</b> {displayField(party.email)}</div>}
     </section>
   )
 }
 
-export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChallanPreviewProps) {
+const API_URL = import.meta.env.VITE_API_URL || ''
+
+export default function DeliveryChallanPreview({
+  challan,
+  onBack,
+  autoSavePdf = false,
+  onPdfSaved,
+}: DeliveryChallanPreviewProps) {
   const documentRef = useRef<HTMLElement>(null)
+  const autoSaveStarted = useRef(false)
   const [isDownloading, setIsDownloading] = useState(false)
+  const [pdfError, setPdfError] = useState('')
   const items = challan.items || []
   const subtotal = items.reduce(
     (total, item) => total + (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0),
@@ -189,9 +219,8 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
   const dcNumber = optionalValue(challan.challanNumber)
   const filename = `${(challan.challanNumber || 'delivery-challan').replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf`
 
-  const downloadPdf = async () => {
-    if (!documentRef.current) return
-    setIsDownloading(true)
+  const createPdfBlob = async () => {
+    if (!documentRef.current) throw new Error('Delivery Challan document is not ready.')
     const documentElement = documentRef.current
     const previousStyle = documentElement.getAttribute('style')
     try {
@@ -199,7 +228,7 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
       documentElement.style.maxWidth = 'none'
       documentElement.style.margin = '0'
       documentElement.style.padding = '5mm'
-      documentElement.style.border = '0.4mm solid #063B60'
+      documentElement.style.border = '0.4mm solid #073653'
       documentElement.style.boxShadow = 'none'
 
       const images = Array.from(documentElement.querySelectorAll('img'))
@@ -223,84 +252,135 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' as const },
         pagebreak: { mode: ['css', 'legacy'] },
       }
-      await html2pdf()
+      const pdf = await html2pdf()
         .set(pdfOptions)
         .from(documentRef.current)
-        .save()
+        .outputPdf('blob')
+      return pdf as Blob
     } catch (error) {
       console.error('Failed to generate Delivery Challan PDF', error)
-      window.alert('Unable to generate the Delivery Challan PDF. Please try again.')
+      throw error
     } finally {
       if (previousStyle === null) documentElement.removeAttribute('style')
       else documentElement.setAttribute('style', previousStyle)
+    }
+  }
+
+  const downloadPdf = async () => {
+    setIsDownloading(true)
+    setPdfError('')
+    try {
+      const blob = await createPdfBlob()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+      setPdfError(error instanceof Error ? error.message : 'Unable to generate the Delivery Challan PDF.')
+    } finally {
       setIsDownloading(false)
     }
   }
+
+  useEffect(() => {
+    if (!autoSavePdf || !challan.id || autoSaveStarted.current) return
+    autoSaveStarted.current = true
+    setPdfError('')
+    void createPdfBlob()
+      .then(async (blob) => {
+        const formData = new FormData()
+        formData.append('pdf', blob, filename)
+        const response = await fetch(`${API_URL}/api/delivery-challans/${encodeURIComponent(challan.id)}/pdf`, {
+          method: 'POST',
+          body: formData,
+        })
+        const result = await response.json().catch(() => ({}))
+        if (!response.ok || !result.pdfUrl) {
+          throw new Error(result.error || 'Unable to save the generated PDF.')
+        }
+        onPdfSaved?.(result.pdfUrl)
+      })
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : 'Unable to generate and save the Delivery Challan PDF.'
+        setPdfError(message)
+        window.alert(message)
+      })
+  }, [autoSavePdf, challan.id, filename, onPdfSaved])
 
   return (
     <div className="dc-preview-root">
       <style>{`
         .dc-preview-root { color: #17212b; }
-        .dc-preview-document { width: 194mm; max-width: 100%; margin: 0 auto; padding: 5mm !important; border: 0.4mm solid #063B60 !important; box-shadow: none !important; background: #fff; color: #17212b; font-family: "Times New Roman", Times, serif; font-size: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .dc-preview-document { width: 194mm; max-width: 100%; margin: 0 auto; padding: 5mm !important; border: 0.4mm solid #073653 !important; box-shadow: none !important; background: #fff; color: #263746; font-family: Arial, Helvetica, sans-serif; font-size: 9px; line-height: 1.35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .dc-preview-document *, .dc-preview-document *::before, .dc-preview-document *::after { box-sizing: border-box; }
-        .dc-preview-document .dc-brandbar { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 80px; padding: 8px 16px; overflow: hidden; border-top: 4px solid #079DB5; background: #fff; }
+        .dc-preview-document .dc-brandbar { position: relative; display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 82px; padding: 7px 12px; overflow: hidden; background: #073653; }
         .dc-preview-document .dc-brandbar::before, .dc-preview-document .dc-brandbar::after { position: absolute; inset: 0 0 0 auto; content: ""; pointer-events: none; }
-        .dc-preview-document .dc-brandbar::before { width: 61%; background: #063B60; clip-path: polygon(0 0, 100% 0, 100% 100%, 20% 100%); }
-        .dc-preview-document .dc-brandbar::after { width: 48%; background: #079DB5; clip-path: polygon(0 0, 18% 0, 39% 100%, 20% 100%); }
+        .dc-preview-document .dc-brandbar::before { width: 48%; background: #079BAA; clip-path: polygon(38% 0, 100% 0, 100% 100%, 0 100%); }
+        .dc-preview-document .dc-brandbar::after { right: 46%; width: 5%; background: #0A4565; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
         .dc-preview-document .dc-brand-identity { position: relative; z-index: 1; display: flex; align-items: center; }
-        .dc-preview-document .dc-brand-logo { width: 58px; height: 62px; object-fit: contain; }
-        .dc-preview-document .dc-brand-wordmark { position: absolute; z-index: 1; top: 50%; right: 18px; display: grid; color: #fff; line-height: 1; text-align: right; transform: translateY(-50%); }
-        .dc-preview-document .dc-brand-wordmark strong { font-family: Arial, sans-serif; font-size: 20px; letter-spacing: 0.18em; }
-        .dc-preview-document .dc-brand-wordmark span { margin-top: 4px; font-size: 8px; letter-spacing: 0.2em; }
-        .dc-preview-document .dc-header { position: relative; min-height: 88px; padding: 11px 0 9px; text-align: center; border-bottom: 2px solid #079DB5; background: #fff; }
-        .dc-preview-document .dc-title { margin: 0 0 5px; color: #063B60; font-size: 23px; font-weight: 700; }
-        .dc-preview-document .dc-company { font-size: 11px; font-weight: 700; color: #063B60; }
-        .dc-preview-document .dc-company-address { margin: 3px auto; line-height: 1.35; }
-        .dc-preview-document .dc-header-gst { color: #063B60; font-weight: 700; }
-        .dc-preview-document .dc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 8px; border-top: 1px solid #70aabe; border-left: 1px solid #70aabe; background: #fff; }
-        .dc-preview-document .dc-field { min-height: 34px; padding: 5px 7px; border-right: 1px solid #70aabe; border-bottom: 1px solid #70aabe; background: #fff; overflow-wrap: anywhere; }
-        .dc-preview-document .dc-field b { display: block; margin-bottom: 3px; color: #063B60; font-size: 8px; text-transform: uppercase; }
-        .dc-preview-document .dc-parties { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
-        .dc-preview-document .dc-party { min-width: 0; min-height: 112px; padding: 0 8px 8px; border: 1px solid #70aabe; border-radius: 6px; background: #fff; line-height: 1.4; overflow-wrap: anywhere; }
-        .dc-preview-document .dc-party h2 { display: flex; align-items: center; gap: 7px; margin: 0 -8px 7px; padding: 6px 8px; border-radius: 5px 5px 0 0; background: #08748b; color: #fff; font-size: 10px; letter-spacing: 0.03em; text-transform: none; }
-        .dc-preview-document .dc-party h2 svg { width: 13px; height: 13px; }
+        .dc-preview-document .dc-brand-logo { width: 70px; height: 70px; padding: 2px; background: #fff; object-fit: contain; }
+        .dc-preview-document .dc-brand-wordmark { position: relative; z-index: 1; display: flex; min-width: 0; flex-direction: column; gap: 2px; color: #fff; line-height: 1.3; text-align: right; }
+        .dc-preview-document .dc-brand-address { color: #fff; font-size: 8px; overflow-wrap: anywhere; }
+        .dc-preview-document .dc-brand-gst { color: #fff; font-size: 8px; font-weight: 700; }
+        .dc-preview-document .dc-brand-wordmark .dc-company-email { color: #E3F2F4; font-size: 7.5px; }
+        .dc-preview-document .dc-brand-tagline { color: #E3F2F4; font-size: 7.5px; font-style: italic; }
+        .dc-preview-document .dc-header { position: relative; min-height: 0; margin-top: 1mm; padding: 6px 0 7px; text-align: center; border-bottom: 1px solid #079BAA; background: #fff; }
+        .dc-preview-document .dc-title { margin: 0 0 4px; color: #073653; font-size: 17px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+        .dc-preview-document .dc-company { font-size: 10px; font-weight: 700; color: #073653; }
+        .dc-preview-document .dc-company-address { display: block; margin: 0; line-height: 1.35; }
+        .dc-preview-document .dc-header-gst { color: #073653; font-weight: 700; }
+        .dc-preview-document .dc-company-email { margin-top: 2px; color: #526977; font-size: 8px; }
+        .dc-preview-document .dc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 8px; border-top: 1px solid #C7D9E1; border-left: 1px solid #C7D9E1; background: #F3F8FA; }
+        .dc-preview-document .dc-field { min-height: 32px; padding: 5px 7px; border-right: 1px solid #C7D9E1; border-bottom: 1px solid #C7D9E1; background: #F3F8FA; overflow-wrap: anywhere; }
+        .dc-preview-document .dc-field b { display: block; margin-bottom: 3px; color: #073653; font-size: 7.5px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .dc-preview-document .dc-parties { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 8px; }
+        .dc-preview-document .dc-party { min-width: 0; min-height: 105px; padding: 0 9px 8px; border: 1px solid #C7D9E1; border-radius: 4px; background: #FBFDFE; line-height: 1.4; overflow-wrap: anywhere; }
+        .dc-preview-document .dc-party h2 { display: flex; align-items: center; gap: 7px; margin: 0 -9px 7px; padding: 6px 9px; border-bottom: 1px solid #C7D9E1; background: #EAF3F7; color: #073653; font-size: 9px; letter-spacing: 0.04em; text-transform: uppercase; }
+        .dc-preview-document .dc-party h2 svg { width: 13px; height: 13px; color: #079BAA; }
+        .dc-preview-document .dc-party-name { display: block; margin-bottom: 3px; color: #073653; }
+        .dc-preview-document .dc-party b { color: #526977; font-size: 8px; }
         .dc-preview-document .dc-items { width: 100%; margin-top: 9px; border-collapse: collapse; table-layout: fixed; background: #fff; }
-        .dc-preview-document .dc-items th, .dc-preview-document .dc-items td { padding: 5px 4px !important; border: 1px solid #b7cbd4; background: #fff; font-size: 9px !important; overflow-wrap: anywhere; word-break: normal; text-align: left; vertical-align: top; height: auto !important; min-height: 0 !important; }
-        .dc-preview-document .dc-items th { background: #063B60; color: #fff; font-size: 8.5px !important; font-weight: 700; line-height: 1.2; }
+        .dc-preview-document .dc-items th, .dc-preview-document .dc-items td { padding: 5px 4px !important; border: 1px solid #D4E0E5; background: #fff; font-size: 8.5px !important; overflow-wrap: anywhere; word-break: normal; text-align: left; vertical-align: top; height: auto !important; min-height: 0 !important; }
+        .dc-preview-document .dc-items th { background: #073653; color: #fff; font-size: 8px !important; font-weight: 700; line-height: 1.2; }
         .dc-preview-document .dc-items td { line-height: 1.3; }
         .dc-preview-document .dc-items tbody tr { height: auto !important; min-height: 0 !important; }
         .dc-preview-document .dc-items tbody td:nth-child(2), .dc-preview-document .dc-items tbody td:nth-child(3) { padding: 3px 4px !important; font-size: 9px !important; line-height: 1.25 !important; white-space: normal !important; overflow-wrap: anywhere !important; word-break: break-word !important; }
         .dc-preview-document .dc-items tbody td:nth-child(4) { white-space: normal !important; overflow-wrap: anywhere !important; word-break: break-word !important; }
+        .dc-preview-document .dc-items th:nth-child(1), .dc-preview-document .dc-items td:nth-child(1), .dc-preview-document .dc-items th:nth-child(5), .dc-preview-document .dc-items td:nth-child(5) { text-align: center; }
+        .dc-preview-document .dc-items th:nth-child(n+6), .dc-preview-document .dc-items td:nth-child(n+6) { text-align: right; }
         .dc-preview-document .dc-items th:nth-child(1) { width: 5%; }
-        .dc-preview-document .dc-items th:nth-child(2) { width: 17%; }
-        .dc-preview-document .dc-items th:nth-child(3) { width: 19%; }
+        .dc-preview-document .dc-items th:nth-child(2) { width: 15%; }
+        .dc-preview-document .dc-items th:nth-child(3) { width: 22%; }
         .dc-preview-document .dc-items th:nth-child(4) { width: 13%; }
-        .dc-preview-document .dc-items th:nth-child(5) { width: 6%; }
-        .dc-preview-document .dc-items th:nth-child(6) { width: 10%; }
+        .dc-preview-document .dc-items th:nth-child(5) { width: 5%; }
+        .dc-preview-document .dc-items th:nth-child(6) { width: 9%; }
         .dc-preview-document .dc-items th:nth-child(7) { width: 10%; }
         .dc-preview-document .dc-items th:nth-child(8) { width: 9%; }
-        .dc-preview-document .dc-items th:nth-child(9) { width: 11%; }
+        .dc-preview-document .dc-items th:nth-child(9) { width: 12%; }
         .dc-preview-document .dc-totals { width: 44%; margin: 7px 0 0 auto; border-collapse: collapse; }
         .dc-preview-document .dc-totals th, .dc-preview-document .dc-totals td { padding: 4px 7px; border: 1px solid #cbd5dc; background: #fff; font-size: 9px !important; text-align: right; }
-        .dc-preview-document .dc-totals .dc-grand-total th, .dc-preview-document .dc-totals .dc-grand-total td { background: #063B60; color: #fff; font-weight: 700; }
-        .dc-preview-document .dc-amount-words { display: flex; align-items: center; gap: 10px; margin-top: 9px; padding: 10px; border: 1px solid #a9deea; border-radius: 6px; background: #eaf8fb; color: #063B60; }
-        .dc-preview-document .dc-amount-words svg { flex: 0 0 22px; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: #063B60; color: #fff; }
+        .dc-preview-document .dc-totals .dc-grand-total th, .dc-preview-document .dc-totals .dc-grand-total td { background: #073653; color: #fff; font-weight: 700; }
+        .dc-preview-document .dc-amount-words { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 10px; border: 1px solid #B9DCE4; border-radius: 4px; background: #EDF7F9; color: #073653; }
+        .dc-preview-document .dc-amount-words svg { flex: 0 0 22px; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: #073653; color: #fff; }
         .dc-preview-document .dc-amount-content { display: grid; gap: 3px; }
-        .dc-preview-document .dc-terms { margin-top: 9px; padding: 8px 9px; border-top: 1px solid #70aabe; border-right: 1px solid #70aabe; border-bottom: 1px solid #70aabe; border-left: 3px solid #079DB5; background: #fff; overflow-wrap: anywhere; line-height: 1.4; }
+        .dc-preview-document .dc-terms { margin-top: 9px; padding: 8px 9px; border: 1px solid #C7D9E1; border-left: 3px solid #079BAA; background: #FBFDFE; overflow-wrap: anywhere; line-height: 1.4; }
         .dc-preview-document .dc-terms li { break-inside: avoid; page-break-inside: avoid; margin-bottom: 3px; padding-left: 2px; }
         .dc-preview-document .dc-delivery-note { margin-top: 9px; padding: 7px; border: 1px solid #cbd5dc; background: #fff; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
-        .dc-preview-document .dc-section-title { margin: 0 0 5px; color: #063B60; font-size: 10px; font-weight: 700; }
+        .dc-preview-document .dc-section-title { margin: 0 0 5px; color: #073653; font-size: 10px; font-weight: 700; }
         .dc-preview-document .dc-terms .dc-section-title { display: flex; align-items: center; gap: 6px; }
-        .dc-preview-document .dc-terms .dc-section-title svg { width: 14px; height: 14px; color: #08748b; }
+        .dc-preview-document .dc-terms .dc-section-title svg { width: 14px; height: 14px; color: #079BAA; }
         .dc-preview-document .dc-terms .dc-section-title { margin: -1px 0 6px; padding-top: 5px; }
         .dc-preview-document .dc-signatures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; break-inside: avoid; page-break-inside: avoid; }
-        .dc-preview-document .dc-signature { min-width: 0; min-height: 82px; padding: 8px; border: 1px solid #70aabe; background: #fff; display: flex; flex-direction: column; justify-content: space-between; overflow-wrap: anywhere; }
-        .dc-preview-document .dc-signature strong { color: #063B60; }
-        .dc-preview-document .dc-signature span { padding-top: 14px; border-top: 1px solid #9aaab4; color: #53636d; font-size: 8px; }
-        .dc-preview-document .dc-footer { position: relative; min-height: 32px; margin-top: 10px; padding: 7px 0 2px; border-top: 1px solid #cbd5dc; color: #063B60; text-align: right; font-size: 9px; font-style: italic; }
+        .dc-preview-document .dc-signature { min-width: 0; min-height: 94px; padding: 8px; border: 1px solid #C7D9E1; background: #fff; display: flex; flex-direction: column; justify-content: space-between; overflow-wrap: anywhere; }
+        .dc-preview-document .dc-signature strong { color: #073653; }
+        .dc-preview-document .dc-signature-recipient { color: #263746; }
+        .dc-preview-document .dc-signature span { padding-top: 18px; border-top: 1px solid #9aaab4; color: #53636d; font-size: 8px; }
+        .dc-preview-document .dc-footer { position: relative; min-height: 32px; margin-top: 10px; padding: 7px 0 2px; border-top: 1px solid #cbd5dc; color: #073653; text-align: right; font-size: 9px; font-style: italic; }
         .dc-preview-document .dc-generated { margin: 4px 0 0; padding: 0 0 2mm; color: #53636d; text-align: center; font-size: 8px; font-style: normal; }
-        .dc-preview-document .dc-footer::before, .dc-preview-document .dc-footer::after { position: absolute; bottom: 0; left: 0; width: 20%; height: 16px; content: ""; background: #063B60; clip-path: polygon(0 0, 76% 0, 100% 100%, 0 100%); }
-        .dc-preview-document .dc-footer::after { left: 0; width: 14%; background: #079DB5; clip-path: polygon(0 0, 47% 0, 100% 100%, 0 100%); }
+        .dc-preview-document .dc-footer::before, .dc-preview-document .dc-footer::after { position: absolute; bottom: 0; left: 0; width: 20%; height: 16px; content: ""; background: #073653; clip-path: polygon(0 0, 76% 0, 100% 100%, 0 100%); }
+        .dc-preview-document .dc-footer::after { left: 0; width: 14%; background: #079BAA; clip-path: polygon(0 0, 47% 0, 100% 100%, 0 100%); }
         .dc-preview-document .dc-keep { page-break-inside: auto; break-inside: auto; }
         @page { size: A4 portrait; margin: 8mm; }
         @media print {
@@ -312,15 +392,19 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
           .dc-preview-document, .dc-preview-document * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
           .dc-preview-controls { display: none !important; }
           .dc-preview-root { position: absolute !important; inset: 0 auto auto 0 !important; width: 194mm !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: #fff !important; }
-            .dc-preview-document { width: 194mm !important; max-width: none !important; margin: 0 !important; padding: 5mm !important; border: 0.4mm solid #063B60 !important; box-shadow: none !important; background: #fff !important; font-size: 10px !important; break-after: auto !important; page-break-after: auto !important; }
-          .dc-preview-document .dc-brandbar { min-height: 74px !important; padding: 6px 12px !important; }
-          .dc-preview-document .dc-brand-logo { width: 56px !important; height: 60px !important; }
-          .dc-preview-document .dc-brand-wordmark { right: 16px !important; }
-          .dc-preview-document .dc-brand-wordmark strong { font-size: 19px !important; }
-          .dc-preview-document .dc-header { min-height: 82px !important; padding: 8px 0 !important; }
-          .dc-preview-document .dc-title { font-size: 21px !important; }
-          .dc-preview-document .dc-company { font-size: 10px !important; }
-          .dc-preview-document .dc-company-address { max-width: none !important; font-size: 10px !important; }
+          .dc-preview-document { width: 194mm !important; max-width: none !important; margin: 0 !important; padding: 5mm !important; border: 0.4mm solid #073653 !important; box-shadow: none !important; background: #fff !important; font-size: 10px !important; break-after: auto !important; page-break-after: auto !important; }
+          .dc-preview-document .dc-brandbar { min-height: 82px !important; padding: 7px 10px !important; }
+          .dc-preview-document .dc-brand-logo { width: 68px !important; height: 68px !important; }
+          .dc-preview-document .dc-brand-wordmark { gap: 2px !important; }
+          .dc-preview-document .dc-brand-address { font-size: 8px !important; }
+          .dc-preview-document .dc-brand-gst { font-size: 8px !important; }
+          .dc-preview-document .dc-brand-wordmark .dc-company-email,
+          .dc-preview-document .dc-brand-tagline { font-size: 7.5px !important; }
+          .dc-preview-document .dc-header { min-height: 0 !important; margin-top: 1mm !important; padding: 6px 0 7px !important; }
+          .dc-preview-document .dc-title { font-size: 17px !important; }
+          .dc-preview-document .dc-company { font-size: 9px !important; }
+          .dc-preview-document .dc-company-address { max-width: none !important; font-size: 9px !important; }
+          .dc-preview-document .dc-company-email { font-size: 8px !important; }
           .dc-preview-document .dc-grid { margin-top: 7px !important; }
           .dc-preview-document .dc-field { min-height: 34px !important; padding: 5px 7px !important; font-size: 10px !important; }
           .dc-preview-document .dc-field b { font-size: 9px !important; }
@@ -340,7 +424,7 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
           .dc-preview-document .dc-delivery-note { margin-top: 7px !important; padding: 7px !important; font-size: 9px !important; line-height: 1.35 !important; }
           .dc-preview-document .dc-section-title { font-size: 10px !important; }
           .dc-preview-document .dc-signatures { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; margin-top: 8px !important; }
-          .dc-preview-document .dc-signature { min-height: 72px !important; padding: 7px !important; font-size: 9px !important; }
+          .dc-preview-document .dc-signature { min-height: 94px !important; padding: 7px !important; font-size: 9px !important; }
           .dc-preview-document .dc-signature span { font-size: 9px !important; }
           .dc-preview-document .dc-footer { min-height: 24px !important; margin-top: 8px !important; padding-top: 7px !important; }
           .dc-preview-document .dc-generated { padding-bottom: 0 !important; }
@@ -381,15 +465,21 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
         </div>
       </div>
 
+      {pdfError && <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{pdfError}</div>}
       <article className="dc-preview-document border border-[#333] bg-white p-4 shadow-sm" ref={documentRef}>
-        <div className="dc-brandbar" aria-label="Synov brand banner">
+        <div className="dc-brandbar" aria-label="Synov company header">
           <div className="dc-brand-identity">
             <img className="dc-brand-logo" alt="Synov logo" src={COMPANY_PROFILE.logoUrl} />
           </div>
-          <div className="dc-brand-wordmark"><strong>SYNOV</strong><span>Stronger Together</span></div>
+          <div className="dc-brand-wordmark">
+            <span className="dc-brand-address">{COMPANY_PROFILE.address}</span>
+            <span className="dc-brand-gst">GST No: {COMPANY_PROFILE.gstNumber}</span>
+            <span className="dc-company-email">Email: pavan@3Vikram.in</span>
+            <span className="dc-brand-tagline">Stronger Together</span>
+          </div>
         </div>
         <header className="dc-header">
-          <h1 className="dc-title">Delivery Challan</h1>
+          <h1 className="dc-title">DELIVERY CHALLAN</h1>
           <div className="dc-company">{COMPANY_PROFILE.name}</div>
           <div className="dc-company-address">{COMPANY_PROFILE.address}</div>
           <div className="dc-header-gst">GST No: {COMPANY_PROFILE.gstNumber}</div>
@@ -397,13 +487,14 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
 
         <section className="dc-grid" aria-label="Delivery Challan information">
           {[
-            ['DC No', dcNumber],
+            ['DC Number', dcNumber],
             ['DC Date', formatDate(challan.dcDate || challan.createdAt)],
-            ['PO No', optionalValue(challan.poNo)],
-            ['OPF No', optionalValue(challan.opfNo)],
+            ['PO Number', optionalValue(challan.poNo)],
+            ['OPF Number', optionalValue(challan.opfNo)],
             ['PO Date', formatDate(challan.poDate)],
             ['DC Type', optionalValue(challan.dcType)],
-            ['Despatched Through', optionalValue(challan.dispatchedThrough)],
+            ['Dispatched Through', optionalValue(challan.dispatchedThrough)],
+            ['Person Name', optionalValue(challan.dispatchName)],
             ['Destination', optionalValue(challan.destination)],
           ].map(([label, value]) => (
             <div className="dc-field" key={label}>
@@ -422,25 +513,23 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
               gstNumber: COMPANY_PROFILE.gstNumber,
               email: 'pavan@3Vikram.in',
             }}
-            icon={<Truck aria-hidden="true" />}
+            icon={<Building2 aria-hidden="true" />}
           />
           <PartyBox
             title="Bill To"
             party={{
               ...billTo,
-              name: billTo.name || challan.customerName,
+              name: billTo.name || billTo.customerName || challan.customerName,
               customerName: billTo.customerName || challan.customerName,
+              contactPerson: billTo.contactPerson || challan.contactPerson,
             }}
             icon={<UserRound aria-hidden="true" />}
           />
           <PartyBox
-            title="DC For"
-            party={{
-              ...dcFor,
-              name: dcFor.name || challan.customerName,
-              contactPerson: dcFor.contactPerson || challan.contactPerson,
-            }}
-            icon={<Building2 aria-hidden="true" />}
+            title="DC To"
+            party={dcFor}
+            icon={<Truck aria-hidden="true" />}
+            omitMissingFields
           />
         </div>
 
@@ -450,10 +539,10 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
               <th>Sl. No.</th>
               <th>Product</th>
               <th>Description</th>
-              <th>Serial No.</th>
+              <th>Serial Number</th>
               <th>Qty</th>
               <th>Unit Price</th>
-              <th>Sub Total</th>
+              <th>Subtotal</th>
               <th>GST</th>
               <th>Total Price</th>
             </tr>
@@ -468,7 +557,7 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
               return (
                 <tr key={`${item.productName || 'item'}-${index}`}>
                   <td>{index + 1}</td>
-                  <td>{optionalValue(item.productName)}</td>
+                  <td>{optionalValue(item.productName)}{item.productModel && <div>Model: {item.productModel}</div>}</td>
                   <td>{optionalValue(item.description)}</td>
                   <td>{optionalValue([...(item.serialNumbers || []), item.serialNumber].filter(Boolean).join(', '))}</td>
                   <td>{quantity || '—'}</td>
@@ -490,6 +579,13 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
               <tr className="dc-grand-total"><th>Grand Total</th><td><strong>{challan.currency || 'INR'} {money(grandTotal)}</strong></td></tr>
             </tbody>
           </table>
+          <section className="dc-amount-words">
+            <IndianRupee aria-hidden="true" />
+            <div className="dc-amount-content">
+              <h2 className="dc-section-title">Amount in Words:</h2>
+              <strong>{numberToWords(grandTotal)} Rupees Only</strong>
+            </div>
+          </section>
           {challan.deliveryNote?.trim() && (
             <section className="dc-delivery-note">
               <strong>Delivery Note:</strong>{' '}
@@ -502,20 +598,14 @@ export default function DeliveryChallanPreview({ challan, onBack }: DeliveryChal
               {DELIVERY_CHALLAN_TERMS.map((term) => <li key={term}>{term}</li>)}
             </ol>
           </section>
-          <section className="dc-amount-words">
-            <IndianRupee aria-hidden="true" />
-            <div className="dc-amount-content">
-              <h2 className="dc-section-title">Amount in Words:</h2>
-              <strong>{numberToWords(grandTotal)} Rupees Only</strong>
-            </div>
-          </section>
           <div className="dc-signatures">
             <section className="dc-signature">
-              <strong>For Synov IT Services Pvt Ltd</strong>
+              <strong>For {COMPANY_PROFILE.name}</strong>
               <span>Authorized Signatory</span>
             </section>
             <section className="dc-signature">
-              <strong>Received By Navikra Tech Solutions Pvt Ltd</strong>
+              <strong>Received By</strong>
+              <b className="dc-signature-recipient">{optionalValue(dcFor.name || dcFor.customerName || billTo.name || billTo.customerName || challan.customerName)}</b>
               <span>Signature &amp; Seal</span>
             </section>
           </div>

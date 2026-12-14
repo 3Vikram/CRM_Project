@@ -5,6 +5,7 @@
  */
 
 const Customer = require('../models/Customer');
+const Employee = require('../models/Employee');
 const Lead = require('../models/Lead');
 const Activity = require('../models/Activity');
 const OPF = require('../models/OPF');
@@ -684,6 +685,42 @@ exports.getCustomers = async (req, res) => {
       if (dateRange) query.createdAt = dateRange;
     }
 
+    if (req.inventoryUser?.role === 'admin') {
+      req.user = {
+        id: 'admin',
+        email: req.inventoryUser.email || '',
+        name: 'Admin',
+        role: 'admin',
+      };
+    } else if (req.inventoryUser?.role === 'employee') {
+      const inventoryEmail = String(req.inventoryUser.email || '').trim().toLowerCase();
+      const employee = inventoryEmail
+        ? await Employee.findOne({ email: inventoryEmail, status: 'Active' })
+            .select('_id employeeName fullName email employeeType')
+            .lean()
+        : null;
+
+      if (!employee) {
+        return res.status(403).json({
+          success: false,
+          message: 'No active Sales employee account matches this Inventory login.',
+        });
+      }
+
+      req.user = {
+        id: String(employee._id),
+        email: employee.email,
+        name: employee.employeeName || employee.fullName || employee.email,
+        role: 'employee',
+        employeeType: employee.employeeType || '',
+      };
+    } else {
+      return res.status(401).json({
+        success: false,
+        message: 'Inventory sign-in required.',
+      });
+    }
+
     const scope = customerScope(req);
     const finalQuery = Object.keys(scope).length ? { $and: [query, scope] } : query;
     const { page: pageNum, limit: limitNum, skip } = parsePagination({ page, limit });
@@ -755,6 +792,42 @@ exports.getCustomerSummary = async (req, res) => {
   try {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    if (req.inventoryUser?.role === 'admin') {
+      req.user = {
+        id: 'admin',
+        email: req.inventoryUser.email || '',
+        name: 'Admin',
+        role: 'admin',
+      };
+    } else if (req.inventoryUser?.role === 'employee') {
+      const inventoryEmail = String(req.inventoryUser.email || '').trim().toLowerCase();
+      const employee = inventoryEmail
+        ? await Employee.findOne({ email: inventoryEmail, status: 'Active' })
+            .select('_id employeeName fullName email employeeType')
+            .lean()
+        : null;
+
+      if (!employee) {
+        return res.status(403).json({
+          success: false,
+          message: 'No active Sales employee account matches this Inventory login.',
+        });
+      }
+
+      req.user = {
+        id: String(employee._id),
+        email: employee.email,
+        name: employee.employeeName || employee.fullName || employee.email,
+        role: 'employee',
+        employeeType: employee.employeeType || '',
+      };
+    } else {
+      return res.status(401).json({
+        success: false,
+        message: 'Inventory sign-in required.',
+      });
+    }
+
     const scope = customerScope(req);
     const count = (criteria = {}) => Customer.countDocuments(
       Object.keys(scope).length ? { $and: [criteria, scope] } : criteria
@@ -848,9 +921,49 @@ exports.getCustomerAnalytics = async (req, res) => {
   }
 };
 
-exports.getInventoryCustomerOptions = async (_req, res) => {
+exports.getInventoryCustomerOptions = async (req, res) => {
   try {
-    const customers = await Customer.find({})
+    if (req.inventoryUser?.role === 'admin') {
+      req.user = {
+        id: 'admin',
+        email: req.inventoryUser.email || '',
+        name: 'Admin',
+        role: 'admin',
+      };
+    } else if (req.inventoryUser?.role === 'employee') {
+      const inventoryEmail = String(req.inventoryUser.email || '').trim().toLowerCase();
+      const employee = inventoryEmail
+        ? await Employee.findOne({ email: inventoryEmail, status: 'Active' })
+            .select('_id employeeName fullName email employeeType')
+            .lean()
+        : null;
+
+      if (!employee) {
+        return res.status(403).json({
+          success: false,
+          message: 'No active Sales employee account matches this Inventory login.',
+        });
+      }
+
+      req.user = {
+        id: String(employee._id),
+        email: employee.email,
+        name: employee.employeeName || employee.fullName || employee.email,
+        role: 'employee',
+        employeeType: employee.employeeType || '',
+      };
+    } else {
+      return res.status(401).json({
+        success: false,
+        message: 'Inventory sign-in required.',
+      });
+    }
+
+    const scope = customerScope(req);
+    const query = Object.keys(scope).length
+      ? { $and: [{ status: 'Active' }, scope] }
+      : { status: 'Active' };
+    const customers = await Customer.find(query)
       .select({
         _id: 1,
         companyName: 1,

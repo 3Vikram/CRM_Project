@@ -190,6 +190,8 @@ const statusMap = {
   IN_STOCK: 'available',
   outwarding: 'available',
   OUTWARDING: 'available',
+  dispatching: 'dispatching',
+  DISPATCHING: 'dispatching',
   rented: 'rented',
   RENTED: 'rented',
   RENT_OUT: 'rented',
@@ -229,6 +231,7 @@ const normalizeInwardType = (value) => {
 
 const displayStatusMap = {
   available: 'IN_STOCK',
+  dispatching: 'DISPATCHING',
   rented: 'RENTED',
   sold: 'SOLD',
   returned: 'RETURNED',
@@ -370,7 +373,7 @@ const normalizeHistoryMovementType = (movement) => {
     return String(movement.outwardType || '').toLowerCase() === 'rent' ? 'RENT_OUT' : 'SOLD';
   }
   if (movement.type === 'RENT_OUT') return 'RENT_OUT';
-  if (movement.type === 'RETURNED') return 'RETURN';
+  if (movement.type === 'RETURNED') return 'RETURNED';
   if (movement.type === 'SOLD' || movement.type === 'SOLD_OUT') return 'SOLD';
   return String(movement.type || '').toUpperCase();
 };
@@ -534,6 +537,13 @@ const buildSerialHistoryRows = (asset, movements) => {
       inwardInvoiceNumber: asset.invoiceNumber || '',
       outwardInvoiceNumber: movement.invoiceNumber || '',
       documentNumber: movement.documentNumber || '',
+      deliveryChallanId: movement.deliveryChallanId ? movement.deliveryChallanId.toString() : '',
+      dcNumber: movement.dcNumber || movement.documentNumber || '',
+      opfNo: movement.opfNo || '',
+      transactionType: movement.transactionType || '',
+      fromStatus: movement.fromStatus || '',
+      toStatus: movement.toStatus || '',
+      returnChallanNumber: movement.returnChallanNumber || '',
       productSerialNumber: movement.productSerialNumber || asset.productSerialNumber || asset.serialNumber || '',
       productModel: movement.productModel || asset.productModel || '',
       vendorName: movement.vendorName || asset.vendorName || '',
@@ -1229,9 +1239,8 @@ router.post('/outward', async (req, res) => {
     }
 
     const normalizedStatus = normalizeAssetStatus(asset.status);
-    const hasActiveRental = normalizedStatus === 'rented';
-    if (outwardType === 'Rent' && hasActiveRental) {
-      return res.status(409).json({ error: 'This asset is already rented.' });
+    if (normalizedStatus !== 'available') {
+      return res.status(409).json({ error: 'This asset is not available in stock for outward dispatch.' });
     }
 
     const currentQuantity = Number(asset.quantity ?? 0);
@@ -1385,6 +1394,9 @@ router.post('/return', async (req, res) => {
       asset.rentStartDate = '';
       asset.rentEndDate = ''; 
       asset.documentNumber = '';
+      asset.currentDCId = null;
+      asset.currentDCNumber = '';
+      asset.currentOPFNo = '';
 
       await asset.save();
 
@@ -1444,6 +1456,9 @@ router.post('/return', async (req, res) => {
     asset.rentStartDate = '';
     asset.rentEndDate = returnDateValue || originalRentEndDate;
     asset.documentNumber = '';
+    asset.currentDCId = null;
+    asset.currentDCNumber = '';
+    asset.currentOPFNo = '';
 
     console.log('Asset BEFORE Mongoose save:', {
       status: asset.status,
@@ -1562,6 +1577,11 @@ router.get('/assets/serial/:serialNumber/history', async (req, res) => {
         ...rental,
         cycleNumber: index + 1,
         rentEndDate,
+        returnDate: matchingReturn?.date || '',
+        returnChallanNumber: matchingReturn?.returnChallanNumber || '',
+        dcNumber: rental.dcNumber || rental.documentNumber || '',
+        opfNo: rental.opfNo || '',
+        transactionType: rental.transactionType || 'Rent',
         totalMonths,
         monthlyRentalPrice,
         rentalRevenue: totalMonths * monthlyRentalPrice,
@@ -1690,6 +1710,18 @@ router.put('/assets/:id', async (req, res) => {
     const nextDescription = description || req.body.productDescription || asset.description;
     const nextSerial = serialNumber || req.body.productSerialNumber || asset.serialNumber;
     const nextWarranty = warrantyExpiry ?? req.body.warrantyDate ?? asset.warrantyExpiry;
+    if (nextSerial && String(nextSerial).trim().toLowerCase() !== String(asset.serialNumber || '').trim().toLowerCase()) {
+      const duplicateSerial = await Asset.findOne({
+        _id: { $ne: asset._id },
+        $or: [
+          { serialNumber: { $regex: `^${escapeRegExp(nextSerial)}$`, $options: 'i' } },
+          { productSerialNumber: { $regex: `^${escapeRegExp(nextSerial)}$`, $options: 'i' } },
+        ],
+      }).select('_id').lean();
+      if (duplicateSerial) {
+        return res.status(409).json({ error: 'Product Serial Number already belongs to another asset' });
+      }
+    }
 
     if (nextName) {
       asset.name = nextName;

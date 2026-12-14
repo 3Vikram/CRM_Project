@@ -762,7 +762,8 @@ export default function AllAssetsPage({ initialStatus = 'all' }: { initialStatus
                 <ActionMenu
                   asset={asset}
                   onOutward={(a) => {
-                    handleNavigateOutward(a)
+                    if (isInStockPage) handleOpenDeliveryChallan(a)
+                    else handleNavigateOutward(a)
                   }}
                   onReturn={(a) => {
                     setReturnAsset(a)
@@ -823,6 +824,10 @@ export default function AllAssetsPage({ initialStatus = 'all' }: { initialStatus
   const handleNavigateOutward = (asset: Asset) => {
     console.log('Selected Asset:', asset)
     navigate('/inventory/outwarding', { state: { asset } })
+  }
+
+  const handleOpenDeliveryChallan = (asset: Asset) => {
+    navigate('/inventory/dc-register', { state: { assetId: asset.id } })
   }
 
   const handleOpenReturn = (asset: Asset) => {
