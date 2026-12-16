@@ -1,9 +1,12 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import { randomUUID } from 'crypto';
 import { Asset } from '../models/Asset.js';
 import { inventoryCreatorFields, resolveInventoryCreatorNames } from './inventoryAuth.js'
 import { AssetMovement } from '../models/AssetMovement.js';
 import { AssetIdSequence } from '../models/AssetIdSequence.js';
+import { DeliveryChallan } from '../models/DeliveryChallan.js';
+import { ReturnedChallan } from '../models/ReturnedChallan.js';
 
 const router = express.Router();
 const ASSET_ID_SEQUENCE_KEY = 'asset-id';
@@ -538,6 +541,7 @@ const buildSerialHistoryRows = (asset, movements) => {
       outwardInvoiceNumber: movement.invoiceNumber || '',
       documentNumber: movement.documentNumber || '',
       deliveryChallanId: movement.deliveryChallanId ? movement.deliveryChallanId.toString() : '',
+      returnChallanId: movement.returnChallanId ? movement.returnChallanId.toString() : '',
       dcNumber: movement.dcNumber || movement.documentNumber || '',
       opfNo: movement.opfNo || '',
       transactionType: movement.transactionType || '',
@@ -561,8 +565,25 @@ const buildSerialHistoryRows = (asset, movements) => {
     });
   };
 
+  const seenChallanReferences = new Set();
   movements.forEach((movement) => {
     const normalizedType = normalizeHistoryMovementType(movement);
+    const returnChallanId = movement.returnChallanId?.toString() || '';
+    const returnChallanNumber = String(movement.returnChallanNumber || '').trim().toLowerCase();
+    const deliveryChallanId = movement.deliveryChallanId?.toString() || '';
+    const referenceKey = normalizedType === 'RETURNED'
+      ? returnChallanId
+        ? `return-id:${returnChallanId}`
+        : returnChallanNumber
+          ? `return-number:${returnChallanNumber}`
+          : deliveryChallanId
+            ? `return-delivery:${deliveryChallanId}`
+            : ''
+      : deliveryChallanId
+        ? `delivery:${deliveryChallanId}`
+        : '';
+    if (referenceKey && seenChallanReferences.has(referenceKey)) return;
+    if (referenceKey) seenChallanReferences.add(referenceKey);
 
     if (normalizedType === 'INWARD') {
       pushRow(movement, 'INWARD');
@@ -1533,20 +1554,165 @@ router.get('/assets/serial/:serialNumber/history', async (req, res) => {
       return res.status(400).json({ error: 'Serial number is required' });
     }
 
-    const asset = await Asset.findOne({
-      $or: [
-        { productSerialNumber: { $regex: `^${escapeRegExp(serialNumber)}$`, $options: 'i' } },
-        { serialNumber: { $regex: `^${escapeRegExp(serialNumber)}$`, $options: 'i' } },
-      ],
-    }).lean();
+    const requestedAssetId = String(req.query.assetId || '').trim();
+    if (requestedAssetId && !mongoose.isValidObjectId(requestedAssetId)) {
+      return res.status(400).json({ error: 'Invalid asset ID' });
+    }
+
+    const asset = requestedAssetId
+      ? await Asset.findById(requestedAssetId).lean()
+      : await Asset.findOne({
+          $or: [
+            { productSerialNumber: { $regex: `^${escapeRegExp(serialNumber)}$`, $options: 'i' } },
+            { serialNumber: { $regex: `^${escapeRegExp(serialNumber)}$`, $options: 'i' } },
+          ],
+        }).lean();
 
     if (!asset) {
       return res.status(404).json({ error: `Asset with serial number ${serialNumber} was not found.` });
     }
+    const requestedSerial = serialNumber.toLocaleLowerCase();
+    const assetSerials = [asset.productSerialNumber, asset.serialNumber]
+      .map((value) => String(value || '').trim().toLocaleLowerCase())
+      .filter(Boolean);
+    if (!assetSerials.includes(requestedSerial)) {
+      return res.status(404).json({ error: `Serial number ${serialNumber} does not belong to the requested asset.` });
+    }
 
     const movements = await AssetMovement.find({ assetId: asset._id }).sort({ movementDate: 1, createdAt: 1 }).lean();
     const history = buildSerialHistoryRows(asset, movements);
-    const rentalRows = history
+    const linkedDeliveryChallanIds = new Set(
+      movements.map((movement) => movement.deliveryChallanId?.toString()).filter(Boolean)
+    );
+    const linkedReturnChallanIds = new Set(
+      movements.map((movement) => movement.returnChallanId?.toString()).filter(Boolean)
+    );
+    const assetId = asset._id.toString();
+    const assetSerialsSet = new Set(assetSerials);
+    const serialPatterns = assetSerials.map((value) => new RegExp(`^${escapeRegExp(value)}$`, 'i'));
+    const hasOtherAssetWithSameSerial = serialPatterns.length
+      ? Boolean(await Asset.exists({
+          _id: { $ne: asset._id },
+          $or: serialPatterns.flatMap((pattern) => [
+            { serialNumber: pattern },
+            { productSerialNumber: pattern },
+          ]),
+        }))
+      : false;
+    const canMatchLegacySerialItems = !hasOtherAssetWithSameSerial;
+    const legacySerialItemsQuery = canMatchLegacySerialItems
+      ? [{ items: { $elemMatch: { assetId: null, serialNumber: { $in: serialPatterns } } } }]
+      : [];
+    const deliveryChallanRecords = await DeliveryChallan.find({
+      $or: [
+        { 'items.assetId': asset._id },
+        ...(linkedDeliveryChallanIds.size
+          ? [{ _id: { $in: [...linkedDeliveryChallanIds] } }]
+          : []),
+        ...legacySerialItemsQuery,
+      ],
+    }).sort({ dcDate: 1, createdAt: 1, _id: 1 }).lean();
+    const returnedChallanRecords = await ReturnedChallan.find({
+      $or: [
+        { 'items.assetId': asset._id },
+        ...(linkedReturnChallanIds.size
+          ? [{ _id: { $in: [...linkedReturnChallanIds] } }]
+          : []),
+        ...legacySerialItemsQuery,
+      ],
+    }).sort({ rcDate: 1, createdAt: 1, _id: 1 }).lean();
+
+    const matchesAssetItem = (item, documentId, linkedDocumentIds) => {
+      if (String(item.assetId || '') === assetId) return true;
+      return !item.assetId &&
+        (linkedDocumentIds.has(String(documentId)) || canMatchLegacySerialItems) &&
+        assetSerialsSet.has(String(item.serialNumber || '').trim().toLocaleLowerCase());
+    };
+    const returnedChallans = returnedChallanRecords.flatMap((record) => {
+      const returnMovement = movements.find((movement) => movement.returnChallanId?.toString() === record._id.toString());
+      const movementDeliveryChallanId = returnMovement?.deliveryChallanId?.toString() || '';
+      const items = (record.items || [])
+        .filter((item) => matchesAssetItem(item, record._id, linkedReturnChallanIds))
+        .map((item) => ({
+          serialNumber: item.serialNumber || '',
+          productName: item.productName || '',
+          assetId: item.assetId ? item.assetId.toString() : '',
+          deliveryChallanId: item.deliveryChallanId
+            ? item.deliveryChallanId.toString()
+            : movementDeliveryChallanId,
+        }));
+      if (!items.length) return [];
+      return [{
+        id: record._id.toString(),
+        rcNumber: record.rcNumber || '',
+        rcDate: record.rcDate || null,
+        customerName: record.customerName || '',
+        status: record.status || '',
+        returnProcessed: Boolean(record.returnProcessed),
+        deliveryChallanId: items[0].deliveryChallanId || '',
+        deliveryChallanNumber: '',
+        remarks: record.remarks || '',
+        items,
+      }];
+    });
+    const deliveryChallans = deliveryChallanRecords.flatMap((record) => {
+      const items = (record.items || [])
+        .filter((item) => matchesAssetItem(item, record._id, linkedDeliveryChallanIds))
+        .map((item) => ({
+          serialNumber: item.serialNumber || '',
+          productName: item.productName || '',
+          productModel: item.productModel || '',
+          assetId: item.assetId ? item.assetId.toString() : '',
+          unitPrice: Number(item.unitPrice) || 0,
+        }));
+      if (!items.length) return [];
+      const matchingReturns = returnedChallans.filter((returnRecord) =>
+        returnRecord.items.some((item) => item.deliveryChallanId === record._id.toString())
+      );
+      for (const matchingReturn of matchingReturns) {
+        matchingReturn.deliveryChallanId = record._id.toString();
+        matchingReturn.deliveryChallanNumber = record.challanNumber || '';
+      }
+      return [{
+        id: record._id.toString(),
+        challanNumber: record.challanNumber || '',
+        dcDate: record.dcDate || null,
+        customerName: record.customerName || '',
+        opfNo: record.opfNo || '',
+        transactionType: record.transactionType || '',
+        deliveryStatus: record.deliveryStatus || '',
+        status: record.status || '',
+        returnDate: matchingReturns[matchingReturns.length - 1]?.rcDate || record.returnDate || null,
+        returnChallanNumber: matchingReturns.map((returnRecord) => returnRecord.rcNumber).filter(Boolean).join(', '),
+        returnStatus: matchingReturns.length
+          ? matchingReturns
+            .map((returnRecord) => `${returnRecord.rcNumber}: ${returnRecord.status || 'Recorded'}${returnRecord.returnProcessed ? ' / Processed' : ' / Pending Processing'}`)
+            .join('; ')
+          : record.deliveryStatus || record.status || '',
+        items,
+      }];
+    });
+    const historyWithReturnStatus = history.map((entry) => {
+      const returnRecord = returnedChallans.find((record) =>
+        (entry.returnChallanId && record.id === entry.returnChallanId) ||
+        (entry.returnChallanNumber && record.rcNumber.toLowerCase() === entry.returnChallanNumber.toLowerCase())
+      );
+      return returnRecord
+        ? {
+            ...entry,
+            returnChallanStatus: returnRecord.status,
+            returnProcessed: returnRecord.returnProcessed,
+          }
+        : entry;
+    });
+    const uniqueHistory = [];
+    const seenHistoryIds = new Set();
+    for (const entry of historyWithReturnStatus) {
+      if (seenHistoryIds.has(entry.id)) continue;
+      seenHistoryIds.add(entry.id);
+      uniqueHistory.push(entry);
+    }
+    const rentalRows = uniqueHistory
       .filter((row) => row.movementType === 'RENT_OUT')
       .sort((left, right) => {
         const leftStart = left.rentStartDate ? new Date(left.rentStartDate).getTime() : Number.MAX_SAFE_INTEGER;
@@ -1557,7 +1723,7 @@ router.get('/assets/serial/:serialNumber/history', async (req, res) => {
         const rightMovement = right.date ? new Date(right.date).getTime() : Number.MAX_SAFE_INTEGER;
         return leftMovement - rightMovement;
       });
-    const returnRows = history.filter((row) => row.movementType === 'RETURNED');
+    const returnRows = uniqueHistory.filter((row) => row.movementType === 'RETURNED');
     const usedReturnIds = new Set();
     const rentalHistory = rentalRows.map((rental, index) => {
       const rentalStart = rental.rentStartDate ? new Date(rental.rentStartDate).getTime() : 0;
@@ -1591,19 +1757,28 @@ router.get('/assets/serial/:serialNumber/history', async (req, res) => {
       };
     });
     const purchasePrice = Number(asset.price) || 0;
-    const saleMovement = history
+    const saleMovement = uniqueHistory
       .filter((row) => row.movementType === 'SOLD')
       .sort((left, right) => {
         const leftDate = left.date ? new Date(left.date).getTime() : 0;
         const rightDate = right.date ? new Date(right.date).getTime() : 0;
         return rightDate - leftDate;
       })[0];
+    const soldChallan = deliveryChallans
+      .filter((challan) => String(challan.transactionType).toLowerCase() === 'sold')
+      .sort((left, right) => new Date(right.dcDate || 0).getTime() - new Date(left.dcDate || 0).getTime())[0];
     const finalSale = saleMovement ? {
       customerName: saleMovement.customerName,
       invoiceNumber: saleMovement.outwardInvoiceNumber,
       saleDate: saleMovement.date,
       saleAmount: Number(saleMovement.rentOutPrice) || 0,
       remarks: saleMovement.remarks,
+    } : soldChallan ? {
+      customerName: soldChallan.customerName,
+      invoiceNumber: soldChallan.challanNumber,
+      saleDate: soldChallan.dcDate,
+      saleAmount: Number(soldChallan.items[0]?.unitPrice) || 0,
+      remarks: '',
     } : null;
     const totalRentalRevenue = rentalHistory.reduce((sum, rental) => sum + rental.rentalRevenue, 0);
     const saleProfit = finalSale ? finalSale.saleAmount - purchasePrice : 0;
@@ -1622,8 +1797,13 @@ router.get('/assets/serial/:serialNumber/history', async (req, res) => {
         status: formatAssetStatus(asset.status),
         purchasePrice,
         purchaseDate: asset.purchaseDate,
+        createdAt: asset.createdAt || null,
+        inwardDate: asset.inwardDate || null,
+        inwardType: asset.inwardType || '',
       },
-      history,
+      history: uniqueHistory,
+      deliveryChallans,
+      returnedChallans,
       rentalHistory,
       finalSale,
       financialSummary: {
