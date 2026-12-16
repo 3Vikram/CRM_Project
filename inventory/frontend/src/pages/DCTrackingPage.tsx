@@ -708,6 +708,7 @@ export default function DCTrackingPage() {
         const failedRow = mapChallanToDashboardRow(data.challan as DeliveryChallanRecord)
         setDcRows((current) => current.map((item) => item.id === failedRow.id ? failedRow : item))
       }
+
       if (!response.ok) throw new Error(data.error || 'Unable to dispatch this Delivery Challan.')
 
       const dispatchedRow = mapChallanToDashboardRow(data as DeliveryChallanRecord)
@@ -727,14 +728,10 @@ export default function DCTrackingPage() {
     }
   }
 
-  const openAssetHistory = (serialNumber: string) => {
+  const openDCHistory = (serialNumber: string) => {
     const normalizedSerialNumber = serialNumber.trim()
-    if (!normalizedSerialNumber || normalizedSerialNumber === 'â€”' || normalizedSerialNumber === '—') {
-      setToastType('info')
-      setToastMessage('This Delivery Challan has no serial number to look up.')
-      return
-    }
-    navigate(`/inventory/serial-history/${encodeURIComponent(normalizedSerialNumber)}`)
+    if (!normalizedSerialNumber || normalizedSerialNumber === 'â€”' || normalizedSerialNumber === '—') return
+    navigate(`/inventory/dc-history/${encodeURIComponent(normalizedSerialNumber)}`)
   }
 
   const openEditForm = (row: DashboardRow) => {
@@ -1124,8 +1121,8 @@ export default function DCTrackingPage() {
                             <button
                               key={`${serialNumber}-${index}`}
                               type="button"
-                              onClick={() => openAssetHistory(serialNumber)}
-                              aria-label={`View asset history for ${serialNumber}`}
+                              onClick={() => openDCHistory(serialNumber)}
+                              aria-label={`View DC history for ${serialNumber}`}
                               className="font-medium text-[#0B63E5] underline-offset-2 hover:text-[#06283D] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B63E5] focus-visible:ring-offset-2"
                             >
                               {serialNumber}
