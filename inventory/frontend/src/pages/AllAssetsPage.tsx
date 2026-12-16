@@ -13,6 +13,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   FormControl,
   IconButton,
   InputLabel,
@@ -22,6 +23,12 @@ import {
   Select,
   Snackbar,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   TextField,
   Tooltip,
   Typography,
@@ -41,13 +48,17 @@ import {
   deleteAssetDocument,
   getAssetById,
   getAssetMovements,
+  getAssetSerialHistory,
   uploadAssetDocument,
   type Asset,
   type AssetMovementSummary,
+  type AssetSerialHistoryEntry,
+  type AssetSerialHistoryResponse,
   updateAsset,
   useAssets,
   useFilterOptions,
 } from '@/hooks/useAssets'
+import { calculateProfit } from '@/lib/profitSummary'
 
 const statusFilterOptions = [
   { value: 'available', label: 'In Stock' },
@@ -366,7 +377,7 @@ export default function AllAssetsPage({ initialStatus = 'all' }: { initialStatus
           assetId: asset.assetId || '-',
           invoiceDate: formattedDate,
           invoiceNumber: asset.invoiceNumber || '-',
-          serialNumber: asset.serialNumber || '-',
+          serialNumber: asset.serialNumber?.trim() || asset.productSerialNumber?.trim() || '-',
           vendorName: asset.vendorName || '-',
           customerName,
           productName: asset.productName || asset.name || '-',
@@ -561,6 +572,7 @@ export default function AllAssetsPage({ initialStatus = 'all' }: { initialStatus
       sortable: true,
       renderCell: (params) => {
         const serialNumber = String(params.value || '').trim()
+        const asset = params.row.asset as Asset
         if (!serialNumber || serialNumber === '-') {
           return <span>-</span>
         }
@@ -573,7 +585,7 @@ export default function AllAssetsPage({ initialStatus = 'all' }: { initialStatus
             size="small"
             onClick={(event) => {
               event.stopPropagation()
-              navigate(`/inventory/serial-history/${encodeURIComponent(serialNumber)}`)
+              navigate(`/inventory/serial-history/${encodeURIComponent(serialNumber)}?assetId=${encodeURIComponent(asset.id)}`)
             }}
             sx={{ justifyContent: 'flex-start', textTransform: 'none', color: '#0B63E5', fontWeight: 600, p: 0, minWidth: 0 }}
           >
@@ -2290,30 +2302,112 @@ function ReturnDialog({
   )
 }
 
+const formatHistoryDate = (value?: string | null) => {
+  if (!value) return '-'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
+const formatHistoryValue = (value?: string | number | null) =>
+  value === null || value === undefined || String(value).trim() === '' ? '-' : String(value)
+
+const roundHistoryAmount = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
+
+const getMovementLabel = (movement: AssetSerialHistoryEntry) => {
+  const movementType = String(movement.movementType || '').toUpperCase()
+  if (movementType === 'INWARD') return 'Purchase / Asset Entry'
+  if (movementType === 'RENT_OUT') return 'Rented'
+  if (movementType === 'RETURNED') {
+    const destination = String(movement.toStatus || '').trim().toLowerCase()
+    return ['available', 'in_stock', 'in stock'].includes(destination)
+      ? 'Returned / Moved Back into Stock'
+      : 'Returned'
+  }
+  if (movementType === 'SOLD') return 'Sold'
+  return movementType.replace(/_/g, ' ') || 'Asset Movement'
+}
+
 function ViewAssetDialog({ open, asset, onClose, onEdit }: { open: boolean; asset: Asset | null; onClose: () => void; onEdit: () => void }) {
   const [movements, setMovements] = useState<AssetMovementSummary[]>([])
+  const [historyData, setHistoryData] = useState<AssetSerialHistoryResponse | null>(null)
+  const [movementLoading, setMovementLoading] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [movementError, setMovementError] = useState<string | null>(null)
+  const [historyError, setHistoryError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!asset) return
+    if (!open || !asset) return
 
     let active = true
+    setMovements([])
+    setHistoryData(null)
+    setMovementError(null)
+    setHistoryError(null)
+    setMovementLoading(true)
+    setHistoryLoading(true)
+
     getAssetMovements(asset.name)
       .then((data) => {
         if (active) setMovements(data)
       })
-      .catch(() => {
-        if (active) setMovements([])
+      .catch((error: unknown) => {
+        if (active) setMovementError(error instanceof Error ? error.message : 'Failed to fetch asset movements.')
       })
+      .finally(() => {
+        if (active) setMovementLoading(false)
+      })
+
+    const serialNumber = String(asset.productSerialNumber || asset.serialNumber || '').trim()
+    if (serialNumber) {
+      getAssetSerialHistory(serialNumber, asset.id)
+        .then((data) => {
+          if (active) setHistoryData(data)
+        })
+        .catch((error: unknown) => {
+          if (active) setHistoryError(error instanceof Error ? error.message : 'Failed to fetch asset lifecycle history.')
+        })
+        .finally(() => {
+          if (active) setHistoryLoading(false)
+        })
+    } else {
+      setHistoryLoading(false)
+    }
 
     return () => {
       active = false
     }
-  }, [asset])
+  }, [asset, open])
+
+  const profitSummary = useMemo(
+    () => historyData ? calculateProfit(historyData) : null,
+    [historyData]
+  )
+
+  const depreciationRows = useMemo(() => {
+    if (!profitSummary) return []
+
+    let remainingBookValue = profitSummary.price
+    let accumulatedDepreciation = 0
+
+    return profitSummary.depreciation.map((entry) => {
+      const depreciationAmount = Number(entry.value || 0)
+      accumulatedDepreciation = roundHistoryAmount(accumulatedDepreciation + depreciationAmount)
+      remainingBookValue = roundHistoryAmount(remainingBookValue - depreciationAmount)
+
+      return {
+        ...entry,
+        depreciationAmount,
+        accumulatedDepreciation,
+        remainingBookValue,
+      }
+    })
+  }, [profitSummary])
+  const lastDepreciationRow = depreciationRows[depreciationRows.length - 1]
 
   if (!asset) return null
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
+    <Dialog open={open} onClose={onClose} maxWidth="xl" fullWidth>
       <DialogTitle>Asset Details</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={1.5}>
@@ -2333,10 +2427,144 @@ function ViewAssetDialog({ open, asset, onClose, onEdit }: { open: boolean; asse
         </Stack>
 
         <Box sx={{ mt: 3 }}>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 700 }}>
+            Purchase / Asset Entry
+          </Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 1, p: 1.5, border: '1px solid #E7E3DD', borderRadius: 2 }}>
+            <Typography variant="body2"><strong>Purchase Date:</strong> {formatHistoryDate(asset.purchaseDate ?? asset.inwardDate)}</Typography>
+            <Typography variant="body2"><strong>Invoice Number:</strong> {asset.invoiceNumber || '-'}</Typography>
+            <Typography variant="body2"><strong>Supplier:</strong> {asset.supplierName || asset.vendorName || '-'}</Typography>
+            <Typography variant="body2"><strong>Inward Type:</strong> {asset.inwardType || '-'}</Typography>
+            <Typography variant="body2"><strong>Purchase Value:</strong> {formatCurrency(Number(asset.price || 0))}</Typography>
+            <Typography variant="body2"><strong>Serial Number:</strong> {asset.productSerialNumber || asset.serialNumber || '-'}</Typography>
+          </Box>
+        </Box>
+
+        <Divider sx={{ my: 3 }} />
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 700 }}>
+            Asset Cycle History
+          </Typography>
+          {historyLoading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={24} /></Box>
+          ) : historyError ? (
+            <Alert severity="error">{historyError}</Alert>
+          ) : !historyData ? (
+            <Typography variant="body2" color="text.secondary">
+              No serial number is available to load the complete asset cycle.
+            </Typography>
+          ) : historyData.history.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              No asset cycle movements found. Purchase / asset entry details are shown above.
+            </Typography>
+          ) : (
+            <Stack spacing={1.25}>
+              {historyData.history.map((entry) => {
+                const statusChange = [entry.fromStatus, entry.toStatus].filter(Boolean).join(' → ')
+                return (
+                  <Box key={entry.id} sx={{ p: 1.5, border: '1px solid #E7E3DD', borderRadius: 2 }}>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{getMovementLabel(entry)}</Typography>
+                      <Typography variant="body2" color="text.secondary">{formatHistoryDate(entry.date)}</Typography>
+                    </Box>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 0.75 }}>
+                      <Typography variant="body2"><strong>Customer:</strong> {formatHistoryValue(entry.customerName)}</Typography>
+                      <Typography variant="body2"><strong>Transaction:</strong> {formatHistoryValue(entry.transactionType || entry.movementType)}</Typography>
+                      <Typography variant="body2"><strong>Status:</strong> {statusChange || formatHistoryValue(entry.toStatus)}</Typography>
+                      <Typography variant="body2"><strong>DC Number:</strong> {formatHistoryValue(entry.dcNumber || entry.documentNumber)}</Typography>
+                      <Typography variant="body2"><strong>RC Number:</strong> {formatHistoryValue(entry.returnChallanNumber)}</Typography>
+                      <Typography variant="body2"><strong>OPF Number:</strong> {formatHistoryValue(entry.opfNo)}</Typography>
+                      <Typography variant="body2"><strong>Invoice Number:</strong> {formatHistoryValue(entry.outwardInvoiceNumber || entry.inwardInvoiceNumber)}</Typography>
+                      <Typography variant="body2"><strong>Rent Period:</strong> {entry.rentStartDate || entry.rentEndDate
+                        ? `${formatHistoryDate(entry.rentStartDate)} - ${formatHistoryDate(entry.rentEndDate)}`
+                        : '-'}</Typography>
+                      <Typography variant="body2"><strong>Transaction Amount:</strong> {formatCurrency(Number(entry.rentOutPrice || 0))}</Typography>
+                      <Typography variant="body2"><strong>Details:</strong> {formatHistoryValue(entry.remarks)}</Typography>
+                    </Box>
+                  </Box>
+                )
+              })}
+            </Stack>
+          )}
+        </Box>
+
+        <Divider sx={{ my: 3 }} />
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 700 }}>
+            Depreciation History
+          </Typography>
+          {!historyLoading && !historyError && historyData && depreciationRows.length > 0 ? (
+            <TableContainer sx={{ border: '1px solid #E7E3DD', borderRadius: 2 }}>
+              <Table size="small" sx={{ minWidth: 700 }}>
+                <TableHead>
+                  <TableRow sx={{ bgcolor: '#EEF4F9' }}>
+                    <TableCell sx={{ fontWeight: 700 }}>Financial Year</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>Purchase Value</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>Depreciation %</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>Depreciation Amount</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>Accumulated Depreciation</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>Remaining Book Value</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {depreciationRows.map((entry) => (
+                    <TableRow key={entry.year}>
+                      <TableCell>{entry.year}</TableCell>
+                      <TableCell align="right">{formatCurrency(profitSummary?.price || 0)}</TableCell>
+                      <TableCell align="right">40%</TableCell>
+                      <TableCell align="right">{formatCurrency(entry.depreciationAmount)}</TableCell>
+                      <TableCell align="right">{formatCurrency(entry.accumulatedDepreciation)}</TableCell>
+                      <TableCell align="right">{formatCurrency(entry.remainingBookValue)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              {historyLoading ? 'Loading depreciation history...' : 'No depreciation history is available for this asset.'}
+            </Typography>
+          )}
+        </Box>
+
+        <Divider sx={{ my: 3 }} />
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 700 }}>
+            Profit and Loss
+          </Typography>
+          {historyLoading ? (
+            <Typography variant="body2" color="text.secondary">Loading profit and loss details...</Typography>
+          ) : historyError ? (
+            <Alert severity="error">{historyError}</Alert>
+          ) : profitSummary ? (
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 1, p: 1.5, border: '1px solid #E7E3DD', borderRadius: 2 }}>
+              <Typography variant="body2"><strong>Purchase Value:</strong> {formatCurrency(profitSummary.price)}</Typography>
+              <Typography variant="body2"><strong>Accumulated Depreciation:</strong> {formatCurrency(lastDepreciationRow?.accumulatedDepreciation || 0)}</Typography>
+              <Typography variant="body2"><strong>Book Value:</strong> {formatCurrency(lastDepreciationRow?.remainingBookValue ?? profitSummary.price)}</Typography>
+              <Typography variant="body2"><strong>Sale Value:</strong> {formatCurrency(profitSummary.soldValue)}</Typography>
+              <Typography variant="body2"><strong>Rental Revenue:</strong> {formatCurrency(profitSummary.totalRentalRevenue)}</Typography>
+              <Typography variant="body2"><strong>Depreciation Tax Benefit:</strong> {formatCurrency(profitSummary.totalTaxBenefit)}</Typography>
+              <Typography variant="body2"><strong>Interest Amount:</strong> {formatCurrency(profitSummary.interestAmount)}</Typography>
+              <Typography variant="body2"><strong>Profit / (Loss):</strong> {formatCurrency(profitSummary.profit)}</Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>
+                Profit / (Loss) uses the existing calculation: rental revenue + depreciation tax benefit + sale value - purchase value - interest. Only recorded SOLD transactions contribute to sale value.
+              </Typography>
+            </Box>
+          ) : (
+            <Typography variant="body2" color="text.secondary">Profit and loss details are unavailable without serial history.</Typography>
+          )}
+        </Box>
+
+        <Divider sx={{ my: 3 }} />
+        <Box>
           <Typography variant="subtitle2" sx={{ mb: 1 }}>
             Recent movements
           </Typography>
-          {movements.length === 0 ? (
+          {movementLoading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><CircularProgress size={22} /></Box>
+          ) : movementError ? (
+            <Alert severity="error">{movementError}</Alert>
+          ) : movements.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
               No movement history found.
             </Typography>

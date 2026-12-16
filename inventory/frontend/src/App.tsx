@@ -16,6 +16,7 @@ import ReturnedChallanPage from '@/pages/ReturnedChallanPage'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import OutwardEntry from '@/pages/OutwardEntry'
 import SerialHistoryPage from '@/pages/inventory/SerialHistoryPage'
+import DCHistoryPage from '@/pages/inventory/DCHistoryPage'
 import RentalLifecyclePage from '@/pages/RentalLifecyclePage'
 import DailyEmailPage from '@/pages/DailyEmailPage'
 import DepreciationHistoryPage from '@/pages/DepreciationHistoryPage'
@@ -400,6 +401,14 @@ function InventoryRoutes() {
           element={
             <InventoryLayout>
               <SerialHistoryPage />
+            </InventoryLayout>
+          }
+        />
+        <Route
+          path="/inventory/dc-history/:serialNumber"
+          element={
+            <InventoryLayout>
+              <DCHistoryPage />
             </InventoryLayout>
           }
         />

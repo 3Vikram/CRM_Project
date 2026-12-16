@@ -72,12 +72,15 @@ export interface AssetSerialHistoryEntry {
   outwardInvoiceNumber: string
   documentNumber: string
   deliveryChallanId?: string
+  returnChallanId?: string
   dcNumber?: string
   opfNo?: string
   transactionType?: string
   fromStatus?: string
   toStatus?: string
   returnChallanNumber?: string
+  returnChallanStatus?: string
+  returnProcessed?: boolean
   returnDate?: string
   productSerialNumber: string
   productModel: string
@@ -98,6 +101,7 @@ export interface AssetSerialHistoryEntry {
 export interface AssetSerialHistoryResponse {
   asset: {
     id: string
+    assetId: string
     productName: string
     productDescription: string
     productModel: string
@@ -108,8 +112,48 @@ export interface AssetSerialHistoryResponse {
     status: string
     purchasePrice: number
     purchaseDate: string | null
+    createdAt: string | null
+    inwardDate: string | null
+    inwardType: string
   }
   history: AssetSerialHistoryEntry[]
+  deliveryChallans?: Array<{
+    id: string
+    challanNumber: string
+    dcDate: string | null
+    customerName: string
+    opfNo: string
+    transactionType: string
+    deliveryStatus: string
+    status: string
+    returnDate: string | null
+    returnChallanNumber: string
+    returnStatus: string
+    items: Array<{
+      serialNumber: string
+      productName: string
+      productModel: string
+      assetId: string
+      unitPrice: number
+    }>
+  }>
+  returnedChallans?: Array<{
+    id: string
+    rcNumber: string
+    rcDate: string | null
+    customerName: string
+    status: string
+    returnProcessed: boolean
+    deliveryChallanId: string
+    deliveryChallanNumber: string
+    remarks: string
+    items: Array<{
+      serialNumber: string
+      productName: string
+      assetId: string
+      deliveryChallanId: string
+    }>
+  }>
   rentalHistory: (AssetSerialHistoryEntry & {
     cycleNumber: number
     monthlyRentalPrice: number
@@ -342,8 +386,13 @@ export async function getAssetMovements(assetName: string) {
   return response.json() as Promise<AssetMovementSummary[]>
 }
 
-export async function getAssetSerialHistory(serialNumber: string) {
-  const response = await fetch(`${API_URL}/api/inventory/assets/serial/${encodeURIComponent(serialNumber)}/history`)
+export async function getAssetSerialHistory(serialNumber: string, assetId?: string) {
+  const query = new URLSearchParams()
+  if (assetId) query.set('assetId', assetId)
+  const queryString = query.toString()
+  const response = await fetch(
+    `${API_URL}/api/inventory/assets/serial/${encodeURIComponent(serialNumber)}/history${queryString ? `?${queryString}` : ''}`
+  )
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Failed to fetch serial history' }))
