@@ -170,7 +170,7 @@ export default function FunnelPage() {
   }
 
   const downloadReport = () => {
-    const headers = ['Sl no', 'Created by', 'Funnel ID', 'Created date', 'Company', 'Account type', 'OEM', 'Products', 'SBU', 'Revenue', 'Bottom line', 'Expected closure', 'Stage', 'Remark']
+    const headers = ['Sl no', 'Created by', 'Funnel ID', 'Created date', 'Company', 'Account type', 'OEM', 'Products', 'SBU', 'Revenue', 'Bottom line', 'Expected closure', 'Stage', 'Demo', 'Remarks']
     const rows = filteredFunnels.map((row, index) => [
       String(index + 1),
       row.createdBy || 'System',
@@ -185,6 +185,7 @@ export default function FunnelPage() {
       calculateGrandTotal(row.products),
       formatDate(row.quotationDetails?.expectedClosure),
       row.leadStatus || 'New',
+      row.quotationDetails?.demo || '-',
       row.remarks || row.quotationDetails?.note || '-',
     ])
 
@@ -326,20 +327,21 @@ export default function FunnelPage() {
               <th className="border-r border-[#D9D4CA] px-2 py-2.5">Bottom line</th>
               <th className="border-r border-[#D9D4CA] px-2 py-2.5">Expected closure</th>
               <th className="border-r border-[#D9D4CA] px-2 py-2.5">Stage</th>
-              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Remark</th>
+              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Demo</th>
+              <th className="border-r border-[#D9D4CA] px-2 py-2.5">Remarks</th>
               <th className="px-2 py-2.5">Action</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={15} className="px-3 py-8 text-center text-[13px] text-gray-500">
+                <td colSpan={16} className="px-3 py-8 text-center text-[13px] text-gray-500">
                   Loading funnel entries…
                 </td>
               </tr>
             ) : filteredFunnels.length === 0 ? (
               <tr>
-                <td colSpan={15} className="px-3 py-8 text-center text-[13px] text-gray-500">
+                <td colSpan={16} className="px-3 py-8 text-center text-[13px] text-gray-500">
                   No funnel records found.
                 </td>
               </tr>
@@ -365,7 +367,8 @@ export default function FunnelPage() {
                     <td className="border-r border-[#EAE3D7] px-2 py-2.5 text-[13px] text-gray-700 whitespace-nowrap">{revenue}</td>
                     <td className="border-r border-[#EAE3D7] px-2 py-2.5 text-[13px] text-gray-700 whitespace-nowrap">{formatDate(row.quotationDetails?.expectedClosure)}</td>
                     <td className="border-r border-[#EAE3D7] px-2 py-2.5 text-[13px] text-gray-700">{row.leadStatus || 'New'}</td>
-                    <td className="border-r border-[#EAE3D7] px-2 py-2.5 text-[13px] text-gray-700" style={{ maxWidth: '240px', wordBreak: 'normal', overflowWrap: 'break-word' }}>{row.remarks || row.quotationDetails?.note || '-'}</td>
+                    <td className="border-r border-[#EAE3D7] px-2 py-2.5 text-[13px] text-gray-700">{row.quotationDetails?.demo || '-'}</td>
+                    <td className="border-r border-[#EAE3D7] px-2 py-2.5 text-[13px] text-gray-700" style={{ maxWidth: '240px', whiteSpace: 'normal', overflowWrap: 'anywhere' }} title={row.remarks || undefined}>{row.remarks || row.quotationDetails?.note || '-'}</td>
                     <td className="px-2 py-2.5"><ActionMenu moduleName="funnels" onView={() => navigate(`/sales/quotations/view/${row._id}`)} onEdit={() => navigate(`/sales/funnels/edit/${row._id}`)} onDelete={() => handleDelete(row._id)} /></td>
                   </tr>
                 )

@@ -1,6 +1,20 @@
 const Supplier = require('../models/Supplier');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch, escapeRegex } = require('../utils/queryUtils');
 const { ownerScope, creatorFields, resolveCreatorNames } = require('../utils/accessScope');
+const { isValidPhoneNumber, PHONE_ERROR_MESSAGE } = require('../utils/phoneValidation');
+
+const CONTACT_EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
+
+const validateContactFields = (payload) => {
+  const errors = [];
+  if (!payload.contactName) errors.push('Contact Name is required.');
+  if (!payload.emailId) errors.push('Contact Email is required.');
+  else if (!CONTACT_EMAIL_PATTERN.test(payload.emailId)) errors.push('Please enter a valid Contact Email address.');
+  if (!payload.contactNumber) errors.push('Contact Number is required.');
+  else if (!isValidPhoneNumber(payload.contactNumber)) errors.push(PHONE_ERROR_MESSAGE);
+  if (!payload.product) errors.push('Product is required.');
+  return errors;
+};
 
 const getNextSupplierId = async () => {
   const suppliers = await Supplier.find({ supplierId: /^SL-\d+$/ }).select({ supplierId: 1 }).lean();
@@ -196,7 +210,6 @@ exports.getSupplierById = async (req, res) => {
 
 exports.createSupplier = async (req, res) => {
   try {
-    await ensureSupplierIds();
     const payload = normalizeSupplierPayload(req.body);
     Object.assign(payload, creatorFields(req));
     const { supplierName, category, paymentTerms, addressLine1, country, state } = payload;
@@ -204,7 +217,12 @@ exports.createSupplier = async (req, res) => {
     if (!supplierName || !category || !paymentTerms || !addressLine1 || !country || !state) {
       return res.status(400).json({ success: false, message: 'Supplier Name, Category, Payment Terms, Address, Country, and State are required.' });
     }
+    const contactErrors = validateContactFields(payload);
+    if (contactErrors.length) {
+      return res.status(400).json({ success: false, message: contactErrors.join(' ') });
+    }
 
+    await ensureSupplierIds();
     let supplier;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
@@ -233,6 +251,10 @@ exports.updateSupplier = async (req, res) => {
 
     if (!supplierName || !category || !paymentTerms || !addressLine1 || !country || !state) {
       return res.status(400).json({ success: false, message: 'Supplier Name, Category, Payment Terms, Address, Country, and State are required.' });
+    }
+    const contactErrors = validateContactFields(payload);
+    if (contactErrors.length) {
+      return res.status(400).json({ success: false, message: contactErrors.join(' ') });
     }
 
     const supplier = await Supplier.findOneAndUpdate(

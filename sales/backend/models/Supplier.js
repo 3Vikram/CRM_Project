@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { isValidPhoneNumber, PHONE_ERROR_MESSAGE } = require('../utils/phoneValidation');
 
 const SupplierSchema = new mongoose.Schema(
   {
@@ -97,7 +98,7 @@ const SupplierSchema = new mongoose.Schema(
     contactName: {
       type: String,
       trim: true,
-      default: '',
+      required: [true, 'Contact Name is required.'],
     },
     designation: {
       type: String,
@@ -108,17 +109,22 @@ const SupplierSchema = new mongoose.Schema(
       type: String,
       trim: true,
       lowercase: true,
-      default: '',
+      required: [true, 'Contact Email is required.'],
+      match: [/^\S+@\S+\.\S+$/, 'Please enter a valid Contact Email address.'],
     },
     contactNumber: {
       type: String,
       trim: true,
-      default: '',
+      required: [true, 'Contact Number is required.'],
+      validate: {
+        validator: isValidPhoneNumber,
+        message: PHONE_ERROR_MESSAGE,
+      },
     },
     product: {
       type: String,
       trim: true,
-      default: '',
+      required: [true, 'Product is required.'],
     },
     calendarStatus: { type: String, enum: ['Pending', 'Completed'], default: 'Pending' },
   },

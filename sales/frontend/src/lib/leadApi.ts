@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { getAuthHeaders } from './apiAuth';
-import { getCachedResponse } from './apiCache';
+import { clearApiCache, getCachedResponse } from './apiCache';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -66,6 +66,7 @@ export interface LeadRecord {
     delivery?: string;
     payment?: string;
     expectedClosure?: string;
+    demo?: string;
     note?: string;
     enterpriseQuot?: string;
     addressRequired?: boolean;
@@ -125,6 +126,7 @@ export async function createLead(payload: Partial<LeadRecord>) {
   const response = await axios.post(`${API_BASE_URL}/leads`, payload, {
     headers: getAuthHeaders(),
   });
+  clearApiCache();
   return response.data;
 }
 
@@ -132,6 +134,7 @@ export async function updateLead(id: string, payload: Partial<LeadRecord>) {
   const response = await axios.put(`${API_BASE_URL}/leads/${id}`, payload, {
     headers: getAuthHeaders(),
   });
+  clearApiCache();
   return response.data;
 }
 
