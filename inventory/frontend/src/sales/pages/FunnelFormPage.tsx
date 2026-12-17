@@ -198,6 +198,7 @@ export default function FunnelFormPage() {
     })
     if (!form.marginPercent.trim() || Number(form.marginPercent) < 0) nextErrors.marginPercent = 'Margin (%) is required'
     if (!form.expectedDateOfClosure.trim()) nextErrors.expectedDateOfClosure = 'Expected Date of Closure is required'
+    if (!form.remarks.trim()) nextErrors.remarks = 'Remarks is required'
 
     return nextErrors
   }
@@ -218,7 +219,6 @@ export default function FunnelFormPage() {
       const normalizedValue = productRows.reduce((total, product) => total + (Number(product.value) || 0), 0)
       const normalizedRevenue = form.revenue.trim() ? Number(form.revenue) || 0 : normalizedValue
       const finalStage = form.stage || 'Proposal Sent'
-      const resourceNote = form.tagResource ? `Tag Resource: ${form.tagResource}` : ''
 
       const payload: Partial<LeadRecord> = {
         companyName: form.customerName,
@@ -227,7 +227,7 @@ export default function FunnelFormPage() {
         leadStatus: finalStage,
         priority: 'Medium',
         customerRequirements: form.detailsOfRequirement,
-        remarks: [form.remarks, resourceNote, form.probability ? `Probability: ${form.probability}` : '', form.demo ? `Demo: ${form.demo}` : '', form.poc ? `POC: ${form.poc}` : ''].filter(Boolean).join(' | '),
+        remarks: form.remarks.trim(),
         products: productRows.map((product) => ({
             productName: product.product,
             productDescription: form.detailsOfRequirement,
@@ -564,14 +564,16 @@ export default function FunnelFormPage() {
               </datalist>
             </label>
             <label className="space-y-2">
-              <span className="text-sm font-semibold text-gray-700">Remarks</span>
+              <span className="text-sm font-semibold text-gray-700">Remarks <span className="text-red-500">*</span></span>
               <textarea
                 name="remarks"
                 value={form.remarks}
                 onChange={handleChange}
                 rows={4}
+                aria-required="true"
                 className="w-full rounded-lg border border-[#EFECE5] px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
               />
+              <FieldError message={errors.remarks} />
             </label>
           </div>
         </div>

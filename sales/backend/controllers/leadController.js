@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
 const Lead = require('../models/Lead');
-const CompanyProfile = require('../models/CompanyProfile');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch, escapeRegex } = require('../utils/queryUtils');
 const { sendQuotationEmail } = require('../services/emailService');
+const { createQuotationId } = require('../services/quotationIdService');
 
 const PRIORITY_BY_SCORE = (score) => {
   if (score > 80) return 'High';
@@ -29,63 +29,6 @@ const createLeadId = async () => {
   return `LD-${highestExistingId + 1}`;
 };
 
-// Calculate Indian financial year (April 1 - March 31)
-const calculateFinancialYear = (date = new Date()) => {
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1; // getMonth() returns 0-11
-
-  if (month >= 4) {
-    // April onwards: current year to next year
-    return `${year}-${(year + 1).toString().slice(-2)}`;
-  } else {
-    // January to March: previous year to current year
-    return `${year - 1}-${year.toString().slice(-2)}`;
-  }
-};
-
-// Generate quotation ID based on Company Profile format and financial year
-const createQuotationId = async () => {
-  try {
-    // Fetch the first company profile to get quotation format
-    const companyProfile = await CompanyProfile.findOne({}).lean();
-    if (!companyProfile || !companyProfile.quotationFormat) {
-      throw new Error('Company Profile or Quotation Format not configured');
-    }
-
-    const quotationFormat = companyProfile.quotationFormat.trim();
-    const financialYear = calculateFinancialYear();
-
-    // Build the prefix pattern to search for quotations
-    // e.g., if format is "SIS/Q/" and year is "2026-27", we're looking for "SIS/Q/2026-27/"
-    const prefixPattern = `${quotationFormat}${financialYear}/`;
-
-    // Find all quotations that start with this prefix
-    const latestQuotation = await Lead.findOne(
-      { quotationId: new RegExp(`^${prefixPattern.replace(/\//g, '\\/')}`) },
-      { quotationId: 1 }
-    )
-      .sort({ createdDate: -1 })
-      .lean();
-
-    let sequenceNumber = 1;
-
-    if (latestQuotation && latestQuotation.quotationId) {
-      // Extract the last number from the quotation ID
-      const match = latestQuotation.quotationId.match(/(\d{3})$/);
-      if (match) {
-        sequenceNumber = parseInt(match[1], 10) + 1;
-      }
-    }
-
-    const newQuotationId = `${prefixPattern}${String(sequenceNumber).padStart(3, '0')}`;
-    return newQuotationId;
-  } catch (error) {
-    // Fallback in case of error
-    console.error('Error generating quotation ID:', error.message);
-    throw error;
-  }
-};
-
 const normalizeLeadPayload = (body = {}) => {
   const payload = {};
   Object.entries(body).forEach(([key, value]) => {
@@ -106,6 +49,12 @@ const normalizeLeadPayload = (body = {}) => {
   });
   return payload;
 };
+
+const isFunnelRecord = (lead) => Boolean(
+  String(lead?.quotationDetails?.stage || '').trim()
+  || ['Qualified', 'Negotiation', 'Won', 'Lost'].includes(lead?.leadStatus || '')
+  || (Array.isArray(lead?.timeline) && lead.timeline.some((entry) => entry.title?.toLowerCase() === 'moved to funnel'))
+);
 
 const buildLeadScore = (lead) => {
   let score = 0;
@@ -206,6 +155,7 @@ exports.getLeads = async (req, res) => {
       reason: 1,
       timeline: 1,
       notes: 1,
+      remarks: 1,
       quotationType: 1,
       products: 1,
       quotationDetails: 1,
@@ -245,13 +195,16 @@ exports.getLeadById = async (req, res) => {
 exports.createLead = async (req, res) => {
   try {
     const payload = normalizeLeadPayload(req.body);
+    if (isFunnelRecord(payload) && !String(payload.remarks || '').trim()) {
+      return res.status(400).json({ success: false, message: 'Remarks is required.' });
+    }
     const leadPayload = setLeadMetadata({ ...payload, createdBy: payload.createdBy || 'System' });
     let lead;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         const candidate = { ...leadPayload, leadId: await createLeadId() };
         if (payload.leadStatus === 'Proposal Sent' && !candidate.quotationId) {
-          candidate.quotationId = await createQuotationId();
+          candidate.quotationId = await createQuotationId(candidate.quotationType);
         }
         candidate.timeline = [buildTimeline('Lead created', `${candidate.companyName} entered the pipeline`, 'info')];
         lead = await Lead.create(candidate);
@@ -275,6 +228,12 @@ exports.updateLead = async (req, res) => {
     const payload = normalizeLeadPayload(req.body);
     const existing = await Lead.findById(req.params.id);
     if (!existing) return res.status(404).json({ success: false, message: 'Lead not found' });
+    if (
+      (isFunnelRecord(existing) || isFunnelRecord(payload)) &&
+      !String(payload.remarks !== undefined ? payload.remarks : existing.remarks || '').trim()
+    ) {
+      return res.status(400).json({ success: false, message: 'Remarks is required.' });
+    }
     const uploadedLineItems = Array.isArray(req.files) ? req.files : [];
     if (Array.isArray(payload.products)) {
       payload.products = payload.products.map((product) => {
@@ -301,7 +260,7 @@ exports.updateLead = async (req, res) => {
     
     // Generate quotation ID if status changed to Proposal Sent
     if (payload.leadStatus === 'Proposal Sent' && !existing.quotationId && !updated.quotationId) {
-      updated.quotationId = await createQuotationId();
+      updated.quotationId = await createQuotationId(updated.quotationType);
     }
     
     const lead = await Lead.findByIdAndUpdate(req.params.id, updated, { new: true, runValidators: true });

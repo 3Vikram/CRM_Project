@@ -463,15 +463,15 @@ export default function QuotationViewPage() {
     <div className="quotation-products-table">
       <table className="q-table">
         <colgroup>
-          <col style={{ width: '5%' }} />
-          <col style={{ width: '13%' }} />
-          <col style={{ width: '24%' }} />
-          <col style={{ width: '5%' }} />
+          <col style={{ width: '4.5%' }} />
+          <col style={{ width: '15%' }} />
+          <col style={{ width: '23.5%' }} />
+          <col style={{ width: '6%' }} />
           <col style={{ width: '10%' }} />
           <col style={{ width: '11%' }} />
-          <col style={{ width: '8%' }} />
-          <col style={{ width: '8%' }} />
-          <col style={{ width: '16%' }} />
+          <col style={{ width: '8.5%' }} />
+          <col style={{ width: '8.5%' }} />
+          <col style={{ width: '13%' }} />
         </colgroup>
         <thead>
           <tr>
@@ -874,6 +874,17 @@ export default function QuotationViewPage() {
           }
           .q-table {
             min-width: 0 !important;
+            max-width: 100% !important;
+            width: 100% !important;
+            table-layout: fixed !important;
+          }
+          .q-table td.quotation-description-cell,
+          .q-table td.quotation-description-cell * {
+            overflow-wrap: anywhere !important;
+            word-break: break-word !important;
+            white-space: normal !important;
+            text-align: left !important;
+            vertical-align: top !important;
           }
           .quotation-products-table tr {
             break-inside: avoid;
@@ -944,6 +955,8 @@ export default function QuotationViewPage() {
         .q-table {
           width: 100%;
           min-width: 0;
+          max-width: 100%;
+          table-layout: fixed;
           border-collapse: collapse;
           border-spacing: 0;
         }
@@ -955,6 +968,17 @@ export default function QuotationViewPage() {
           line-height: 12px !important;
           text-align: center;
           vertical-align: middle;
+          overflow-wrap: anywhere !important;
+          word-break: break-word !important;
+          white-space: normal !important;
+        }
+        .quotation-view-shell .quotation-frame .q-table td.quotation-description-cell,
+        .quotation-view-shell .quotation-frame .q-table td.quotation-description-cell * {
+          overflow-wrap: anywhere !important;
+          word-break: break-word !important;
+          white-space: normal !important;
+          text-align: left !important;
+          vertical-align: top !important;
         }
         .quotation-view-shell .quotation-frame .q-table thead th {
           background: #ffffff !important;

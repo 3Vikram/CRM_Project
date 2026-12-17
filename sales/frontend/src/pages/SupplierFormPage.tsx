@@ -7,6 +7,7 @@ import { Accordion, AccordionSummary, AccordionDetails } from '@mui/material'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { createSupplier, fetchCountriesForSuppliers, fetchProductsForSuppliers, fetchStatesForSuppliers, fetchSupplierById, updateSupplier, type SupplierPayload } from '@/lib/supplierApi'
 import { ArrowLeft } from 'lucide-react'
+import { isValidPhoneNumber, PHONE_ERROR_MESSAGE } from '@/lib/phone'
 
 const paymentTermsOptions = [
   'As per MSA',
@@ -59,6 +60,7 @@ export default function SupplierFormPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   useEffect(() => {
     const loadMeta = async () => {
@@ -118,10 +120,29 @@ export default function SupplierFormPage() {
 
   const handleChange = (field: keyof SupplierPayload, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))
+    setFieldErrors((previous) => {
+      const next = { ...previous }
+      delete next[field]
+      return next
+    })
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
+    const errors: Record<string, string> = {}
+    if (!form.contactName.trim()) errors.contactName = 'Contact Name is required.'
+    if (!form.emailId.trim()) errors.emailId = 'Contact Email is required.'
+    else if (!/^\S+@\S+\.\S+$/.test(form.emailId.trim())) errors.emailId = 'Please enter a valid email address.'
+    if (!form.contactNumber.trim()) errors.contactNumber = 'Contact Number is required.'
+    else if (!isValidPhoneNumber(form.contactNumber)) errors.contactNumber = PHONE_ERROR_MESSAGE
+    if (!form.product.trim()) errors.product = 'Product is required.'
+    setFieldErrors(errors)
+    setSubmitError(null)
+    if (Object.keys(errors).length > 0) {
+      setExpanded('contact')
+      return
+    }
+
     if (!form.supplierName.trim() || !form.category.trim() || !form.paymentTerms.trim() || !form.addressLine1.trim() || !form.country.trim() || !form.state.trim()) {
       setSubmitError('Supplier Name, Category, Payment Terms, Address, Country, and State are required.')
       return
@@ -172,6 +193,7 @@ export default function SupplierFormPage() {
       product: '',
     })
     setExpanded('company')
+    setFieldErrors({})
   }
 
   const panelClass = 'rounded-lg border border-[#EFECE5] bg-white px-4 py-2 shadow-sm'
@@ -301,27 +323,32 @@ export default function SupplierFormPage() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Name</span>
-                  <input value={form.contactName} onChange={(event) => handleChange('contactName', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Contact Name <span className="required-asterisk">*</span></span>
+                  <input value={form.contactName} onChange={(event) => handleChange('contactName', event.target.value)} aria-required="true" aria-invalid={Boolean(fieldErrors.contactName)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrors.contactName ? 'border-red-500' : ''}`} />
+                  {fieldErrors.contactName && <span role="alert" className="mt-1 block text-xs text-red-600">{fieldErrors.contactName}</span>}
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Designation</span>
                   <input value={form.designation} onChange={(event) => handleChange('designation', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Email ID</span>
-                  <input value={form.emailId} onChange={(event) => handleChange('emailId', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Contact Email <span className="required-asterisk">*</span></span>
+                  <input value={form.emailId} onChange={(event) => handleChange('emailId', event.target.value)} aria-required="true" aria-invalid={Boolean(fieldErrors.emailId)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrors.emailId ? 'border-red-500' : ''}`} />
+                  {fieldErrors.emailId && <span role="alert" className="mt-1 block text-xs text-red-600">{fieldErrors.emailId}</span>}
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Contact number</span>
-                  <input value={form.contactNumber} onChange={(event) => handleChange('contactNumber', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Contact Number <span className="required-asterisk">*</span></span>
+                  <input value={form.contactNumber} onChange={(event) => handleChange('contactNumber', event.target.value)} inputMode="tel" aria-required="true" aria-invalid={Boolean(fieldErrors.contactNumber)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrors.contactNumber ? 'border-red-500' : ''}`} />
+                  {fieldErrors.contactNumber && <span role="alert" className="mt-1 block text-xs text-red-600">{fieldErrors.contactNumber}</span>}
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Product</span>
-                  <select value={form.product} onChange={(event) => handleChange('product', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]">
+                  <span className="mb-1 block text-sm font-medium text-slate-700">Product <span className="required-asterisk">*</span></span>
+                  <select value={form.product} onChange={(event) => handleChange('product', event.target.value)} aria-required="true" aria-invalid={Boolean(fieldErrors.product)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrors.product ? 'border-red-500' : ''}`}>
                     <option value="">Select product</option>
+                    {form.product && !products.includes(form.product) ? <option value={form.product}>{form.product}</option> : null}
                     {products.map((option) => <option key={option} value={option}>{option}</option>)}
                   </select>
+                  {fieldErrors.product && <span role="alert" className="mt-1 block text-xs text-red-600">{fieldErrors.product}</span>}
                 </label>
               </div>
             </AccordionDetails>

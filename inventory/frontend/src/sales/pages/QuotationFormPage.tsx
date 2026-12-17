@@ -28,7 +28,6 @@ interface InventoryProduct {
   _id?: string
   productName: string
   description?: string
-  defaultPrice?: number
   price?: number
   hsnSac?: string
   gst?: string
@@ -372,14 +371,12 @@ export default function QuotationFormPage() {
 
   const handleProductSelect = (product: InventoryProduct, productNumber: 1 | 2) => {
     const selectedId = product.id || product._id || product.productName
-    const defaultPrice = Number(product.defaultPrice)
-    const unitPrice = Number(product.price)
+    const vendorPrice = Number(product.price)
     const productValues = {
       productName: product.productName,
       productDescription: product.description || '',
       hsnSac: product.hsnSac || '',
-      expectedVendorPrice: Number.isFinite(defaultPrice) && defaultPrice > 0 ? String(defaultPrice) : '',
-      unitPrice: Number.isFinite(unitPrice) && unitPrice > 0 ? String(unitPrice) : '',
+      expectedVendorPrice: Number.isFinite(vendorPrice) && vendorPrice > 0 ? String(vendorPrice) : '',
       tax: product.gst || '',
     }
 
@@ -400,7 +397,6 @@ export default function QuotationFormPage() {
         product2Description: productValues.productDescription,
         product2HsnSac: productValues.hsnSac,
         product2ExpectedVendorPrice: productValues.expectedVendorPrice,
-        product2UnitPrice: productValues.unitPrice,
         product2Tax: productValues.tax,
       }))
     }

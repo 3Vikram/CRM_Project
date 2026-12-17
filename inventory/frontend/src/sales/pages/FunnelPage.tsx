@@ -422,6 +422,8 @@ export default function FunnelPage() {
           return row.quotationDetails?.sbu || ''
         case 'demo':
           return row.quotationDetails?.demo || ''
+        case 'remarks':
+          return row.remarks || ''
         default:
           return ''
       }
@@ -513,7 +515,7 @@ export default function FunnelPage() {
   }
 
   const downloadReport = async () => {
-    const headers = ['Funnel #', 'Quote No', 'Created By', 'Account Manager', 'Company', 'Contact Person', 'Stage', 'Expected Closure', 'Created Date', 'Revenue (₹)', 'Margin (₹)', 'Products', 'SBU', 'PO File', 'Demo']
+    const headers = ['Funnel #', 'Quote No', 'Created By', 'Account Manager', 'Company', 'Contact Person', 'Stage', 'Expected Closure', 'Created Date', 'Revenue (₹)', 'Margin (₹)', 'Products', 'SBU', 'PO File', 'Demo', 'Remarks']
     const rows = sortedFunnels.map((row) => {
       const poFile = getPOFile(row, opfs)
       return [
@@ -532,6 +534,7 @@ export default function FunnelPage() {
         row.quotationDetails?.sbu || '',
         poFile?.fileName || '',
         row.quotationDetails?.demo || '',
+        row.remarks || '',
       ]
     })
 
@@ -543,12 +546,12 @@ export default function FunnelPage() {
         rows,
         textColumns: [0, 1, 7, 8],
         centerColumns: [0, 1, 6, 7, 8, 13, 14],
-        leftColumns: [2, 3, 4, 5, 11, 12],
+        leftColumns: [2, 3, 4, 5, 11, 12, 15],
         rightColumns: [9, 10],
         currencyColumns: [9, 10],
-        wrapColumns: [4, 5, 11, 13],
-        wideColumns: [4, 11],
-        columnWidths: [18, 24, 22, 22, 32, 24, 18, 18, 16, 18, 18, 40, 18, 32, 12],
+        wrapColumns: [4, 5, 11, 13, 15],
+        wideColumns: [4, 11, 15],
+        columnWidths: [18, 24, 22, 22, 32, 24, 18, 18, 16, 18, 18, 40, 18, 32, 12, 40],
       })
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Unable to download funnel report')
@@ -648,7 +651,7 @@ export default function FunnelPage() {
                     ['funnel', 'Funnel #'], ['quote', 'Quote No'], ['createdBy', 'Created By'], ['accountManager', 'Account Manager'],
                     ['company', 'Company'], ['contact', 'Contact Person'], ['stage', 'Stage'], ['expectedClosure', 'Expected Closure'],
                     ['createdDate', 'Created Date'], ['revenue', 'Revenue (₹)'], ['margin', 'Margin (₹)'], ['products', 'Products'],
-                    ['sbu', 'SBU'], ['poFile', 'PO File'], ['demo', 'Demo'],
+                    ['sbu', 'SBU'], ['poFile', 'PO File'], ['demo', 'Demo'], ['remarks', 'Remarks'],
                   ].map(([key, label]) => (
                     <th key={key} className="whitespace-nowrap px-3 py-3">
                       {key === 'poFile'
@@ -662,9 +665,9 @@ export default function FunnelPage() {
               </thead>
               <tbody>
                 {isLoading ? (
-                  <tr><td colSpan={16} className="px-3 py-10 text-center text-sm text-[#778196]">Loading funnel records…</td></tr>
+                  <tr><td colSpan={17} className="px-3 py-10 text-center text-sm text-[#778196]">Loading funnel records…</td></tr>
                 ) : pageData.length === 0 ? (
-                  <tr><td colSpan={16} className="px-3 py-10 text-center text-sm text-[#778196]">No funnel records found.</td></tr>
+                  <tr><td colSpan={17} className="px-3 py-10 text-center text-sm text-[#778196]">No funnel records found.</td></tr>
                 ) : pageData.map((row) => {
                   const poFile = getPOFile(row, opfs)
                   const stage = getStage(row)
@@ -738,6 +741,7 @@ export default function FunnelPage() {
                         ? <a href={poFile.filePath} target="_blank" rel="noreferrer" className="inline-flex max-w-[190px] items-center gap-1 truncate font-medium text-[#315D9B] hover:underline" title={poFile.fileName}><FileText className="h-3.5 w-3.5 shrink-0" />{poFile.fileName || 'Open file'}</a>
                         : '-'}</td>
                       <td className="whitespace-nowrap px-3 py-2.5">{row.quotationDetails?.demo || '-'}</td>
+                      <td className="max-w-[320px] whitespace-normal break-words px-3 py-2.5 align-top" style={{ overflowWrap: 'anywhere' }} title={row.remarks || undefined}>{row.remarks || '-'}</td>
                     </tr>
                   )
                 })}

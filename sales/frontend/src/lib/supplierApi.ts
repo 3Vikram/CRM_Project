@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getCachedResponse } from './apiCache';
+import { clearApiCache, getCachedResponse } from './apiCache';
 
 const API_BASE_URLS = Array.from(
   new Set(
@@ -49,11 +49,11 @@ export interface SupplierRecord {
   loginEmailId?: string;
   loginPassword?: string;
   contactType?: string;
-  contactName?: string;
+  contactName: string;
   designation?: string;
-  emailId?: string;
-  contactNumber?: string;
-  product?: string;
+  emailId: string;
+  contactNumber: string;
+  product: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -77,11 +77,11 @@ export interface SupplierPayload {
   loginEmailId?: string;
   loginPassword?: string;
   contactType?: string;
-  contactName?: string;
+  contactName: string;
   designation?: string;
-  emailId?: string;
-  contactNumber?: string;
-  product?: string;
+  emailId: string;
+  contactNumber: string;
+  product: string;
 }
 
 export async function fetchSuppliers(params: { search?: string; product?: string; page?: number; limit?: number; createdBy?: string } = {}) {
@@ -114,11 +114,13 @@ export async function fetchSupplierById(id: string) {
 
 export async function createSupplier(payload: SupplierPayload) {
   const response = await requestWithFallback('post', '/suppliers', { data: payload });
+  clearApiCache();
   return response.data;
 }
 
 export async function updateSupplier(id: string, payload: SupplierPayload) {
   const response = await requestWithFallback('put', `/suppliers/${id}`, { data: payload });
+  clearApiCache();
   return response.data;
 }
 

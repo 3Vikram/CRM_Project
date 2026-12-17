@@ -216,15 +216,22 @@ function QuotationFullPage({
         .quotation-full-page th,
         .quotation-full-page td {
           border: 1px solid #000000;
-          padding: 10px;
-          text-align: left;
+          padding: 7px 4px;
+          text-align: center;
           vertical-align: top;
           overflow-wrap: anywhere;
+          word-break: break-word;
+          white-space: normal;
+        }
+        .quotation-full-page tbody td:nth-child(2),
+        .quotation-full-page tbody td:nth-child(3) {
+          text-align: left;
         }
         .quotation-full-page thead th {
           background: #ffffff;
           color: #000000;
           font-weight: bold;
+          vertical-align: middle;
         }
         .quotation-full-page tbody tr:not(.full-page-grand-total) td {
           background: #f7f7f7;
@@ -238,6 +245,12 @@ function QuotationFullPage({
           color: #000000;
           font-weight: bold;
           vertical-align: middle;
+        }
+        .quotation-full-page .full-page-grand-total td:nth-child(4) {
+          text-align: right;
+        }
+        .quotation-full-page .full-page-grand-total td:nth-child(n + 5) {
+          text-align: right;
         }
         .quotation-full-page .full-page-terms {
           margin-top: 20px;
@@ -323,15 +336,15 @@ function QuotationFullPage({
       <div className="full-page-table-wrap">
         <table>
           <colgroup>
-            <col style={{ width: '5%' }} />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '24%' }} />
-            <col style={{ width: '5%' }} />
+            <col style={{ width: '4.5%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '23.5%' }} />
+            <col style={{ width: '6%' }} />
             <col style={{ width: '10%' }} />
             <col style={{ width: '11%' }} />
-            <col style={{ width: '8%' }} />
-            <col style={{ width: '8%' }} />
-            <col style={{ width: '16%' }} />
+            <col style={{ width: '8.5%' }} />
+            <col style={{ width: '8.5%' }} />
+            <col style={{ width: '13%' }} />
           </colgroup>
           <thead>
             <tr>
@@ -935,6 +948,11 @@ export default function QuotationViewPage() {
         }
         .quotation-view-shell .quotation-frame .quotation-products-table td.quotation-description-cell {
           padding: 7px 10px !important;
+          overflow-wrap: anywhere !important;
+          word-break: break-word !important;
+          white-space: normal !important;
+          text-align: left !important;
+          vertical-align: top !important;
         }
         .q-table tr > *:last-child {
           border-right: none;
@@ -1146,17 +1164,44 @@ export default function QuotationViewPage() {
         .q-table {
           width: 100%;
           min-width: 0;
+          max-width: 100%;
+          table-layout: fixed;
           border-collapse: collapse;
           border-spacing: 0;
         }
         .q-table th,
         .q-table td {
           border: 1px solid #000000 !important;
-          padding: 8px 4px;
+          padding: 6px 3px;
           font-size: 10px !important;
           line-height: 12px !important;
           text-align: center;
           vertical-align: middle;
+          overflow-wrap: anywhere;
+          word-break: break-word;
+          white-space: normal;
+        }
+        .quotation-view-shell .quotation-frame .q-table td.quotation-description-cell,
+        .quotation-view-shell .quotation-frame .q-table td.quotation-description-cell * {
+          overflow-wrap: anywhere !important;
+          word-break: break-word !important;
+          white-space: normal !important;
+          text-align: left !important;
+          vertical-align: top !important;
+        }
+        .q-table tbody tr:not(.quotation-grand-total) > td:nth-child(2),
+        .q-table tbody tr:not(.quotation-grand-total) > td:nth-child(3) {
+          text-align: left;
+        }
+        .q-table tbody tr:not(.quotation-grand-total) > td:nth-child(5),
+        .q-table tbody tr:not(.quotation-grand-total) > td:nth-child(6),
+        .q-table tbody tr:not(.quotation-grand-total) > td:nth-child(9) {
+          text-align: right;
+          font-variant-numeric: tabular-nums;
+        }
+        .q-table .quotation-grand-total > td:nth-child(4),
+        .q-table .quotation-grand-total > td:nth-child(n + 5) {
+          text-align: right;
         }
         .quotation-view-shell .quotation-frame .q-table thead th {
           background: #ffffff !important;
@@ -1233,6 +1278,19 @@ export default function QuotationViewPage() {
           }
           .quotation-frame {
             padding: 15px !important;
+          }
+          .q-table {
+            width: 100% !important;
+            max-width: 100% !important;
+            table-layout: fixed !important;
+          }
+          .q-table td.quotation-description-cell,
+          .q-table td.quotation-description-cell * {
+            overflow-wrap: anywhere !important;
+            word-break: break-word !important;
+            white-space: normal !important;
+            text-align: left !important;
+            vertical-align: top !important;
           }
           .quotation-terms,
           .quotation-closing,
@@ -1335,15 +1393,15 @@ export default function QuotationViewPage() {
             <div className="quotation-products-table">
               <table className="q-table">
                 <colgroup>
-                  <col style={{ width: '5%' }} />
-                  <col style={{ width: '13%' }} />
-                  <col style={{ width: '24%' }} />
-                  <col style={{ width: '5%' }} />
+                  <col style={{ width: '4.5%' }} />
+                  <col style={{ width: '15%' }} />
+                  <col style={{ width: '23.5%' }} />
+                  <col style={{ width: '6%' }} />
                   <col style={{ width: '10%' }} />
                   <col style={{ width: '11%' }} />
-                  <col style={{ width: '8%' }} />
-                  <col style={{ width: '8%' }} />
-                  <col style={{ width: '16%' }} />
+                  <col style={{ width: '8.5%' }} />
+                  <col style={{ width: '8.5%' }} />
+                  <col style={{ width: '13%' }} />
                 </colgroup>
                 <thead>
                   <tr>
