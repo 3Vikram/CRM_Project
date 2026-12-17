@@ -365,7 +365,7 @@ function InventoryRoutes() {
           }
         />
         <Route
-          path="/inventory/returned-challan"
+          path="/inventory/dc-register/rc-register"
           element={
             <InventoryLayout>
               <ReturnedChallanPage />

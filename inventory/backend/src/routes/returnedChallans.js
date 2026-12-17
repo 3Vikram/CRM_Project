@@ -18,6 +18,7 @@ const normalizeRecord = (record) => ({
 
 const normalizeFields = (body) => ({
   customerName: String(body.customerName || '').trim(),
+  customerId: String(body.customerId || '').trim(),
   contactPerson: String(body.contactPerson || '').trim(),
   rcDate: body.rcDate || null,
   collectingPerson: String(body.collectingPerson || ''),
@@ -103,11 +104,13 @@ const normalizeItems = async (items) => {
     return {
       productId,
       productName: String(product.productName || '').trim(),
+      productModel: String(item.productModel || product.productModel || '').trim(),
       description: String(item.description ?? product.description ?? ''),
       hsnSac: String(item.hsnSac ?? product.hsnSac ?? ''),
       quantity,
       uom: String(item.uom || ''),
       serialNumber: String(item.serialNumber || '').trim(),
+      condition: String(item.condition || '').trim(),
       assetId: assetId || null,
       deliveryChallanId: deliveryChallanId || null,
       unitPrice,
@@ -117,10 +120,10 @@ const normalizeItems = async (items) => {
   });
 };
 
-const processClosedReturn = async (record) => {
+const processClosedReturn = async (record, session) => {
   if (record.status !== 'Close' || record.returnProcessed) return;
   record.returnProcessingStarted = true;
-  await record.save();
+  await record.save({ session });
 
   const resolvedItems = [];
   const resolvedAssetIds = new Set();
@@ -130,13 +133,13 @@ const processClosedReturn = async (record) => {
       throw new Error(`Serial-numbered return ${item.serialNumber} must have quantity 1 or less.`);
     }
 
-    let asset = item.assetId ? await Asset.findById(item.assetId) : null;
+    let asset = item.assetId ? await Asset.findById(item.assetId).session(session) : null;
     if (!asset) {
       const serial = new RegExp(`^${escapeRegex(item.serialNumber)}$`, 'i');
       const matches = await Asset.find({
         status: { $in: rentedAssetStatuses },
         $or: [{ serialNumber: serial }, { productSerialNumber: serial }],
-      }).limit(2);
+      }).limit(2).session(session);
       if (matches.length > 1) {
         throw new Error(`Serial number ${item.serialNumber} matches multiple rented assets.`);
       }
@@ -161,9 +164,13 @@ const processClosedReturn = async (record) => {
     }
     resolvedAssetIds.add(String(asset._id));
 
-    let deliveryChallanId = item.deliveryChallanId || asset.currentDCId || null;
+    let deliveryChallanId = asset.currentDCId || item.deliveryChallanId || null;
+    if (item.deliveryChallanId && asset.currentDCId
+      && String(item.deliveryChallanId) !== String(asset.currentDCId)) {
+      throw new Error(`The selected Delivery Challan is no longer the active rental for ${item.serialNumber}.`);
+    }
     let deliveryChallan = deliveryChallanId
-      ? await DeliveryChallan.findById(deliveryChallanId)
+      ? await DeliveryChallan.findById(deliveryChallanId).session(session)
       : null;
     if (deliveryChallan && deliveryChallan.transactionType !== 'Rent') {
       throw new Error(`Delivery Challan ${deliveryChallan.challanNumber} is not a rental delivery.`);
@@ -174,12 +181,27 @@ const processClosedReturn = async (record) => {
         { type: 'RENT_OUT' },
         { type: 'OUTWARD', outwardType: 'Rent' },
       ],
-    }).sort({ movementDate: -1, createdAt: -1 });
+    }).sort({ movementDate: -1, createdAt: -1 }).session(session);
+    if (item.deliveryChallanId && rentOutMovement?.deliveryChallanId
+      && String(item.deliveryChallanId) !== String(rentOutMovement.deliveryChallanId)) {
+      throw new Error(`The selected Delivery Challan is not the active rental for ${item.serialNumber}.`);
+    }
     if (!deliveryChallanId && rentOutMovement?.deliveryChallanId) {
       deliveryChallanId = rentOutMovement.deliveryChallanId;
-      deliveryChallan = await DeliveryChallan.findById(deliveryChallanId);
+      deliveryChallan = await DeliveryChallan.findById(deliveryChallanId).session(session);
       if (deliveryChallan && deliveryChallan.transactionType !== 'Rent') {
         throw new Error(`Delivery Challan ${deliveryChallan.challanNumber} is not a rental delivery.`);
+      }
+    }
+    if (deliveryChallanId) {
+      const previousReturn = await AssetMovement.findOne({
+        assetId: asset._id,
+        deliveryChallanId,
+        type: 'RETURNED',
+        returnChallanId: { $exists: true, $ne: null },
+      }).session(session).lean();
+      if (previousReturn && String(previousReturn.returnChallanId) !== String(record._id)) {
+        throw new Error(`The active rental for ${item.serialNumber} already has a Return Challan.`);
       }
     }
     if (!isRentedStatus(asset.status) && String(asset.lastReturnChallanId || '') !== String(record._id)) {
@@ -194,12 +216,12 @@ const processClosedReturn = async (record) => {
     resolvedItems.push({ item, asset, deliveryChallan, rentOutMovement });
   }
 
-  await record.save();
+  await record.save({ session });
   for (const { item, asset, deliveryChallan, rentOutMovement } of resolvedItems) {
     const existingMovement = await AssetMovement.findOne({
       returnChallanId: record._id,
       assetId: asset._id,
-    }).lean();
+    }).session(session).lean();
     let updatedAsset = asset;
     if (!existingMovement && String(asset.lastReturnChallanId || '') !== String(record._id)) {
       const availableQuantity = Number(asset.availableQuantity ?? 0);
@@ -232,7 +254,7 @@ const processClosedReturn = async (record) => {
           },
           ...(fullyReturned ? { $unset: { currentDCId: '' } } : {}),
         },
-        { new: true }
+        { new: true, session }
       );
       if (!updatedAsset) {
         throw new Error(`Asset ${item.serialNumber} changed while the return was being processed.`);
@@ -241,7 +263,7 @@ const processClosedReturn = async (record) => {
 
     if (!existingMovement) {
       try {
-        await AssetMovement.create({
+        await AssetMovement.create([{
           assetId: asset._id,
           assetName: asset.name || item.productName,
           type: 'RETURNED',
@@ -272,7 +294,7 @@ const processClosedReturn = async (record) => {
           performedById: record.createdById || '',
           reference: record.rcNumber,
           remarks: record.remarks || '',
-        });
+        }], { session });
       } catch (error) {
         if (error?.code !== 11000) throw error;
       }
@@ -281,7 +303,7 @@ const processClosedReturn = async (record) => {
     if (rentOutMovement) {
       rentOutMovement.rentEndDate = new Date(record.rcDate).toISOString().slice(0, 10);
       rentOutMovement.returnChallanNumber = record.rcNumber;
-      await rentOutMovement.save();
+      await rentOutMovement.save({ session });
     }
   }
 
@@ -289,7 +311,7 @@ const processClosedReturn = async (record) => {
     .map(({ deliveryChallan }) => deliveryChallan?._id?.toString())
     .filter(Boolean))];
   for (const deliveryChallanId of deliveryChallanIds) {
-    const deliveryChallan = await DeliveryChallan.findById(deliveryChallanId);
+    const deliveryChallan = await DeliveryChallan.findById(deliveryChallanId).session(session);
     if (!deliveryChallan) continue;
     const linkedAssetIds = deliveryChallan.items
       .filter((item) => item.assetId)
@@ -299,20 +321,20 @@ const processClosedReturn = async (record) => {
       deliveryChallanId: deliveryChallan._id,
       type: 'RETURNED',
       returnChallanId: { $exists: true, $ne: null },
-    });
+    }).session(session);
     const stillOutCount = await Asset.countDocuments({
       _id: { $in: linkedAssetIds },
       currentDCId: deliveryChallan._id,
-    });
+    }).session(session);
     deliveryChallan.deliveryStatus = returnedCount >= linkedAssetIds.length && stillOutCount === 0
       ? 'Returned'
       : 'Partial Return';
-    await deliveryChallan.save();
+    await deliveryChallan.save({ session });
   }
 
   record.returnProcessed = true;
   record.returnError = '';
-  await record.save();
+  await record.save({ session });
 };
 
 router.get('/customers', async (_req, res) => {
@@ -356,6 +378,74 @@ router.get('/', async (_req, res) => {
   }
 });
 
+router.get('/for-asset/:assetId', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.assetId)) {
+      return res.status(400).json({ error: 'Invalid asset ID' });
+    }
+
+    const asset = await Asset.findById(req.params.assetId).lean();
+    if (!asset) return res.status(404).json({ error: 'Asset not found' });
+    if (!isRentedStatus(asset.status)) {
+      return res.status(409).json({ error: 'This asset is not currently in Rent Out.' });
+    }
+
+    const rentOutMovement = await AssetMovement.findOne({
+      assetId: asset._id,
+      $or: [{ type: 'RENT_OUT' }, { type: 'OUTWARD', outwardType: 'Rent' }],
+    }).sort({ movementDate: -1, createdAt: -1 }).lean();
+    const deliveryChallanId = asset.currentDCId || rentOutMovement?.deliveryChallanId || null;
+    const deliveryChallan = deliveryChallanId
+      ? await DeliveryChallan.findById(deliveryChallanId).lean()
+      : null;
+    if (deliveryChallan && deliveryChallan.transactionType !== 'Rent') {
+      return res.status(409).json({ error: 'The asset is not linked to an active rental Delivery Challan.' });
+    }
+    if (!deliveryChallan && !rentOutMovement) {
+      return res.status(409).json({ error: 'The original rental transaction could not be found.' });
+    }
+
+    const serialNumber = String(asset.productSerialNumber || asset.serialNumber || '').trim();
+    if (!serialNumber) {
+      return res.status(409).json({ error: 'The rented asset has no serial number and cannot be returned through this workflow.' });
+    }
+    const challanItem = deliveryChallan?.items.find((item) =>
+      String(item.assetId || '') === String(asset._id)
+      || String(item.serialNumber || '').trim().toLowerCase() === serialNumber.toLowerCase()
+    );
+    const productId = String(asset.productId || challanItem?.productId || '');
+    const product = productId && mongoose.isValidObjectId(productId)
+      ? await Product.findById(productId).lean()
+      : null;
+
+    return res.json({
+      assetId: String(asset._id),
+      productId,
+      productName: asset.productName || asset.name || challanItem?.productName || product?.productName || '',
+      productModel: asset.productModel || challanItem?.productModel || product?.productModel || '',
+      description: asset.productDescription || asset.description || challanItem?.description || product?.description || '',
+      hsnSac: asset.hsnSac || product?.hsnSac || '',
+      serialNumber,
+      customerName: asset.customerName || deliveryChallan?.customerName || rentOutMovement?.customerName || '',
+      customerId: asset.customerId || deliveryChallan?.customerId || rentOutMovement?.customerId || '',
+      contactPerson: deliveryChallan?.contactPerson || rentOutMovement?.customerSnapshot?.contactPerson || '',
+      deliveryChallanId: deliveryChallan ? String(deliveryChallan._id) : '',
+      dcNumber: deliveryChallan?.challanNumber || rentOutMovement?.dcNumber || asset.currentDCNumber || asset.documentNumber || '',
+      opfNo: deliveryChallan?.opfNo || rentOutMovement?.opfNo || asset.currentOPFNo || '',
+      transactionType: deliveryChallan?.transactionType || rentOutMovement?.transactionType || 'Rent',
+      rentStartDate: asset.rentStartDate || rentOutMovement?.rentStartDate || '',
+      rentEndDate: asset.rentEndDate || '',
+      rentalAmount: Number(rentOutMovement?.price ?? challanItem?.unitPrice ?? asset.price) || 0,
+      quantity: 1,
+      uom: challanItem?.uom || '',
+      taxLabel: product?.gst || '',
+    });
+  } catch (error) {
+    console.error('Error fetching returned challan asset details:', error);
+    return res.status(500).json({ error: 'Failed to fetch rental transaction details' });
+  }
+});
+
 router.get('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -372,28 +462,51 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', async (req, res) => {
   let record;
+  const isClosedSubmission = String(req.body?.status || 'Open') === 'Close';
   try {
     const fields = normalizeFields(req.body || {});
     validateFields(fields);
     const items = await normalizeItems(req.body?.items);
     const year = new Date(fields.rcDate).getFullYear();
-    const sequence = await ReturnedChallanSequence.findByIdAndUpdate(
-      `returned-challan-${year}`,
-      { $inc: { value: 1 } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
-    );
-    const rcNumber = `RC-${year}-${String(sequence.value).padStart(6, '0')}`;
-    record = await ReturnedChallan.create({
-      ...fields,
-      items,
-      rcNumber,
-      ...inventoryCreatorFields(req),
-    });
-    await processClosedReturn(record);
+    if (isClosedSubmission) {
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          const sequence = await ReturnedChallanSequence.findByIdAndUpdate(
+            `returned-challan-${year}`,
+            { $inc: { value: 1 } },
+            { new: true, upsert: true, setDefaultsOnInsert: true, session }
+          );
+          const rcNumber = `RC-${year}-${String(sequence.value).padStart(6, '0')}`;
+          [record] = await ReturnedChallan.create([{
+            ...fields,
+            items,
+            rcNumber,
+            ...inventoryCreatorFields(req),
+          }], { session });
+          await processClosedReturn(record, session);
+        });
+      } finally {
+        await session.endSession();
+      }
+    } else {
+      const sequence = await ReturnedChallanSequence.findByIdAndUpdate(
+        `returned-challan-${year}`,
+        { $inc: { value: 1 } },
+        { new: true, upsert: true, setDefaultsOnInsert: true }
+      );
+      const rcNumber = `RC-${year}-${String(sequence.value).padStart(6, '0')}`;
+      record = await ReturnedChallan.create({
+        ...fields,
+        items,
+        rcNumber,
+        ...inventoryCreatorFields(req),
+      });
+    }
     return res.status(201).json(normalizeRecord(record.toObject()));
   } catch (error) {
     console.error('Error creating returned challan:', error);
-    if (record) {
+    if (record && !isClosedSubmission) {
       record.returnError = error.message || 'Return processing failed.';
       try {
         await record.save();
@@ -403,7 +516,7 @@ router.post('/', async (req, res) => {
     }
     return res.status(record ? 409 : 400).json({
       error: error.message || 'Failed to create returned challan',
-      ...(record ? { challan: normalizeRecord(record.toObject()) } : {}),
+      ...(record && !isClosedSubmission ? { challan: normalizeRecord(record.toObject()) } : {}),
     });
   }
 });
@@ -417,6 +530,47 @@ router.put('/:id', async (req, res) => {
     const fields = normalizeFields(req.body || {});
     validateFields(fields);
     const items = await normalizeItems(req.body?.items);
+    if (fields.status === 'Close') {
+      const session = await mongoose.startSession();
+      let updatedRecord = null;
+      let recordNotFound = false;
+      try {
+        await session.withTransaction(async () => {
+          updatedRecord = await ReturnedChallan.findById(req.params.id).session(session);
+          if (!updatedRecord) {
+            recordNotFound = true;
+            return;
+          }
+          if (updatedRecord.returnProcessed) {
+            throw new Error('A processed return challan is a permanent history record and cannot be edited.');
+          }
+          const wasAlreadyClosed = updatedRecord.status === 'Close';
+          const savedItemsBySerial = new Map(
+            updatedRecord.items.map((item) => [item.serialNumber.toLowerCase(), item])
+          );
+          for (const item of items) {
+            const savedItem = savedItemsBySerial.get(item.serialNumber.toLowerCase());
+            if (savedItem) {
+              item.assetId = savedItem.assetId;
+              item.deliveryChallanId = savedItem.deliveryChallanId;
+            }
+          }
+          updatedRecord.set({ ...fields, items });
+          await updatedRecord.save({ session });
+          if (!wasAlreadyClosed || updatedRecord.returnProcessingStarted) {
+            await processClosedReturn(updatedRecord, session);
+          }
+        });
+      } catch (error) {
+        console.error('Error updating returned challan:', error);
+        return res.status(409).json({ error: error.message || 'Unable to process returned challan' });
+      } finally {
+        await session.endSession();
+      }
+      if (recordNotFound) return res.status(404).json({ error: 'Returned challan not found' });
+      return res.json(await resolveInventoryCreatorNames(normalizeRecord(updatedRecord.toObject())));
+    }
+
     record = await ReturnedChallan.findById(req.params.id);
     if (!record) return res.status(404).json({ error: 'Returned challan not found' });
     if (record.returnProcessed) {

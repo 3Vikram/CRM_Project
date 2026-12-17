@@ -474,6 +474,9 @@ export default function ProductsPage() {
         onClose={() => setIsDialogOpen(false)}
         onSaved={async () => {
           setIsDialogOpen(false)
+          if (!editingProduct) {
+            setPaginationModel((model) => ({ ...model, page: 0 }))
+          }
           setRefreshKey((key) => key + 1)
         }}
       />

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, Download, Eye, FilePlus2, Pencil, Printer, RotateCcw, Trash2 } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ArrowLeft, Download, Eye, Pencil, Printer, RotateCcw, Trash2 } from 'lucide-react'
 import { Toast } from '@/components/toast'
 import { downloadExcelReport } from '@/lib/downloadExcelReport'
 import { COMPANY_PROFILE } from '@/lib/companyProfile'
@@ -25,11 +26,13 @@ type CustomerOption = {
 type ReturnedChallanItem = {
   productId: string
   productName: string
+  productModel?: string
   description: string
   hsnSac: string
   quantity: number
   uom: string
   serialNumber: string
+  condition?: string
   assetId?: string | null
   deliveryChallanId?: string | null
   unitPrice: number
@@ -42,6 +45,7 @@ type ReturnedChallan = {
   rcNumber: string
   createdBy: string
   customerName: string
+  customerId?: string
   contactPerson: string
   rcDate: string
   collectingPerson: 'Person' | 'Courier'
@@ -64,12 +68,17 @@ type ItemForm = {
   quantity: string
   uom: string
   serialNumber: string
+  productModel: string
+  condition: string
+  assetId?: string
+  deliveryChallanId?: string
   unitPrice: string
   taxLabel: string
 }
 
 type FormValues = {
   customerName: string
+  customerId: string
   contactPerson: string
   rcDate: string
   collectingPerson: 'Person' | 'Courier'
@@ -83,6 +92,29 @@ type FormValues = {
 const API_URL = import.meta.env.VITE_API_URL || ''
 const SALES_API_URL = '/api'
 const SAVED_CUSTOMER_OPTION = '__saved-customer__'
+
+type ReturnAssetDetails = {
+  assetId: string
+  productId: string
+  productName: string
+  productModel: string
+  description: string
+  hsnSac: string
+  serialNumber: string
+  customerName: string
+  customerId: string
+  contactPerson: string
+  deliveryChallanId: string
+  dcNumber: string
+  opfNo: string
+  transactionType: string
+  rentStartDate: string
+  rentEndDate: string
+  rentalAmount: number
+  quantity: number
+  uom: string
+  taxLabel: string
+}
 
 const makeKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`
 const today = () => {
@@ -98,11 +130,14 @@ const newItem = (): ItemForm => ({
   quantity: '',
   uom: '',
   serialNumber: '',
+  productModel: '',
+  condition: '',
   unitPrice: '',
   taxLabel: '',
 })
 const newForm = (): FormValues => ({
   customerName: '',
+  customerId: '',
   contactPerson: '',
   rcDate: today(),
   collectingPerson: 'Person',
@@ -124,6 +159,8 @@ const inputClass =
   'w-full rounded-xl border border-[#D9D3C7] bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]'
 
 export default function ReturnedChallanPage() {
+  const location = useLocation()
+  const navigate = useNavigate()
   const [records, setRecords] = useState<ReturnedChallan[]>([])
   const [customers, setCustomers] = useState<CustomerOption[]>([])
   const [customerLoadStatus, setCustomerLoadStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
@@ -138,6 +175,9 @@ export default function ReturnedChallanPage() {
   const [form, setForm] = useState<FormValues>(newForm)
   const [selectedCustomerId, setSelectedCustomerId] = useState('')
   const [items, setItems] = useState<ItemForm[]>([newItem()])
+  const [returnAssetDetails, setReturnAssetDetails] = useState<ReturnAssetDetails | null>(null)
+  const [isLoadingReturnAsset, setIsLoadingReturnAsset] = useState(false)
+  const [downloadAfterView, setDownloadAfterView] = useState(false)
   const [dateFilter, setDateFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(0)
@@ -259,6 +299,63 @@ export default function ReturnedChallanPage() {
     if (matchingCustomer) setSelectedCustomerId(matchingCustomer.id)
   }, [customers, form.customerName, mode, selectedCustomerId])
 
+  useEffect(() => {
+    const returnAssetId = (location.state as { returnAssetId?: string } | null)?.returnAssetId
+    if (!returnAssetId) return
+    let cancelled = false
+
+    const loadReturnAsset = async () => {
+      setIsLoadingReturnAsset(true)
+      try {
+        const response = await fetch(`${API_URL}/api/returned-challans/for-asset/${encodeURIComponent(returnAssetId)}`)
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(data.error || 'Unable to load the selected rental')
+        if (cancelled) return
+
+        const details = data as ReturnAssetDetails
+        setReturnAssetDetails(details)
+        setEditingId(null)
+        setSelectedCustomerId('')
+        setForm({
+          ...newForm(),
+          customerName: details.customerName,
+          customerId: details.customerId,
+          contactPerson: details.contactPerson,
+          status: 'Close',
+        })
+        setItems([{
+          key: makeKey(),
+          productId: details.productId,
+          productName: details.productName,
+          productModel: details.productModel,
+          description: details.description,
+          hsnSac: details.hsnSac,
+          quantity: String(details.quantity),
+          uom: details.uom,
+          serialNumber: details.serialNumber,
+          condition: '',
+          assetId: details.assetId,
+          deliveryChallanId: details.deliveryChallanId,
+          unitPrice: String(details.rentalAmount),
+          taxLabel: details.taxLabel,
+        }])
+        setMode('form')
+      } catch (error) {
+        if (!cancelled) notify(error instanceof Error ? error.message : 'Unable to load the selected rental', 'error')
+      } finally {
+        if (!cancelled) {
+          setIsLoadingReturnAsset(false)
+          navigate(location.pathname, { replace: true, state: null })
+        }
+      }
+    }
+
+    void loadReturnAsset()
+    return () => {
+      cancelled = true
+    }
+  }, [location.pathname, location.state, navigate])
+
   const taxOptions = useMemo(
     () => [...new Set(products.map((product) => String(product.gst || '').trim()).filter(Boolean))].sort(),
     [products]
@@ -279,15 +376,8 @@ export default function ReturnedChallanPage() {
     if (page >= pageCount) setPage(Math.max(0, pageCount - 1))
   }, [page, pageCount])
 
-  const beginNew = () => {
-    setEditingId(null)
-    setForm(newForm())
-    setSelectedCustomerId('')
-    setItems([newItem()])
-    setMode('form')
-  }
-
   const resetForm = () => {
+    setReturnAssetDetails(null)
     setForm(newForm())
     setSelectedCustomerId('')
     setItems([newItem()])
@@ -327,6 +417,7 @@ export default function ReturnedChallanPage() {
       setSelectedCustomerId(savedCustomer?.id || '')
       setForm({
         customerName: saved.customerName || '',
+        customerId: saved.customerId || '',
         contactPerson: saved.contactPerson || '',
         rcDate: String(saved.rcDate || '').slice(0, 10),
         collectingPerson: saved.collectingPerson,
@@ -346,6 +437,10 @@ export default function ReturnedChallanPage() {
           quantity: String(item.quantity ?? ''),
           uom: item.uom || '',
           serialNumber: item.serialNumber || '',
+          productModel: item.productModel || '',
+          condition: item.condition || '',
+          assetId: item.assetId || undefined,
+          deliveryChallanId: item.deliveryChallanId || undefined,
           unitPrice: String(item.unitPrice ?? ''),
           taxLabel: item.taxLabel || '',
         }))
@@ -368,6 +463,19 @@ export default function ReturnedChallanPage() {
     }
   }
 
+  const downloadRecord = async (record: ReturnedChallan) => {
+    try {
+      const response = await fetch(`${API_URL}/api/returned-challans/${encodeURIComponent(record.id)}`)
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'Unable to load returned challan')
+      setSelectedRecord(data as ReturnedChallan)
+      setDownloadAfterView(true)
+      setMode('document')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Unable to load returned challan', 'error')
+    }
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!form.customerName.trim()) return notify('Customer Name is required.', 'error')
@@ -381,13 +489,18 @@ export default function ReturnedChallanPage() {
     }
     const payload = {
       ...form,
+      status: returnAssetDetails ? 'Close' : form.status,
       items: items.map((item) => ({
         productId: item.productId,
+        productModel: item.productModel,
         description: item.description,
         hsnSac: item.hsnSac,
         quantity: Number(item.quantity),
         uom: item.uom,
         serialNumber: item.serialNumber,
+        condition: item.condition,
+        assetId: item.assetId,
+        deliveryChallanId: item.deliveryChallanId,
         unitPrice: Number(item.unitPrice),
         taxLabel: item.taxLabel,
       })),
@@ -409,27 +522,16 @@ export default function ReturnedChallanPage() {
       }
       await loadRecords()
       notify(`Returned Challan ${data.rcNumber} saved successfully.`)
+      setPage(0)
+      setDateFilter('')
+      setStatusFilter('')
       setMode('dashboard')
       setEditingId(null)
+      setReturnAssetDetails(null)
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Unable to save returned challan', 'error')
     } finally {
       setIsSaving(false)
-    }
-  }
-
-  const deleteRecord = async (record: ReturnedChallan) => {
-    if (!window.confirm(`Delete Returned Challan ${record.rcNumber}? This action cannot be undone.`)) return
-    try {
-      const response = await fetch(`${API_URL}/api/returned-challans/${encodeURIComponent(record.id)}`, {
-        method: 'DELETE',
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'Unable to delete returned challan')
-      await loadRecords()
-      notify(`Returned Challan ${record.rcNumber} deleted.`)
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Unable to delete returned challan', 'error')
     }
   }
 
@@ -458,15 +560,15 @@ export default function ReturnedChallanPage() {
     }
   }
 
-  const downloadPdf = async () => {
-    if (!documentRef.current || !selectedRecord) return
+  const downloadPdf = async (record = selectedRecord) => {
+    if (!documentRef.current || !record) return
     try {
       setIsDownloading(true)
       const html2pdf = (await import('html2pdf.js')).default
       await html2pdf()
         .set({
           margin: [8, 8, 8, 8],
-          filename: `${selectedRecord.rcNumber}.pdf`,
+          filename: `${record.rcNumber}.pdf`,
           image: { type: 'jpeg', quality: 0.98 },
           html2canvas: { scale: 2, useCORS: true },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
@@ -480,15 +582,18 @@ export default function ReturnedChallanPage() {
     }
   }
 
+  useEffect(() => {
+    if (mode !== 'document' || !selectedRecord || !downloadAfterView) return
+    setDownloadAfterView(false)
+    void downloadPdf(selectedRecord)
+  }, [downloadAfterView, mode, selectedRecord])
+
   const dashboard = (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="mb-2 font-serif text-4xl font-bold text-gray-900">Returned Challan</h1>
+          <h1 className="mb-2 font-serif text-4xl font-bold text-gray-900">RC Register</h1>
         </div>
-        <button type="button" onClick={beginNew} className="inline-flex items-center gap-2 rounded-xl bg-[#06283D] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0B3A53]">
-          <FilePlus2 className="h-4 w-4" /> Generate New
-        </button>
       </div>
 
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E7E3DA] bg-white p-4 shadow-sm">
@@ -509,15 +614,15 @@ export default function ReturnedChallanPage() {
 
       <div className="overflow-hidden rounded-2xl border border-[#E7E3DA] bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="min-w-[1200px] w-full">
+          <table className="min-w-[1600px] w-full">
             <thead><tr className="border-b border-[#0B1F33] bg-[#0B1F33]">
-              {['RC No', 'Created By', 'Customer Name', 'Contact Person', 'Product', 'RC Type', 'RC Date', 'Status', 'Action'].map((heading) => (
+              {['RC No', 'Created By', 'Customer Name', 'Contact Person', 'Product', 'Model', 'Serial Number', 'RC Type', 'RC Date', 'Status', 'Action'].map((heading) => (
                 <th key={heading} className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-white">{heading}</th>
               ))}
             </tr></thead>
             <tbody>
-              {isLoading ? <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-gray-500">Loading returned challans…</td></tr> :
-                visibleRecords.length === 0 ? <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-gray-500">No returned challans found.</td></tr> :
+              {isLoading ? <tr><td colSpan={11} className="px-4 py-10 text-center text-sm text-gray-500">Loading returned challans…</td></tr> :
+                visibleRecords.length === 0 ? <tr><td colSpan={11} className="px-4 py-10 text-center text-sm text-gray-500">No returned challans found.</td></tr> :
                   visibleRecords.map((record) => (
                     <tr key={record.id} className="border-b border-[#F3EFE8] last:border-0 hover:bg-[#FAF8F4]">
                       <td className="px-4 py-3 text-sm font-semibold text-gray-900">{record.rcNumber}</td>
@@ -525,6 +630,8 @@ export default function ReturnedChallanPage() {
                       <td className="px-4 py-3 text-sm text-gray-700">{record.customerName}</td>
                       <td className="px-4 py-3 text-sm text-gray-700">{record.contactPerson || '—'}</td>
                       <td className="max-w-[220px] px-4 py-3 text-sm text-gray-700">{record.items.map((item) => item.productName).join(', ')}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{record.items.map((item) => item.productModel || '—').join(', ')}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{record.items.map((item) => item.serialNumber || '—').join(', ')}</td>
                       <td className="px-4 py-3 text-sm text-gray-700">{record.collectingPerson}</td>
                       <td className="px-4 py-3 text-sm text-gray-700">{dateDisplay(record.rcDate)}</td>
                       <td className="px-4 py-3 text-sm">
@@ -533,9 +640,9 @@ export default function ReturnedChallanPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <button type="button" onClick={() => void openView(record)} title="View" className="rounded-lg border border-[#D9D3C7] p-2 text-gray-700 hover:bg-[#F7F5F0]"><Eye className="h-4 w-4" /></button>
-                          {!record.returnProcessed && <button type="button" onClick={() => void openEdit(record)} title="Edit" className="rounded-lg border border-[#D9D3C7] p-2 text-gray-700 hover:bg-[#F7F5F0]"><Pencil className="h-4 w-4" /></button>}
-                          {record.status !== 'Close' && !record.returnProcessed && <button type="button" onClick={() => void deleteRecord(record)} title="Delete" className="rounded-lg border border-red-200 p-2 text-red-700 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>}
+                          <button type="button" onClick={() => void openView(record)} title="View" className="inline-flex items-center gap-1 rounded-md bg-[#06283D] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0B1F33]"><Eye className="h-3.5 w-3.5" /> View</button>
+                          <button type="button" onClick={() => void openEdit(record)} disabled={record.returnProcessed} title={record.returnProcessed ? 'Processed Return Challans cannot be edited' : 'Edit'} className="inline-flex items-center gap-1 rounded-md border border-[#B8C9D6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#06283D] transition hover:bg-[#EFF6FB] disabled:cursor-not-allowed disabled:opacity-50"><Pencil className="h-3.5 w-3.5" /> Edit</button>
+                          <button type="button" onClick={() => void downloadRecord(record)} title="Download PDF" className="inline-flex items-center gap-1 rounded-md border border-[#B8C9D6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#06283D] transition hover:bg-[#EFF6FB]"><Download className="h-3.5 w-3.5" /> Download</button>
                         </div>
                       </td>
                     </tr>
@@ -568,40 +675,54 @@ export default function ReturnedChallanPage() {
       <section className="rounded-2xl border border-[#E7E3DA] bg-white p-5 shadow-sm sm:p-6">
         <h2 className="mb-5 text-sm font-semibold uppercase tracking-[0.16em] text-gray-600">Main Details</h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <label className="text-sm font-medium text-gray-700">Customer Name <span className="text-red-500">*</span>
-            <select required value={selectedCustomerId || (form.customerName ? SAVED_CUSTOMER_OPTION : '')} onChange={(event) => {
-              if (event.target.value === SAVED_CUSTOMER_OPTION) return
-              const selectedCustomer = customers.find((customer) => customer.id === event.target.value)
-              setSelectedCustomerId(selectedCustomer?.id || '')
-              const contacts = selectedCustomer?.contactPersons || []
-              const defaultContact = contacts.length === 1
-                ? contacts[0]
-                : contacts.includes(selectedCustomer?.primaryContactPerson || '')
-                  ? selectedCustomer?.primaryContactPerson || ''
-                  : ''
-              setForm((current) => ({
-                ...current,
-                customerName: selectedCustomer?.name || '',
-                contactPerson: defaultContact,
-              }))
-            }} className={`${inputClass} mt-2`}>
-              <option value="">Select customer</option>
-              {customerLoadStatus === 'loading' && <option disabled>Loading customers…</option>}
-              {customerLoadStatus === 'error' && <option disabled>{customerLoadError || 'Unable to load customers'}</option>}
-              {customerLoadStatus === 'loaded' && customers.length === 0 && <option disabled>No customers available</option>}
-              {form.customerName && !customers.some((customer) => customer.name === form.customerName || customer.companyName === form.customerName) && (
-                <option value={SAVED_CUSTOMER_OPTION}>{form.customerName}</option>
-              )}
-              {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
-            </select>
-          </label>
-          <label className="text-sm font-medium text-gray-700">Contact Person
-            <select value={form.contactPerson} onChange={(event) => setForm((current) => ({ ...current, contactPerson: event.target.value }))} className={`${inputClass} mt-2`}>
-              <option value="">{selectedCustomer && customerContacts.length === 0 ? 'No contact person available' : 'Select contact person'}</option>
-              {[...new Set([...customerContacts, ...(form.contactPerson ? [form.contactPerson] : [])])].map((contact) => <option key={contact} value={contact}>{contact}</option>)}
-            </select>
-          </label>
-          <label className="text-sm font-medium text-gray-700">RC Date <span className="text-red-500">*</span>
+          {returnAssetDetails ? (
+            <>
+              <label className="text-sm font-medium text-gray-700">Customer Name
+                <input readOnly value={form.customerName} className={`${inputClass} mt-2 bg-gray-50`} />
+              </label>
+              <label className="text-sm font-medium text-gray-700">Customer Contact
+                <input readOnly value={form.contactPerson} className={`${inputClass} mt-2 bg-gray-50`} />
+              </label>
+            </>
+          ) : (
+            <>
+              <label className="text-sm font-medium text-gray-700">Customer Name <span className="text-red-500">*</span>
+                <select required value={selectedCustomerId || (form.customerName ? SAVED_CUSTOMER_OPTION : '')} onChange={(event) => {
+                  if (event.target.value === SAVED_CUSTOMER_OPTION) return
+                  const selectedCustomer = customers.find((customer) => customer.id === event.target.value)
+                  setSelectedCustomerId(selectedCustomer?.id || '')
+                  const contacts = selectedCustomer?.contactPersons || []
+                  const defaultContact = contacts.length === 1
+                    ? contacts[0]
+                    : contacts.includes(selectedCustomer?.primaryContactPerson || '')
+                      ? selectedCustomer?.primaryContactPerson || ''
+                      : ''
+                  setForm((current) => ({
+                    ...current,
+                    customerName: selectedCustomer?.name || '',
+                    customerId: selectedCustomer?.id || '',
+                    contactPerson: defaultContact,
+                  }))
+                }} className={`${inputClass} mt-2`}>
+                  <option value="">Select customer</option>
+                  {customerLoadStatus === 'loading' && <option disabled>Loading customers…</option>}
+                  {customerLoadStatus === 'error' && <option disabled>{customerLoadError || 'Unable to load customers'}</option>}
+                  {customerLoadStatus === 'loaded' && customers.length === 0 && <option disabled>No customers available</option>}
+                  {form.customerName && !customers.some((customer) => customer.name === form.customerName || customer.companyName === form.customerName) && (
+                    <option value={SAVED_CUSTOMER_OPTION}>{form.customerName}</option>
+                  )}
+                  {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+                </select>
+              </label>
+              <label className="text-sm font-medium text-gray-700">Contact Person
+                <select value={form.contactPerson} onChange={(event) => setForm((current) => ({ ...current, contactPerson: event.target.value }))} className={`${inputClass} mt-2`}>
+                  <option value="">{selectedCustomer && customerContacts.length === 0 ? 'No contact person available' : 'Select contact person'}</option>
+                  {[...new Set([...customerContacts, ...(form.contactPerson ? [form.contactPerson] : [])])].map((contact) => <option key={contact} value={contact}>{contact}</option>)}
+                </select>
+              </label>
+            </>
+          )}
+          <label className="text-sm font-medium text-gray-700">{returnAssetDetails ? 'Actual Return Date' : 'RC Date'} <span className="text-red-500">*</span>
             <input required type="date" value={form.rcDate} onChange={(event) => setForm((current) => ({ ...current, rcDate: event.target.value }))} className={`${inputClass} mt-2`} />
           </label>
           <label className="text-sm font-medium text-gray-700">Collecting Person <span className="text-red-500">*</span>
@@ -612,19 +733,58 @@ export default function ReturnedChallanPage() {
           <label className="text-sm font-medium text-gray-700">{form.collectingPerson} <span className="text-red-500">*</span>
             <input required value={form.collectingName} onChange={(event) => setForm((current) => ({ ...current, collectingName: event.target.value }))} placeholder={form.collectingPerson === 'Person' ? 'Enter Person Name' : 'Enter Courier Name'} className={`${inputClass} mt-2`} />
           </label>
-          <label className="text-sm font-medium text-gray-700">Status
+          {!returnAssetDetails && <label className="text-sm font-medium text-gray-700">Status
             <select value={form.status} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value as FormValues['status'] }))} className={`${inputClass} mt-2`}>
               <option value="Open">Open</option><option value="Close">Close</option>
             </select>
-          </label>
+          </label>}
         </div>
+        {returnAssetDetails && (
+          <dl className="mt-5 grid gap-3 rounded-xl border border-[#DDE4EA] bg-[#F7FAFC] p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {[
+              ['Original DC Number', returnAssetDetails.dcNumber],
+              ['OPF Number', returnAssetDetails.opfNo],
+              ['Original Transaction', returnAssetDetails.transactionType],
+              ['Rental Start Date', returnAssetDetails.rentStartDate],
+              ['Rental End Date', returnAssetDetails.rentEndDate],
+              ['Rental Amount', returnAssetDetails.rentalAmount ? String(returnAssetDetails.rentalAmount) : '—'],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</dt>
+                <dd className="mt-1 text-sm font-medium text-gray-800">{value || '—'}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </section>
 
       <section className="rounded-2xl border border-[#E7E3DA] bg-white p-5 shadow-sm sm:p-6">
         <div className="mb-5 flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-gray-600">Product Details</h2>
-          <button type="button" onClick={() => setItems((current) => [...current, newItem()])} aria-label="Add product row" className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-green-600 text-xl font-bold text-white shadow-sm hover:bg-green-700">+</button>
+          {!returnAssetDetails && <button type="button" onClick={() => setItems((current) => [...current, newItem()])} aria-label="Add product row" className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-green-600 text-xl font-bold text-white shadow-sm hover:bg-green-700">+</button>}
         </div>
+        {returnAssetDetails ? (
+          <div className="rounded-xl border border-[#EEE9E2] bg-[#F9F7F3] p-4">
+            <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {[
+                ['Product Name', returnAssetDetails.productName],
+                ['Product Model', returnAssetDetails.productModel],
+                ['Serial Number', returnAssetDetails.serialNumber],
+                ['Product Description', returnAssetDetails.description],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</dt>
+                  <dd className="mt-1 text-sm font-medium text-gray-800">{value || '—'}</dd>
+                </div>
+              ))}
+            </dl>
+            <label className="mt-4 block text-sm font-medium text-gray-700">Returned Asset Condition
+              <textarea rows={2} value={items[0]?.condition || ''} onChange={(event) => {
+                if (items[0]) updateItem(items[0].key, 'condition', event.target.value)
+              }} placeholder="Describe the condition of the returned asset" className={`${inputClass} mt-2`} />
+            </label>
+          </div>
+        ) : (
         <div className="space-y-4">
           {items.map((item, index) => {
             const availableTaxes = [...new Set([...taxOptions, ...(item.taxLabel ? [item.taxLabel] : [])])]
@@ -662,6 +822,7 @@ export default function ReturnedChallanPage() {
             )
           })}
         </div>
+        )}
       </section>
 
       <section className="rounded-2xl border border-[#E7E3DA] bg-white p-5 shadow-sm sm:p-6">
@@ -674,14 +835,14 @@ export default function ReturnedChallanPage() {
             <input value={form.purpose} onChange={(event) => setForm((current) => ({ ...current, purpose: event.target.value }))} className={`${inputClass} mt-2`} />
           </label>
           <label className="text-sm font-medium text-gray-700">Remarks
-            <input value={form.remarks} onChange={(event) => setForm((current) => ({ ...current, remarks: event.target.value }))} className={`${inputClass} mt-2`} />
+            <textarea rows={2} value={form.remarks} onChange={(event) => setForm((current) => ({ ...current, remarks: event.target.value }))} className={`${inputClass} mt-2`} />
           </label>
         </div>
       </section>
 
       <div className="flex flex-wrap justify-end gap-3">
-        <button type="button" onClick={resetForm} className="inline-flex items-center gap-2 rounded-xl border border-[#D9D3C7] bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[#F7F5F0]"><RotateCcw className="h-4 w-4" /> Reset</button>
-        <button disabled={isSaving} type="submit" className="inline-flex items-center gap-2 rounded-xl bg-[#06283D] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0B3A53] disabled:opacity-60">{isSaving ? 'Saving…' : 'Submit'}</button>
+        {!returnAssetDetails && <button type="button" onClick={resetForm} className="inline-flex items-center gap-2 rounded-xl border border-[#D9D3C7] bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[#F7F5F0]"><RotateCcw className="h-4 w-4" /> Reset</button>}
+        <button disabled={isSaving || isLoadingReturnAsset} type="submit" className="inline-flex items-center gap-2 rounded-xl bg-[#06283D] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0B3A53] disabled:opacity-60">{isSaving ? 'Saving…' : returnAssetDetails ? 'Submit Return Challan' : 'Submit'}</button>
       </div>
     </form>
   )
@@ -812,10 +973,10 @@ export default function ReturnedChallanPage() {
           </div>
         </section>
         <table className="rc-items">
-          <thead><tr>{['Sl. No.', 'Product', 'Description', 'Qty', 'Serial No.'].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
+          <thead><tr>{['Sl. No.', 'Product', 'Model', 'Description', 'Qty', 'Serial No.', 'Condition'].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
           <tbody>{selectedRecord.items.map((item, index) => <tr key={`${item.productId}-${index}`}>
-            <td>{index + 1}</td><td>{item.productName}</td><td>{item.description || '—'}</td>
-            <td>{item.quantity}</td><td>{item.serialNumber || '—'}</td>
+            <td>{index + 1}</td><td>{item.productName}</td><td>{item.productModel || '—'}</td><td>{item.description || '—'}</td>
+            <td>{item.quantity}</td><td>{item.serialNumber || '—'}</td><td>{item.condition || '—'}</td>
           </tr>)}</tbody>
         </table>
         <section className="rc-terms">

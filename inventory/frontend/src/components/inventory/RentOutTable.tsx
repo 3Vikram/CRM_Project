@@ -4,7 +4,7 @@ import React, { forwardRef, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton, MenuItem, Select, Snackbar, Typography } from '@mui/material'
 import { DataGrid, GridFooterContainer, GridPagination, type GridColDef } from '@mui/x-data-grid'
-import { Delete, Edit } from '@mui/icons-material'
+import { Add, Delete, Edit } from '@mui/icons-material'
 import type { Asset } from '@/hooks/useAssets'
 import type { RentOutRow } from '@/components/inventory/rentOutTypes'
 import type { ChipProps } from '@mui/material'
@@ -371,6 +371,22 @@ export function RentOutTable({ assets, customerNameFilter, productModelFilter, c
       minWidth: 110,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', flexDirection: 'row', gap: 1, alignItems: 'center' }}>
+          {status === 'rented' && (
+            <IconButton
+              size="small"
+              color="success"
+              onClick={(event) => {
+                event.stopPropagation()
+                navigate('/inventory/dc-register/rc-register', {
+                  state: { returnAssetId: (params.row.originalAsset as Asset).id },
+                })
+              }}
+              aria-label="create return challan"
+              title="Create Return Challan"
+            >
+              <Add fontSize="small" />
+            </IconButton>
+          )}
           <IconButton size="small" onClick={() => handleOpenDialog(params.row.originalAsset as Asset)} aria-label="edit rent out record">
             <Edit fontSize="small" />
           </IconButton>
