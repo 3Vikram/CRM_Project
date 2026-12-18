@@ -29,6 +29,7 @@ export interface LeadRecord {
   priority?: string;
   leadStatus?: string;
   assignedTo?: string;
+  assignedToId?: string;
   createdBy?: string;
   createdDate?: string;
   followUpDate?: string;
@@ -42,6 +43,7 @@ export interface LeadRecord {
   isScrapped?: boolean;
   reason?: string;
   products?: Array<{
+    inventoryProductId?: string;
     productName?: string;
     productDescription?: string;
     hsnSac?: string;
@@ -49,6 +51,9 @@ export interface LeadRecord {
     expectedVendorPrice?: string | number;
     unitPrice?: string | number;
     tax?: string;
+    optionGroup?: 'primary' | 'alternative';
+    orOption?: 'Yes' | 'No';
+    lineItems?: { fileName?: string; filePath?: string } | string;
   }>;
   quotationDetails?: {
     subject?: string;
@@ -82,6 +87,11 @@ export interface LeadListResponse {
     limit: number;
     totalPages: number;
   };
+}
+
+export function isLeadAssigned(value: unknown): boolean {
+  const assignedTo = String(value || '').trim();
+  return Boolean(assignedTo && !/^(unassigned|none|select|n\/a|-)$/i.test(assignedTo));
 }
 
 export async function fetchLeads(params: { page?: number; limit?: number; search?: string; status?: string; priority?: string; source?: string; assignedTo?: string; campaign?: string; quotationType?: 'rent' | 'sold'; sortBy?: string; sortOrder?: 'asc' | 'desc' } = {}) {

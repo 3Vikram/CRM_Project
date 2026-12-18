@@ -93,6 +93,19 @@ const enrichOPFFinancials = (opf = {}) => ({
   ...calculateDerivedFinancials(opf),
 });
 
+const normalizeOPFProducts = (payload) => {
+  if (!Array.isArray(payload.products) || payload.products.length === 0) return payload;
+
+  payload.products = payload.products.map((product) => ({
+    ...product,
+    quantity: normalizeNumber(product.quantity),
+    unitPrice: normalizeNumber(product.unitPrice),
+    vendorPrice: normalizeNumber(product.vendorPrice),
+  }));
+  Object.assign(payload, payload.products[0]);
+  return payload;
+};
+
 exports.getOPFs = async (req, res) => {
   try {
     const {
@@ -285,6 +298,7 @@ exports.getOPFById = async (req, res) => {
 exports.createOPF = async (req, res) => {
   try {
     const payload = parsePayload(req.body);
+    normalizeOPFProducts(payload);
     
     // Handle multiple file uploads
     if (req.files) {
@@ -365,6 +379,7 @@ exports.createOPF = async (req, res) => {
 exports.updateOPF = async (req, res) => {
   try {
     const payload = parsePayload(req.body);
+    normalizeOPFProducts(payload);
     const existingOPF = await OPF.findOne({ $and: [{ _id: req.params.id }, ownerScope(req)] }).lean();
     if (!existingOPF) {
       return res.status(404).json({ success: false, message: 'OPF not found' });
@@ -466,6 +481,8 @@ exports.deleteOPF = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+exports._normalizeOPFProducts = normalizeOPFProducts;
 
 exports.sendOPFPdf = async (req, res) => {
   try {

@@ -27,6 +27,7 @@ export interface OPFRecord {
   partNo?: string;
   startDate?: string;
   endDate?: string;
+  products?: OPFProductRecord[];
   
   // Service/Purchase/End User Details
   serviceName?: string;
@@ -78,6 +79,20 @@ export interface OPFRecord {
     mimeType?: string;
     uploadDate?: string;
   }>;
+}
+
+export interface OPFProductRecord {
+  supplierName?: string;
+  supplierContactPerson?: string;
+  product?: string;
+  description?: string;
+  quantity?: number | string;
+  unitPrice?: number | string;
+  vendorPrice?: number | string;
+  tax?: string;
+  partNo?: string;
+  startDate?: string;
+  endDate?: string;
 }
 
 export interface OPFListResponse {

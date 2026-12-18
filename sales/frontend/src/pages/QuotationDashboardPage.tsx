@@ -16,6 +16,7 @@ import {
 import { Toast } from '@/components/toast'
 import { deleteLead, fetchLeads, type LeadRecord } from '@/lib/leadApi'
 import { PermissionGate } from '@/components/PermissionGate'
+import { groupQuotationProducts } from '@/lib/quotationProductGroups'
 
 const entriesOptions = [10, 25, 50, 100]
 
@@ -36,7 +37,8 @@ const getProductNames = (products?: any[]) => {
 
 const calculateGrandTotal = (products?: any[]) => {
   if (!products || !Array.isArray(products) || products.length === 0) return '-'
-  const total = products.reduce((sum, p) => {
+  const firstProductGroup = groupQuotationProducts(products)[0] || []
+  const total = firstProductGroup.reduce((sum, p) => {
     const quantity = Number(p.quantity) || 0
     const unitPrice = Number(p.unitPrice) || 0
     return sum + quantity * unitPrice

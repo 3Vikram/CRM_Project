@@ -10,6 +10,7 @@ import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { fetchEmployees, type EmployeeRecord } from '@/sales/lib/employeeApi'
 import { getStoredAuth } from '@/sales/lib/auth'
 import { Toast } from '@/sales/components/toast'
+import { groupQuotationProducts } from '@/sales/lib/quotationProductGroups'
 
 const safeNumber = (value: unknown): number => {
   if (value === null || value === undefined || value === '') return 0
@@ -286,6 +287,9 @@ export default function QuotationViewPage() {
   }
 
   const products = quotation.products || []
+  const productGroups = groupQuotationProducts(products)
+  const groupsToRender: Array<typeof products> = productGroups.length > 0 ? productGroups : [[]]
+  const firstProductGroup = productGroups[0] || []
   const referenceNo = quotation.quotationId || '—'
   const subject = quotation.quotationDetails?.subject || '—'
 
@@ -457,81 +461,88 @@ export default function QuotationViewPage() {
       grandTotal: subtotalTotal + totalCGST + totalSGST,
     }
   }
-  const totals = calculateTotals(products)
+  const totals = calculateTotals(firstProductGroup)
   const totalInWords = `${numberToIndianWords(Math.round(totals.grandTotal))} rupee Only.`
+  const renderProductRows = (items: typeof products) => items.map((product, index) => {
+    const subtotal = getProductSubtotal(product)
+    const taxPercent = parseTaxPercent(product.tax)
+    const taxBreakdown = getTaxBreakdown(product.tax)
+    const cgst = (subtotal * taxBreakdown.leftRate) / 100
+    const sgst = (subtotal * taxBreakdown.rightRate) / 100
+    const total = subtotal + cgst + sgst
+
+    return (
+      <tr key={`${product.productName || 'product'}-${index}`}>
+        <td>{index + 1}</td>
+        <td>{product.productName || '—'}</td>
+        <td className="quotation-description-cell">{product.productDescription || '—'}</td>
+        <td>{safeNumber(product.quantity)}</td>
+        <td>{formatAmount(product.unitPrice)}</td>
+        <td>{formatAmount(subtotal)}</td>
+        <td>
+          <div className="quotation-tax-line">CGST {taxPercent ? `${taxPercent / 2}%` : ''}</div>
+          <div className="quotation-tax-line quotation-tax-separator">-----------</div>
+          <div className="quotation-tax-line">{formatAmount(cgst)}</div>
+        </td>
+        <td>
+          <div className="quotation-tax-line">SGST {taxPercent ? `${taxPercent / 2}%` : ''}</div>
+          <div className="quotation-tax-line quotation-tax-separator">-----------</div>
+          <div className="quotation-tax-line">{formatAmount(sgst)}</div>
+        </td>
+        <td>{formatAmount(total)}</td>
+      </tr>
+    )
+  })
   const renderProductTable = () => (
     <div className="quotation-products-table">
-      <table className="q-table">
-        <colgroup>
-          <col style={{ width: '4.5%' }} />
-          <col style={{ width: '15%' }} />
-          <col style={{ width: '23.5%' }} />
-          <col style={{ width: '6%' }} />
-          <col style={{ width: '10%' }} />
-          <col style={{ width: '11%' }} />
-          <col style={{ width: '8.5%' }} />
-          <col style={{ width: '8.5%' }} />
-          <col style={{ width: '13%' }} />
-        </colgroup>
-        <thead>
-          <tr>
-            <th rowSpan={2}>Sl. No.</th>
-            <th rowSpan={2}>Product</th>
-            <th rowSpan={2}>Description</th>
-            <th rowSpan={2}>Qty</th>
-            <th rowSpan={2}>Unit Price(INR)</th>
-            <th rowSpan={2}>Sub Total(INR)</th>
-            <th colSpan={2}>GST (INR)</th>
-            <th rowSpan={2}>Total Price(INR)</th>
-          </tr>
-          <tr><th>CGST</th><th>SGST</th></tr>
-        </thead>
-        <tbody>
-          {products.length > 0 ? (
-            products.map((product, index) => {
-              const subtotal = getProductSubtotal(product)
-              const taxPercent = parseTaxPercent(product.tax)
-              const taxBreakdown = getTaxBreakdown(product.tax)
-              const cgst = (subtotal * taxBreakdown.leftRate) / 100
-              const sgst = (subtotal * taxBreakdown.rightRate) / 100
-              const total = subtotal + cgst + sgst
-
-              return (
-                <tr key={`${product.productName || 'product'}-${index}`}>
-                  <td>{index + 1}</td>
-                  <td>{product.productName || '—'}</td>
-                  <td className="quotation-description-cell">{product.productDescription || '—'}</td>
-                  <td>{safeNumber(product.quantity)}</td>
-                  <td>{formatAmount(product.unitPrice)}</td>
-                  <td>{formatAmount(subtotal)}</td>
-                  <td>
-                    <div className="quotation-tax-line">CGST {taxPercent ? `${taxPercent / 2}%` : ''}</div>
-                    <div className="quotation-tax-line quotation-tax-separator">-----------</div>
-                    <div className="quotation-tax-line">{formatAmount(cgst)}</div>
-                  </td>
-                  <td>
-                    <div className="quotation-tax-line">SGST {taxPercent ? `${taxPercent / 2}%` : ''}</div>
-                    <div className="quotation-tax-line quotation-tax-separator">-----------</div>
-                    <div className="quotation-tax-line">{formatAmount(sgst)}</div>
-                  </td>
-                  <td>{formatAmount(total)}</td>
+      {groupsToRender.map((group, groupIndex) => {
+        const groupTotals = calculateTotals(group)
+        return (
+          <div key={`product-group-${groupIndex}`}>
+            {groupIndex > 0 && <div className="quotation-or-divider">OR</div>}
+            <table className="q-table">
+              <colgroup>
+                <col style={{ width: '4.5%' }} />
+                <col style={{ width: '15%' }} />
+                <col style={{ width: '23.5%' }} />
+                <col style={{ width: '6%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '11%' }} />
+                <col style={{ width: '8.5%' }} />
+                <col style={{ width: '8.5%' }} />
+                <col style={{ width: '13%' }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th rowSpan={2}>Sl. No.</th>
+                  <th rowSpan={2}>Product</th>
+                  <th rowSpan={2}>Description</th>
+                  <th rowSpan={2}>Qty</th>
+                  <th rowSpan={2}>Unit Price(INR)</th>
+                  <th rowSpan={2}>Sub Total(INR)</th>
+                  <th colSpan={2}>GST (INR)</th>
+                  <th rowSpan={2}>Total Price(INR)</th>
                 </tr>
-              )
-            })
-          ) : (
-            <tr><td colSpan={9}>No products added.</td></tr>
-          )}
-          <tr className="quotation-grand-total">
-            <td></td>
-            <td></td>
-            <td></td>
-            <td colSpan={2}>Grand Total</td>
-            <td>{formatAmount(totals.subtotalTotal)}</td>
-            <td colSpan={2}>{formatAmount(totals.totalCGST + totals.totalSGST)}</td>
-            <td>{formatAmount(totals.grandTotal)}</td>
-          </tr>
-        </tbody>
-      </table>
+                <tr><th>CGST</th><th>SGST</th></tr>
+              </thead>
+              <tbody>
+                {group.length > 0
+                  ? renderProductRows(group)
+                  : <tr><td colSpan={9}>No products added.</td></tr>}
+                <tr className="quotation-grand-total">
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                  <td colSpan={2}>Grand Total</td>
+                  <td>{formatAmount(groupTotals.subtotalTotal)}</td>
+                  <td colSpan={2}>{formatAmount(groupTotals.totalCGST + groupTotals.totalSGST)}</td>
+                  <td>{formatAmount(groupTotals.grandTotal)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )
+      })}
     </div>
   )
   const companyLogoUrl = resolveImageUrl(companyProfile?.companyLogo?.filePath)
@@ -545,14 +556,12 @@ export default function QuotationViewPage() {
   const rawValidityValue = String(quotation.quotationDetails?.validity || '4').trim()
   const validityValue = /\bdays?\b/i.test(rawValidityValue) ? rawValidityValue : `${rawValidityValue} days`
   const paymentValue = quotation.quotationDetails?.payment?.trim() || 'As per MSA.'
-  const customerAddressLines = uniqueTextLines([
-    customer?.billToAddress?.addressLine1,
-    customer?.billToAddress?.area,
-    [customer?.billToAddress?.city, customer?.billToAddress?.state, customer?.billToAddress?.pincode]
-      .filter(Boolean)
-      .join(', '),
-    customer?.billToAddress?.country,
-  ])
+  const recipientContactName = quotation.contactPerson || customer?.contacts?.[0]?.name || '—'
+  const recipientCompanyName = quotation.companyName || customer?.companyName || customer?.customerName || '—'
+  const customerPlace = uniqueTextLines([
+    customer?.billToAddress?.state || customer?.shipToAddress?.state || customer?.state,
+    customer?.billToAddress?.city || customer?.shipToAddress?.city,
+  ]).join(', ')
   const registeredAddressLines = uniqueTextLines(
     (companyProfile?.registeredAddress || companyProfile?.address || '')
       .split(/\r?\n/)
@@ -662,16 +671,6 @@ export default function QuotationViewPage() {
         }
         .quotation-recipient {
           margin-top: 5px;
-        }
-        .quotation-subject {
-          margin-top: 15px;
-          font-weight: bold !important;
-        }
-        .quotation-view-shell .quotation-frame .quotation-subject {
-          font-weight: bold !important;
-        }
-        .quotation-view-shell .quotation-frame .quotation-subject * {
-          font-weight: bold !important;
         }
         .quotation-introduction {
           margin-top: 6px;
@@ -940,10 +939,6 @@ export default function QuotationViewPage() {
         .quotation-recipient {
           margin-top: 6px;
         }
-        .quotation-subject {
-          margin-top: 10px;
-          font-weight: bold !important;
-        }
         .quotation-introduction {
           margin-top: 8px;
         }
@@ -951,6 +946,13 @@ export default function QuotationViewPage() {
           width: 100%;
           margin: 16px 0 0;
           overflow: visible;
+        }
+        .quotation-or-divider {
+          margin: 12px 0;
+          text-align: center;
+          font-weight: bold;
+          break-inside: avoid;
+          page-break-inside: avoid;
         }
         .q-table {
           width: 100%;
@@ -1095,14 +1097,9 @@ export default function QuotationViewPage() {
 
             <div className="quotation-section quotation-recipient">
               <div>To,</div>
-              <div>{quotation.contactPerson || customer?.customerName || '—'}</div>
-              <div>{quotation.companyName || customer?.companyName || '—'}</div>
-              {customerAddressLines.map((addressLine, index) => (
-                <div key={`${addressLine}-${index}`}>{addressLine}</div>
-              ))}
+              <div>{recipientContactName}</div>
+              <div>{recipientCompanyName}{customerPlace ? ` - ${customerPlace}` : ''}</div>
             </div>
-
-            <div className="quotation-section quotation-subject">Subject : {subject === '—' ? 'Quote for Accessories' : subject}</div>
 
             <div className="quotation-section quotation-introduction">
               <div>Dear Sir/Madam,</div>
