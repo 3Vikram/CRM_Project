@@ -4,7 +4,15 @@ import { Alert, Box, Button, Chip, CircularProgress, Divider, Paper, Table, Tabl
 import { ArrowBack } from '@mui/icons-material'
 import { formatCurrency } from '@/lib/utils'
 import { getAssetSerialHistory, type AssetSerialHistoryResponse } from '@/hooks/useAssets'
-import { calculateProfit, type ProfitSummary } from '@/lib/profitSummary'
+import {
+  calculateInterestAmount,
+  calculateInterestRate,
+  calculateTaxBenefit,
+  calculateTotalRentalMonths,
+  calculateTotalRentalRevenue,
+  type DepreciationEntry,
+  type ProfitSummary,
+} from '@/lib/profitSummary'
 
 const formatDate = (value?: string | null) => {
   if (!value) return '—'
@@ -18,6 +26,55 @@ const display = (value?: string | number | null) =>
   value === null || value === undefined || String(value).trim() === '' ? '—' : String(value)
 
 const roundAmount = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
+
+const calculateSerialHistoryDepreciation = (
+  data: AssetSerialHistoryResponse,
+  asOf = new Date(),
+): DepreciationEntry[] => {
+  const price = Number(data.asset.purchasePrice || 0)
+  const invoiceDate = data.asset.purchaseDate ? new Date(data.asset.purchaseDate) : null
+  if (!invoiceDate || Number.isNaN(invoiceDate.getTime()) || !Number.isFinite(price) || price <= 0) return []
+
+  const status = data.asset.status.trim().toLowerCase().replace(/[\s_-]/g, '')
+  const isSoldOut = status === 'sold' || status === 'soldout'
+  const saleDate = data.finalSale?.saleDate ? new Date(data.finalSale.saleDate) : null
+  const saleFinancialYearStart = saleDate && !Number.isNaN(saleDate.getTime()) && saleDate <= asOf
+    ? (saleDate.getMonth() >= 3 ? saleDate.getFullYear() : saleDate.getFullYear() - 1)
+    : null
+  const initialFinancialYear = invoiceDate.getMonth() >= 3
+    ? invoiceDate.getFullYear()
+    : invoiceDate.getFullYear() - 1
+  const getFinancialYearLabel = (yearStart: number) => `${yearStart}-${String(yearStart + 1).slice(-2)}`
+  const entries: DepreciationEntry[] = []
+  const initialRate = invoiceDate.getMonth() >= 3 && invoiceDate.getMonth() <= 8 ? 0.4 : 0.2
+  const initialDepreciation = roundAmount(price * initialRate)
+  let remainingValue = roundAmount(price - initialDepreciation)
+
+  const initialValueIsDepreciable = !isSoldOut
+    && (saleFinancialYearStart === null || initialFinancialYear < saleFinancialYearStart)
+  entries.push({
+    year: getFinancialYearLabel(initialFinancialYear),
+    value: initialValueIsDepreciable ? initialDepreciation : 0,
+    taxBenefit: initialValueIsDepreciable ? roundAmount(initialDepreciation * 0.25) : 0,
+  })
+
+  for (let year = invoiceDate.getFullYear(); year <= asOf.getFullYear(); year += 1) {
+    const aprilFirst = new Date(year, 3, 1)
+    if (aprilFirst <= invoiceDate || aprilFirst > asOf) continue
+
+    const yearIsDepreciable = !isSoldOut
+      && (saleFinancialYearStart === null || year < saleFinancialYearStart)
+    const value = yearIsDepreciable ? roundAmount(remainingValue * 0.4) : 0
+    if (yearIsDepreciable) remainingValue = roundAmount(remainingValue - value)
+    entries.push({
+      year: getFinancialYearLabel(year),
+      value,
+      taxBenefit: roundAmount(value * 0.25),
+    })
+  }
+
+  return entries
+}
 
 export default function SerialHistoryPage() {
   const { serialNumber = '' } = useParams()
@@ -66,7 +123,30 @@ export default function SerialHistoryPage() {
     [historyData]
   )
 
-  const profitSummary = useMemo(() => historyData ? calculateProfit(historyData) : null, [historyData])
+  const profitSummary = useMemo<ProfitSummary | null>(() => {
+    if (!historyData) return null
+
+    const price = Number(historyData.asset.purchasePrice || 0)
+    const totalRentalMonths = calculateTotalRentalMonths(historyData)
+    const totalRentalRevenue = calculateTotalRentalRevenue(historyData)
+    const interestRate = calculateInterestRate(totalRentalMonths)
+    const interestAmount = calculateInterestAmount(price, totalRentalMonths)
+    const depreciation = calculateSerialHistoryDepreciation(historyData)
+    const totalTaxBenefit = calculateTaxBenefit(depreciation)
+    const soldValue = Number(historyData.finalSale?.saleAmount || 0)
+
+    return {
+      price,
+      totalRentalRevenue,
+      totalRentalMonths,
+      interestRate,
+      interestAmount,
+      depreciation,
+      totalTaxBenefit,
+      soldValue,
+      profit: roundAmount(totalRentalRevenue + totalTaxBenefit + soldValue - price - interestAmount),
+    }
+  }, [historyData])
   const depreciationRows = useMemo(() => {
     if (!profitSummary) return []
     let openingBookValue = profitSummary.price

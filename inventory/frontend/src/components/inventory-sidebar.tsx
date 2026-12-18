@@ -6,7 +6,6 @@ import {
   BoxesIcon,
   ChevronDown,
   Home,
-  Truck,
   RotateCcw,
   Mail,
   Calculator,
@@ -27,7 +26,13 @@ export function InventorySidebar() {
     )
   }
 
-  const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/')
+  const isActive = (href: string) => {
+    if (href === '/inventory/dc-register') {
+      return pathname === href || pathname === '/inventory/delivery-challan'
+    }
+    if (href === '/inventory/dc-register/rc-register') return pathname === href
+    return pathname === href || pathname.startsWith(href + '/')
+  }
 
   const sections = [
     {
@@ -39,7 +44,6 @@ export function InventorySidebar() {
         { href: '/inventory/out-stock', label: 'Out Stock', icon: Package },
         { href: '/inventory/returned-assets', label: 'Returned', icon: RotateCcw },
         { href: '/inventory/products', label: 'Products', icon: Inventory2Outlined },
-        { href: '/inventory/returned-challan', label: 'Returned Challan', icon: FileCheck2 },
       ],
     },
     {
@@ -49,6 +53,7 @@ export function InventorySidebar() {
         { href: '/inventory/depreciation-history', label: 'Depreciation History', icon: Calculator },
         { href: '/inventory/accessories', label: 'Accessories', icon: Package },
         { href: '/inventory/dc-register', label: 'DC Register', icon: FileCheck2 },
+        { href: '/inventory/dc-register/rc-register', label: 'RC Register', icon: RotateCcw },
       ],
     },
   ]

@@ -31,7 +31,7 @@ const normalizeStatus = (value: string | null | undefined) => {
   if (!raw) return 'unknown'
   if (['available', 'in_stock', 'instock', 'outwarding', 'outward'].includes(raw)) return 'available'
   if (['rented', 'rent-out', 'rentout', 'rent_out', 'rent out'].includes(raw)) return 'rented'
-  if (['sold', 'sold_out', 'soldout'].includes(raw)) return 'sold'
+  if (['sold', 'sold_out', 'sold out', 'soldout'].includes(raw)) return 'sold'
   if (['returned', 'return'].includes(raw)) return 'returned'
   if (['damaged', 'lost'].includes(raw)) return 'damaged'
   return raw
@@ -81,6 +81,8 @@ const getYearlyDepreciationValues = (asset: Asset, currentYear: number) => {
   const firstFinancialYearStart = getFinancialYearStart(purchaseDate)
   const years: string[] = []
   const valuesByYear: Record<string, number> = {}
+  const isAprilToSeptemberPurchase = purchaseDate.getMonth() >= 3 && purchaseDate.getMonth() <= 8
+  const isSold = normalizeStatus(asset.status) === 'sold'
 
   let previousValue = price
 
@@ -89,12 +91,12 @@ const getYearlyDepreciationValues = (asset: Asset, currentYear: number) => {
     years.push(financialYear)
 
     if (fyStartYear === firstFinancialYearStart) {
-      previousValue = price * 0.4
+      previousValue = price * (isAprilToSeptemberPurchase ? 0.6 : 0.8)
     } else {
       previousValue = previousValue * 0.6
     }
 
-    valuesByYear[financialYear] = roundAmount(previousValue)
+    valuesByYear[financialYear] = isSold ? 0 : roundAmount(previousValue)
   }
 
   return { years, valuesByYear }

@@ -144,7 +144,7 @@ router.get('/', async (req, res) => {
 
       const [products, total] = await Promise.all([
         Product.find(filters)
-          .sort({ productName: 1, createdAt: -1 })
+          .sort({ createdAt: -1, _id: -1 })
           .skip(pagination.page * pagination.pageSize)
           .limit(pagination.pageSize),
         Product.countDocuments(filters),
@@ -158,7 +158,7 @@ router.get('/', async (req, res) => {
       });
     }
 
-    const products = await Product.find(filters).sort({ productName: 1, createdAt: -1 });
+    const products = await Product.find(filters).sort({ createdAt: -1, _id: -1 });
     res.json(products.map(normalizeProduct));
   } catch (error) {
     console.error('Error fetching products:', error);

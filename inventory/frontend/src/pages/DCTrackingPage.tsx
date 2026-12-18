@@ -668,12 +668,6 @@ export default function DCTrackingPage() {
     setOpfContactPersonLocked(false)
   }
 
-  const openGenerateForm = () => {
-    requestId.current = ''
-    resetForm()
-    setShowForm(true)
-  }
-
   const openPdf = async (row: DashboardRow) => {
     if (!row.pdfUrl) {
       void openPreview(row, true)
@@ -1039,14 +1033,6 @@ export default function DCTrackingPage() {
         <div>
           <h1 className="text-4xl font-serif font-bold text-gray-900 mb-2">DC Register</h1>
         </div>
-        <button
-          type="button"
-          onClick={openGenerateForm}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#06283D] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0B3A53]"
-        >
-          <Plus className="h-4 w-4" />
-          New DC
-        </button>
       </div>
 
       <div className="grid grid-cols-1 items-end gap-3 rounded-2xl border border-[#E7E3DA] bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
@@ -1145,7 +1131,14 @@ export default function DCTrackingPage() {
                           className="inline-flex items-center gap-1 rounded-md bg-[#06283D] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0B1F33]"
                         >
                           <Eye className="h-3.5 w-3.5" />
-                          View DC
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(row)}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#B8C9D6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#06283D] transition hover:bg-[#EFF6FB]"
+                        >
+                          Edit
                         </button>
                         <button
                           type="button"
@@ -1153,7 +1146,7 @@ export default function DCTrackingPage() {
                           className="inline-flex items-center gap-1 rounded-md border border-[#B8C9D6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#06283D] transition hover:bg-[#EFF6FB]"
                         >
                           <Download className="h-3.5 w-3.5" />
-                          Download PDF
+                          Download
                         </button>
                       </div>
                     </td>
