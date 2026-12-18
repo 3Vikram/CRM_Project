@@ -44,8 +44,6 @@ export function InventorySidebar() {
         { href: '/inventory/out-stock', label: 'Out Stock', icon: Package },
         { href: '/inventory/returned-assets', label: 'Returned', icon: RotateCcw },
         { href: '/inventory/products', label: 'Products', icon: Inventory2Outlined },
-        { href: '/inventory/dc-register', label: 'DC Register', icon: FileCheck2 },
-        { href: '/inventory/dc-register/rc-register', label: 'RC Register', icon: RotateCcw },
       ],
     },
     {
@@ -54,6 +52,8 @@ export function InventorySidebar() {
         { href: '/inventory/daily-email', label: 'Daily Email', icon: Mail },
         { href: '/inventory/depreciation-history', label: 'Depreciation History', icon: Calculator },
         { href: '/inventory/accessories', label: 'Accessories', icon: Package },
+        { href: '/inventory/dc-register', label: 'DC Register', icon: FileCheck2 },
+        { href: '/inventory/dc-register/rc-register', label: 'RC Register', icon: RotateCcw },
       ],
     },
   ]
