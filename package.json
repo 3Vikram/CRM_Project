@@ -7,7 +7,10 @@
     "concurrently": "^10.0.5"
   },
   "scripts": {
-    "dev": "concurrently -k -n \"INV-BE,INV-FE,SALES-BE\" \"npm --prefix inventory/backend run dev\" \"npm --prefix inventory/frontend run dev\" \"npm --prefix sales/backend run dev\""
+    "dev": "concurrently -k -n \"INV-BE,INV-FE,SALES-BE\" \"npm --prefix inventory/backend run dev\" \"npm --prefix inventory/frontend run dev\" \"npm --prefix sales/backend run dev\"",
+    "accounts:dev": "concurrently -k -n \"ACCOUNTS-BE,ACCOUNTS-FE\" \"npm --prefix Accounts\\Backend run dev\" \"npm --prefix Accounts\\Frontend run dev\"",
+    "accounts:backend": "npm --prefix Accounts\\Backend run dev",
+    "accounts:frontend": "npm --prefix Accounts\\Frontend run dev"
   },
   "repository": {
     "type": "git",

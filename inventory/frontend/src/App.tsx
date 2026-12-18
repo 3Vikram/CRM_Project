@@ -6,6 +6,7 @@ import { InventoryLayout } from '@/components/inventory-layout'
 import ModuleSelectPage from '@/pages/ModuleSelectPage'
 import InventoryOverviewPage from '@/pages/InventoryOverviewPage'
 import InventoryLoginPage from '@/pages/InventoryLoginPage'
+import AccountsLoginPage from '@/accounts/pages/AccountsLoginPage'
 import AllAssetsPage from '@/pages/AllAssetsPage'
 import InwardingPage from '@/pages/InwardingPage'
 import OutwardDashboardPage from '@/pages/OutwardDashboardPage'
@@ -538,6 +539,15 @@ function InventoryRoutes() {
   )
 }
 
+function AccountsRoutes() {
+  return (
+    <Routes>
+      <Route path="/accounts" element={<AccountsLoginPage />} />
+      <Route path="*" element={<Navigate to="/accounts" replace />} />
+    </Routes>
+  )
+}
+
 function AppRoutes() {
   const { pathname } = useLocation()
   useEffect(() => {
@@ -570,6 +580,9 @@ function AppRoutes() {
     pathname === '/reports' ||
     pathname.startsWith('/reports/')
 
+  const isAccountsRoute = pathname === '/accounts' || pathname.startsWith('/accounts/')
+
+  if (isAccountsRoute) return <AccountsRoutes />
   return isSalesRoute ? <SalesRoutes /> : <InventoryRoutes />
 }
 
