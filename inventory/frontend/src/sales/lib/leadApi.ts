@@ -42,6 +42,7 @@ export interface LeadRecord {
   isScrapped?: boolean;
   reason?: string;
   products?: Array<{
+    inventoryProductId?: string;
     productName?: string;
     sbu?: string;
     productDescription?: string;
@@ -52,6 +53,7 @@ export interface LeadRecord {
     unitPrice?: string | number;
     tax?: string;
     optionGroup?: 'primary' | 'alternative';
+    orOption?: 'Yes' | 'No';
     lineItems?: { fileName?: string; filePath?: string } | string;
   }>;
   quotationDetails?: {

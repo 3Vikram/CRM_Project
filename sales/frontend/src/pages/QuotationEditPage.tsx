@@ -1,13 +1,36 @@
 'use client'
 
 import PageTitle from '@/components/PageTitle'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { RefreshCcw } from 'lucide-react'
 import { Toast } from '@/components/toast'
-import { fetchLeadById, updateLead } from '@/lib/leadApi'
+import { fetchLeadById, updateLead, type LeadRecord } from '@/lib/leadApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/lib/customerApi'
 import { clearApiCache } from '@/lib/apiCache'
+import { getAuthHeaders } from '@/lib/apiAuth'
+import { groupQuotationProducts, withQuotationProductBoundaries } from '@/lib/quotationProductGroups'
+import QuotationProductsEditor, {
+  createEmptyQuotationProduct,
+  type EditableQuotationProductField,
+  type InventoryProductOption,
+  type QuotationProductDraft,
+} from '@/components/QuotationProductsEditor'
+
+interface InventoryProduct {
+  id?: string
+  _id?: string
+  productName: string
+  description?: string
+  productModel?: string
+  vendorName?: string
+  price?: number
+  hsnSac?: string
+  gst?: string
+  isActive?: boolean
+}
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api'
 
 const taxOptions = [
   '--Select--',
@@ -30,6 +53,7 @@ const initialForm = {
   mobile: '',
   subject: '',
   productName: '',
+  inventoryProductId: '',
   productDescription: '',
   hsnSac: '',
   quantity: '',
@@ -38,6 +62,7 @@ const initialForm = {
   tax: '',
   orOption: 'No',
   product2Name: '',
+  product2InventoryProductId: '',
   product2Description: '',
   product2HsnSac: '',
   product2Quantity: '',
@@ -74,12 +99,25 @@ export default function QuotationEditPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [returnType, setReturnType] = useState<'rent' | 'sold'>('rent')
   const [customers, setCustomers] = useState<CustomerApiRecord[]>([])
+  const [productRows, setProductRows] = useState<QuotationProductDraft[]>(() => [createEmptyQuotationProduct()])
+  const [inventoryProducts, setInventoryProducts] = useState<InventoryProduct[]>([])
+  const [isLoadingProducts, setIsLoadingProducts] = useState(false)
+  const [productLoadError, setProductLoadError] = useState('')
+  const [productSearch, setProductSearch] = useState('')
+  const [product2Search, setProduct2Search] = useState('')
+  const [productDropdownOpen, setProductDropdownOpen] = useState(false)
+  const [product2DropdownOpen, setProduct2DropdownOpen] = useState(false)
   const [taxDropdownOpen, setTaxDropdownOpen] = useState(false)
   const [taxSearch, setTaxSearch] = useState('')
   const [tax2DropdownOpen, setTax2DropdownOpen] = useState(false)
   const [tax2Search, setTax2Search] = useState('')
   const taxDropdownRef = useRef<HTMLDivElement | null>(null)
   const tax2DropdownRef = useRef<HTMLDivElement | null>(null)
+  const productDropdownRef = useRef<HTMLDivElement | null>(null)
+  const product2DropdownRef = useRef<HTMLDivElement | null>(null)
+  const productRequestInFlight = useRef(false)
+  const inventoryProductsAttempted = useRef(false)
+  const inventoryProductsLoaded = useRef(false)
 
   useEffect(() => {
     const loadCustomers = async () => {
@@ -93,6 +131,46 @@ export default function QuotationEditPage() {
     }
     void loadCustomers()
   }, [])
+
+  const loadInventoryProducts = useCallback(async () => {
+    if (
+      productRequestInFlight.current
+      || inventoryProductsLoaded.current
+      || inventoryProductsAttempted.current
+    ) return
+    inventoryProductsAttempted.current = true
+    productRequestInFlight.current = true
+    setIsLoadingProducts(true)
+    setProductLoadError('')
+    try {
+      const response = await fetch(`${API_BASE_URL}/quotations/inventory-products`, { headers: getAuthHeaders() })
+      const result: unknown = await response.json().catch(() => null)
+      if (!response.ok) {
+        const errorBody = result as { error?: unknown; message?: unknown } | null
+        const message = typeof errorBody?.message === 'string'
+          ? errorBody.message
+          : typeof errorBody?.error === 'string'
+            ? errorBody.error
+            : `Unable to fetch Inventory products (${response.status}).`
+        throw new Error(message)
+      }
+      if (!Array.isArray(result)) throw new Error('Inventory returned an invalid product list.')
+      setInventoryProducts((result as InventoryProduct[]).filter((product) => product.isActive !== false && product.productName))
+      inventoryProductsLoaded.current = true
+    } catch (error) {
+      console.error('Unable to load Inventory quotation products:', error)
+      setProductLoadError(error instanceof Error ? error.message : 'Unable to fetch Inventory products.')
+      setInventoryProducts([])
+    } finally {
+      productRequestInFlight.current = false
+      setIsLoadingProducts(false)
+    }
+  }, [])
+
+  const retryInventoryProducts = () => {
+    inventoryProductsAttempted.current = false
+    void loadInventoryProducts()
+  }
 
   useEffect(() => {
     if (form.customerId || !form.customerName || customers.length === 0) return
@@ -124,6 +202,24 @@ export default function QuotationEditPage() {
     if (!normalized) return taxOptions
     return taxOptions.filter((option) => option.toLowerCase().includes(normalized))
   }, [tax2Search])
+
+  const filteredProducts = useMemo(() => {
+    const normalized = productSearch.trim().toLowerCase()
+    if (!normalized) return inventoryProducts
+    return inventoryProducts.filter((product) =>
+      [product.productName, product.description || '', product.hsnSac || '']
+        .some((value) => value.toLowerCase().includes(normalized))
+    )
+  }, [inventoryProducts, productSearch])
+
+  const filteredProducts2 = useMemo(() => {
+    const normalized = product2Search.trim().toLowerCase()
+    if (!normalized) return inventoryProducts
+    return inventoryProducts.filter((product) =>
+      [product.productName, product.description || '', product.hsnSac || '']
+        .some((value) => value.toLowerCase().includes(normalized))
+    )
+  }, [inventoryProducts, product2Search])
 
   // Load quotation data
   useEffect(() => {
@@ -178,33 +274,23 @@ export default function QuotationEditPage() {
         newForm.addressRequired = qDetails.addressRequired || false
         newForm.signatureRequired = qDetails.signatureRequired || false
 
-        // Load products
-        const products = quotation.products || []
-        if (products.length > 0) {
-          const product1 = products[0]
-          newForm.productName = product1.productName || ''
-          newForm.productDescription = product1.productDescription || ''
-          newForm.hsnSac = product1.hsnSac || ''
-          newForm.quantity = String(product1.quantity || '')
-          newForm.expectedVendorPrice = String(product1.expectedVendorPrice || '')
-          newForm.unitPrice = String(product1.unitPrice || '')
-          newForm.tax = product1.tax || ''
-
-          // Load product 2 if exists
-          if (products.length > 1) {
-            newForm.orOption = 'Yes'
-            const product2 = products[1]
-            newForm.product2Name = product2.productName || ''
-            newForm.product2Description = product2.productDescription || ''
-            newForm.product2HsnSac = product2.hsnSac || ''
-            newForm.product2Quantity = String(product2.quantity || '')
-            newForm.product2ExpectedVendorPrice = String(product2.expectedVendorPrice || '')
-            newForm.product2UnitPrice = String(product2.unitPrice || '')
-            newForm.product2Tax = product2.tax || ''
-          }
-        }
+        const savedProducts: NonNullable<LeadRecord['products']> = quotation.products || []
+        const loadedProductRows: QuotationProductDraft[] = withQuotationProductBoundaries(savedProducts).map((product, index) => ({
+          id: `saved-product-${index}-${Math.random().toString(36).slice(2, 8)}`,
+          inventoryProductId: product.inventoryProductId || '',
+          productName: product.productName || '',
+          productDescription: product.productDescription || '',
+          hsnSac: product.hsnSac || '',
+          quantity: product.quantity === undefined || product.quantity === null ? '' : String(product.quantity),
+          expectedVendorPrice: product.expectedVendorPrice === undefined || product.expectedVendorPrice === null ? '' : String(product.expectedVendorPrice),
+          unitPrice: product.unitPrice === undefined || product.unitPrice === null ? '' : String(product.unitPrice),
+          tax: product.tax || '',
+          orOption: product.orOption,
+          lineItems: product.lineItems,
+        }))
 
         setForm(newForm)
+        setProductRows(loadedProductRows.length > 0 ? loadedProductRows : [createEmptyQuotationProduct()])
         setIsLoading(false)
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : 'Failed to load quotation'
@@ -225,6 +311,14 @@ export default function QuotationEditPage() {
       if (tax2DropdownRef.current && !tax2DropdownRef.current.contains(event.target as Node)) {
         setTax2DropdownOpen(false)
       }
+      if (productDropdownRef.current && !productDropdownRef.current.contains(event.target as Node)) {
+        setProductDropdownOpen(false)
+        setProductSearch('')
+      }
+      if (product2DropdownRef.current && !product2DropdownRef.current.contains(event.target as Node)) {
+        setProduct2DropdownOpen(false)
+        setProduct2Search('')
+      }
     }
 
     document.addEventListener('mousedown', handleClickOutside)
@@ -241,66 +335,27 @@ export default function QuotationEditPage() {
       nextErrors.customerName = 'Customer Name is required'
     }
 
-    // Product 1 Section
-    if (!form.productName.trim()) {
-      nextErrors.productName = 'Product is required'
-    }
-
-    if (!form.productDescription.trim()) {
-      nextErrors.productDescription = 'Description is required'
-    }
-
-    if (!form.quantity.trim() || Number.isNaN(Number(form.quantity)) || Number(form.quantity) <= 0) {
-      nextErrors.quantity = 'Quantity must be a number greater than zero'
-    }
-
-    // At least one price is required (either expectedVendorPrice or unitPrice)
-    const hasExpectedVendorPrice =
-      form.expectedVendorPrice.trim() &&
-      !Number.isNaN(Number(form.expectedVendorPrice)) &&
-      Number(form.expectedVendorPrice) > 0
-    const hasUnitPrice =
-      form.unitPrice.trim() && !Number.isNaN(Number(form.unitPrice)) && Number(form.unitPrice) > 0
-
-    if (!hasExpectedVendorPrice && !hasUnitPrice) {
-      nextErrors.unitPrice = 'At least one price (Unit Price or Expected Vendor Price) is required'
-    }
-
-    if (!form.tax.trim() || form.tax === '--Select--') {
-      nextErrors.tax = 'Tax is required'
-    }
-
-    // Product 2 validation when Or Option = Yes
-    if (form.orOption === 'Yes') {
-      if (!form.product2Name.trim()) {
-        nextErrors.product2Name = 'Product is required'
+    productRows.forEach((product) => {
+      const key = (field: string) => `${product.id}.${field}`
+      if (!product.productName.trim()) nextErrors[key('productName')] = 'Product is required'
+      if (!product.productDescription.trim()) nextErrors[key('productDescription')] = 'Description is required'
+      if (!product.quantity.trim() || Number.isNaN(Number(product.quantity)) || Number(product.quantity) <= 0) {
+        nextErrors[key('quantity')] = 'Quantity must be a number greater than zero'
       }
 
-      if (!form.product2Description.trim()) {
-        nextErrors.product2Description = 'Description is required'
+      const hasExpectedVendorPrice = product.expectedVendorPrice.trim()
+        && !Number.isNaN(Number(product.expectedVendorPrice))
+        && Number(product.expectedVendorPrice) > 0
+      const hasUnitPrice = product.unitPrice.trim()
+        && !Number.isNaN(Number(product.unitPrice))
+        && Number(product.unitPrice) > 0
+      if (!hasExpectedVendorPrice && !hasUnitPrice) {
+        nextErrors[key('unitPrice')] = 'At least one price (Unit Price or Expected Vendor Price) is required'
       }
-
-      if (!form.product2Quantity.trim() || Number.isNaN(Number(form.product2Quantity)) || Number(form.product2Quantity) <= 0) {
-        nextErrors.product2Quantity = 'Quantity must be a number greater than zero'
+      if (!product.tax.trim() || product.tax === '--Select--') {
+        nextErrors[key('tax')] = 'Tax is required'
       }
-
-      const hasProduct2ExpectedVendorPrice =
-        form.product2ExpectedVendorPrice.trim() &&
-        !Number.isNaN(Number(form.product2ExpectedVendorPrice)) &&
-        Number(form.product2ExpectedVendorPrice) > 0
-      const hasProduct2UnitPrice =
-        form.product2UnitPrice.trim() &&
-        !Number.isNaN(Number(form.product2UnitPrice)) &&
-        Number(form.product2UnitPrice) > 0
-
-      if (!hasProduct2ExpectedVendorPrice && !hasProduct2UnitPrice) {
-        nextErrors.product2UnitPrice = 'At least one price (Unit Price or Expected Vendor Price) is required'
-      }
-
-      if (!form.product2Tax.trim() || form.product2Tax === '--Select--') {
-        nextErrors.product2Tax = 'Tax is required'
-      }
-    }
+    })
 
     // Commercial Section - Fields marked with "*"
     if (!form.currency.trim() || form.currency === '') {
@@ -320,7 +375,7 @@ export default function QuotationEditPage() {
     }
 
     return nextErrors
-  }, [form])
+  }, [form, productRows])
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, type, value, checked } = event.target as HTMLInputElement
@@ -355,6 +410,115 @@ export default function QuotationEditPage() {
     setTax2DropdownOpen(false)
   }
 
+  const updateProductField = (productId: string, field: EditableQuotationProductField, value: string) => {
+    setProductRows((previous) => previous.map((product) => (
+      product.id === productId ? { ...product, [field]: value } : product
+    )))
+  }
+
+  const handleInventoryProductRowSelect = (productId: string, product: InventoryProductOption) => {
+    const vendorPrice = Number(product.price)
+    setProductRows((previous) => previous.map((row) => row.id === productId ? {
+      ...row,
+      inventoryProductId: product.id || product._id || '',
+      productName: product.productName,
+      productDescription: product.description || '',
+      hsnSac: product.hsnSac || '',
+      expectedVendorPrice: Number.isFinite(vendorPrice) && vendorPrice > 0 ? String(vendorPrice) : '',
+      tax: product.gst || '',
+    } : row))
+  }
+
+  const handleManualProductRowSelect = (productId: string, name: string) => {
+    setProductRows((previous) => previous.map((row) => row.id === productId ? {
+      ...row,
+      inventoryProductId: '',
+      productName: name,
+      productDescription: '',
+      hsnSac: '',
+      expectedVendorPrice: '',
+      tax: '',
+    } : row))
+  }
+
+  const addProduct = (afterProductId: string) => {
+    const newProduct = createEmptyQuotationProduct()
+    setProductRows((previous) => {
+      const index = previous.findIndex((product) => product.id === afterProductId)
+      const insertAt = index < 0 ? previous.length : index + 1
+      return [...previous.slice(0, insertAt), newProduct, ...previous.slice(insertAt)]
+    })
+    return newProduct.id
+  }
+
+  const removeProduct = (productId: string) => {
+    setProductRows((previous) => previous.length > 1
+      ? previous.filter((product) => product.id !== productId)
+      : previous)
+  }
+
+  const handleProductSelect = (product: InventoryProduct, productNumber: 1 | 2) => {
+    const vendorPrice = Number(product.price)
+    if (productNumber === 1) {
+      setForm((previous) => ({
+        ...previous,
+        productName: product.productName,
+        inventoryProductId: product.id || product._id || '',
+        productDescription: product.description || '',
+        hsnSac: product.hsnSac || '',
+        expectedVendorPrice: Number.isFinite(vendorPrice) && vendorPrice > 0 ? String(vendorPrice) : '',
+        tax: product.gst || '',
+      }))
+      setProductDropdownOpen(false)
+      setProductSearch('')
+      return
+    }
+
+    setForm((previous) => ({
+      ...previous,
+      product2Name: product.productName,
+      product2InventoryProductId: product.id || product._id || '',
+      product2Description: product.description || '',
+      product2HsnSac: product.hsnSac || '',
+      product2ExpectedVendorPrice: Number.isFinite(vendorPrice) && vendorPrice > 0 ? String(vendorPrice) : '',
+      product2Tax: product.gst || '',
+    }))
+    setProduct2DropdownOpen(false)
+    setProduct2Search('')
+  }
+
+  const handleManualProductSelect = (productName: string, productNumber: 1 | 2) => {
+    const name = productName.trim()
+    if (!name) return
+
+    if (productNumber === 1) {
+      setForm((previous) => ({
+        ...previous,
+        productName: name,
+        inventoryProductId: '',
+        productDescription: '',
+        hsnSac: '',
+        expectedVendorPrice: '',
+        tax: '',
+      }))
+      setProductDropdownOpen(false)
+      setProductSearch('')
+      return
+    }
+
+    setForm((previous) => ({
+      ...previous,
+      product2Name: name,
+      product2InventoryProductId: '',
+      product2Description: '',
+      product2HsnSac: '',
+      product2ExpectedVendorPrice: '',
+      product2Tax: '',
+    }))
+    setProduct2DropdownOpen(false)
+    setProduct2Search('')
+  }
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const errors = validationErrors
@@ -370,31 +534,19 @@ export default function QuotationEditPage() {
         throw new Error('Quotation ID not found')
       }
 
-      // Build products array with all available data
-      const products = [
-        {
-          productName: form.productName,
-          productDescription: form.productDescription || '',
-          hsnSac: form.hsnSac || '',
-          quantity: form.quantity,
-          expectedVendorPrice: form.expectedVendorPrice || '',
-          unitPrice: form.unitPrice || '',
-          tax: form.tax || '',
-        },
-      ]
-
-      // Add product 2 if Or Option = Yes
-      if (form.orOption === 'Yes') {
-        products.push({
-          productName: form.product2Name,
-          productDescription: form.product2Description || '',
-          hsnSac: form.product2HsnSac || '',
-          quantity: form.product2Quantity,
-          expectedVendorPrice: form.product2ExpectedVendorPrice || '',
-          unitPrice: form.product2UnitPrice || '',
-          tax: form.product2Tax || '',
-        })
-      }
+      const products = groupQuotationProducts(productRows).flatMap((group, groupIndex) => group.map((product) => ({
+        ...(product.inventoryProductId ? { inventoryProductId: product.inventoryProductId } : {}),
+        productName: product.productName,
+        productDescription: product.productDescription || '',
+        hsnSac: product.hsnSac || '',
+        quantity: product.quantity,
+        expectedVendorPrice: product.expectedVendorPrice || '',
+        unitPrice: product.unitPrice || '',
+        tax: product.tax || '',
+        optionGroup: groupIndex === 0 ? 'primary' as const : 'alternative' as const,
+        orOption: product.orOption,
+        ...(product.lineItems ? { lineItems: product.lineItems } : {}),
+      })))
 
       // Create quotation payload with all available data
       const payload = {
@@ -447,7 +599,8 @@ export default function QuotationEditPage() {
   }
 
   const handleReset = () => {
-    setForm(initialForm)
+    setForm({ ...initialForm, subject: form.subject })
+    setProductRows([createEmptyQuotationProduct()])
     setErrors({})
     setToast(null)
   }
@@ -481,7 +634,7 @@ export default function QuotationEditPage() {
       <form onSubmit={handleSubmit} className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
         <div className="space-y-0">
           {/* Customer Details */}
-          <div className="grid gap-4 md:grid-cols-3 pb-4 mb-4 border-b border-[#D1D5DB]">
+          <div className="grid gap-4 md:grid-cols-2 pb-4 mb-4 border-b border-[#D1D5DB]">
             <label className="space-y-1">
               <span className="text-xs font-semibold uppercase text-gray-500">Customer name <span className="required-asterisk">*</span></span>
               <select
@@ -507,287 +660,23 @@ export default function QuotationEditPage() {
               />
             </label>
 
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Subject</span>
-              <input
-                name="subject"
-                value={form.subject}
-                onChange={handleChange}
-                className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                placeholder="Quotation subject"
-              />
-            </label>
           </div>
 
-          {/* Product 1 Section - Row 1 */}
-          <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4">
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Product <span className="required-asterisk">*</span></span>
-              <input
-                name="productName"
-                value={form.productName}
-                onChange={handleChange}
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.productName ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="Product name"
-              />
-              {errors.productName && <p className="text-xs text-red-600">{errors.productName}</p>}
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Description <span className="required-asterisk">*</span></span>
-              <input
-                name="productDescription"
-                value={form.productDescription}
-                onChange={handleChange}
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.productDescription ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="Product description"
-              />
-              {errors.productDescription && <p className="text-xs text-red-600">{errors.productDescription}</p>}
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">HSN/SAC</span>
-              <input
-                name="hsnSac"
-                value={form.hsnSac}
-                onChange={handleChange}
-                className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                placeholder="HSN or SAC code"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Quantity <span className="required-asterisk">*</span></span>
-              <input
-                name="quantity"
-                value={form.quantity}
-                onChange={handleChange}
-                type="number"
-                min="0"
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.quantity ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="0"
-              />
-              {errors.quantity && <p className="text-xs text-red-600">{errors.quantity}</p>}
-            </label>
-          </div>
-
-          {/* Product 1 Section - Row 2 (Prices and Tax) */}
-          <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4 border-b border-[#D1D5DB]">
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Expected vendor price <span className="required-asterisk">*</span></span>
-              <input
-                name="expectedVendorPrice"
-                value={form.expectedVendorPrice}
-                onChange={handleChange}
-                type="number"
-                min="0"
-                step="0.01"
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.unitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="0.00"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Unit price <span className="required-asterisk">*</span></span>
-              <input
-                name="unitPrice"
-                value={form.unitPrice}
-                onChange={handleChange}
-                type="number"
-                min="0"
-                step="0.01"
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.unitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="0.00"
-              />
-              {errors.unitPrice && <p className="text-xs text-red-600">{errors.unitPrice}</p>}
-            </label>
-
-            <div ref={taxDropdownRef} className="relative space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Tax <span className="required-asterisk">*</span></span>
-              <input
-                readOnly
-                value={form.tax}
-                onClick={() => setTaxDropdownOpen(true)}
-                onFocus={() => setTaxDropdownOpen(true)}
-                onMouseDown={(event) => event.preventDefault()}
-                placeholder="--Select--"
-                className={`cursor-pointer w-full rounded-lg border px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 ${errors.tax ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-              />
-              <span className="pointer-events-none absolute right-3 top-[38px] text-gray-400">▼</span>
-              {taxDropdownOpen && (
-                <div className="absolute z-20 mt-1 w-full rounded-lg border border-[#E5E7EB] bg-white shadow-lg">
-                  <div className="border-b border-[#EFECE5] p-2">
-                    <input
-                      autoFocus
-                      value={taxSearch}
-                      onChange={(event) => setTaxSearch(event.target.value)}
-                      placeholder="Search tax"
-                      className="cursor-pointer w-full rounded-md border border-[#E5E7EB] px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                    />
-                  </div>
-                  <div className="max-h-52 overflow-y-auto">
-                    {filteredTaxOptions.map((option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        onClick={() => handleTaxSelect(option)}
-                        className={`cursor-pointer block w-full px-3 py-2 text-left text-sm hover:bg-[#F2EFE8] ${form.tax === option ? 'bg-[#F2EFE8] font-medium text-gray-900' : 'text-gray-700'}`}
-                      >
-                        {option}
-                      </button>
-                    ))}
-                    {filteredTaxOptions.length === 0 && (
-                      <div className="px-3 py-2 text-sm text-gray-500">No tax option found.</div>
-                    )}
-                  </div>
-                </div>
-              )}
-              {errors.tax && <p className="text-xs text-red-600">{errors.tax}</p>}
-            </div>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Or option</span>
-              <select
-                name="orOption"
-                value={form.orOption}
-                onChange={handleChange}
-                className="cursor-pointer w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-              >
-                <option value="No">No</option>
-                <option value="Yes">Yes</option>
-              </select>
-            </label>
-          </div>
-
-          {/* Product 2 Section - Only show when Or Option = Yes */}
-          {form.orOption === 'Yes' && (
-            <>
-              <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4">
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Product 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2Name"
-                    value={form.product2Name}
-                    onChange={handleChange}
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Name ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="Product name"
-                  />
-                  {errors.product2Name && <p className="text-xs text-red-600">{errors.product2Name}</p>}
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Description 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2Description"
-                    value={form.product2Description}
-                    onChange={handleChange}
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Description ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="Product description"
-                  />
-                  {errors.product2Description && <p className="text-xs text-red-600">{errors.product2Description}</p>}
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">HSN/SAC 2</span>
-                  <input
-                    name="product2HsnSac"
-                    value={form.product2HsnSac}
-                    onChange={handleChange}
-                    className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                    placeholder="HSN or SAC code"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Quantity 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2Quantity"
-                    value={form.product2Quantity}
-                    onChange={handleChange}
-                    type="number"
-                    min="0"
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Quantity ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="0"
-                  />
-                  {errors.product2Quantity && <p className="text-xs text-red-600">{errors.product2Quantity}</p>}
-                </label>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4 border-b border-[#D1D5DB]">
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Expected vendor price 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2ExpectedVendorPrice"
-                    value={form.product2ExpectedVendorPrice}
-                    onChange={handleChange}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2UnitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="0.00"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Unit price 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2UnitPrice"
-                    value={form.product2UnitPrice}
-                    onChange={handleChange}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2UnitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="0.00"
-                  />
-                  {errors.product2UnitPrice && <p className="text-xs text-red-600">{errors.product2UnitPrice}</p>}
-                </label>
-
-                <div ref={tax2DropdownRef} className="relative space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Tax 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    readOnly
-                    value={form.product2Tax}
-                    onClick={() => setTax2DropdownOpen(true)}
-                    onFocus={() => setTax2DropdownOpen(true)}
-                    onMouseDown={(event) => event.preventDefault()}
-                    placeholder="--Select--"
-                    className={`cursor-pointer w-full rounded-lg border px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 ${errors.product2Tax ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                  />
-                  <span className="pointer-events-none absolute right-3 top-[38px] text-gray-400">▼</span>
-                  {tax2DropdownOpen && (
-                    <div className="absolute z-20 mt-1 w-full rounded-lg border border-[#E5E7EB] bg-white shadow-lg">
-                      <div className="border-b border-[#EFECE5] p-2">
-                        <input
-                          autoFocus
-                          value={tax2Search}
-                          onChange={(event) => setTax2Search(event.target.value)}
-                          placeholder="Search tax"
-                          className="cursor-pointer w-full rounded-md border border-[#E5E7EB] px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                        />
-                      </div>
-                      <div className="max-h-52 overflow-y-auto">
-                        {filteredTax2Options.map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => handleTax2Select(option)}
-                            className={`cursor-pointer block w-full px-3 py-2 text-left text-sm hover:bg-[#F2EFE8] ${form.product2Tax === option ? 'bg-[#F2EFE8] font-medium text-gray-900' : 'text-gray-700'}`}
-                          >
-                            {option}
-                          </button>
-                        ))}
-                        {filteredTax2Options.length === 0 && (
-                          <div className="px-3 py-2 text-sm text-gray-500">No tax option found.</div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                  {errors.product2Tax && <p className="text-xs text-red-600">{errors.product2Tax}</p>}
-                </div>
-              </div>
-            </>
-          )}
+          <QuotationProductsEditor
+            products={productRows}
+            errors={errors}
+            inventoryProducts={inventoryProducts}
+            isLoadingProducts={isLoadingProducts}
+            productLoadError={productLoadError}
+            onLoadProducts={() => { void loadInventoryProducts() }}
+            onRetryProducts={retryInventoryProducts}
+            allowManualProducts
+            onChange={updateProductField}
+            onSelectInventoryProduct={handleInventoryProductRowSelect}
+            onSelectManualProduct={handleManualProductRowSelect}
+            onAddProduct={addProduct}
+            onRemoveProduct={removeProduct}
+          />
 
           {/* Commercial Section Row 1 */}
           <div className="grid gap-4 md:grid-cols-3 pb-4 mb-4">

@@ -10,6 +10,23 @@ const POFileSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const OPFProductSchema = new mongoose.Schema(
+  {
+    supplierName: { type: String, trim: true, default: '' },
+    supplierContactPerson: { type: String, trim: true, default: '' },
+    product: { type: String, trim: true, default: '' },
+    description: { type: String, trim: true, default: '' },
+    quantity: { type: Number, default: 0 },
+    unitPrice: { type: Number, default: 0 },
+    vendorPrice: { type: Number, default: 0 },
+    tax: { type: String, trim: true, default: '' },
+    partNo: { type: String, trim: true, default: '' },
+    startDate: { type: Date, default: null },
+    endDate: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
 const OPFSchema = new mongoose.Schema(
   {
     // Section 1: Quotation Details
@@ -33,6 +50,7 @@ const OPFSchema = new mongoose.Schema(
     partNo: { type: String, trim: true, default: '' },
     startDate: { type: Date, default: null },
     endDate: { type: Date, default: null },
+    products: { type: [OPFProductSchema], default: [] },
 
     // Section 3: Service/Purchase/End User Details
     serviceName: { type: String, trim: true, default: '' },

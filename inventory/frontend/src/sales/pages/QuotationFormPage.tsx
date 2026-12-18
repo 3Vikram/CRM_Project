@@ -8,7 +8,14 @@ import { createLead } from '@/sales/lib/leadApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { clearApiCache } from '@/sales/lib/apiCache'
 import { getAuthHeaders } from '@/sales/lib/apiAuth'
+import { groupQuotationProducts } from '@/sales/lib/quotationProductGroups'
 import { FieldError } from '@/sales/components/FieldError'
+import QuotationProductsEditor, {
+  createEmptyQuotationProduct,
+  type EditableQuotationProductField,
+  type InventoryProductOption,
+  type QuotationProductDraft,
+} from '@/sales/components/QuotationProductsEditor'
 
 const taxOptions = [
   '--Select--',
@@ -83,6 +90,7 @@ export default function QuotationFormPage() {
   const quotationType: 'rent' | 'sold' = type === 'sold' ? 'sold' : 'rent'
   const isRentQuotation = quotationType === 'rent'
   const [form, setForm] = useState(initialForm)
+  const [productRows, setProductRows] = useState<QuotationProductDraft[]>(() => [createEmptyQuotationProduct()])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [toast, setToast] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -248,78 +256,30 @@ export default function QuotationFormPage() {
       nextErrors.customerName = 'Customer Name is required'
     }
 
-    // Product 1 Section
-    if (!form.productName.trim()) {
-      nextErrors.productName = 'Product is required'
-    }
-    if (!selectedProductId && !(isRentQuotation && isProductManual)) {
-      nextErrors.productName = 'Select a product from Inventory'
-    }
-
-    if (!form.productDescription.trim()) {
-      nextErrors.productDescription = 'Description is required'
-    }
-
-    if (!form.quantity.trim() || Number.isNaN(Number(form.quantity)) || Number(form.quantity) <= 0) {
-      nextErrors.quantity = 'Quantity must be a number greater than zero'
-    }
-
-    // At least one price is required (either expectedVendorPrice or unitPrice)
-    const hasExpectedVendorPrice =
-      form.expectedVendorPrice.trim() &&
-      !Number.isNaN(Number(form.expectedVendorPrice)) &&
-      Number(form.expectedVendorPrice) > 0
-    const hasUnitPrice =
-      form.unitPrice.trim() && !Number.isNaN(Number(form.unitPrice)) && Number(form.unitPrice) > 0
-
-    if (!hasExpectedVendorPrice && !hasUnitPrice) {
-      nextErrors.unitPrice = 'At least one price (Unit Price or Expected Vendor Price) is required'
-    }
-    if (isRentQuotation && isProductManual && !hasUnitPrice) {
-      nextErrors.unitPrice = 'Unit Price is required for a manually entered product'
-    }
-
-    if (!form.tax.trim() || form.tax === '--Select--') {
-      nextErrors.tax = 'Tax is required'
-    }
-
-    // Product 2 validation when Or Option = Yes
-    if (form.orOption === 'Yes') {
-      if (!form.product2Name.trim()) {
-        nextErrors.product2Name = 'Product is required'
-      }
-      if (!selectedProduct2Id && !(isRentQuotation && isProduct2Manual)) {
-        nextErrors.product2Name = 'Select a product from Inventory'
+    productRows.forEach((product) => {
+      const key = (field: string) => `${product.id}.${field}`
+      if (!product.productName.trim()) nextErrors[key('productName')] = 'Product is required'
+      if (!product.productDescription.trim()) nextErrors[key('productDescription')] = 'Description is required'
+      if (!product.quantity.trim() || Number.isNaN(Number(product.quantity)) || Number(product.quantity) <= 0) {
+        nextErrors[key('quantity')] = 'Quantity must be a number greater than zero'
       }
 
-      if (!form.product2Description.trim()) {
-        nextErrors.product2Description = 'Description is required'
+      const hasExpectedVendorPrice = product.expectedVendorPrice.trim()
+        && !Number.isNaN(Number(product.expectedVendorPrice))
+        && Number(product.expectedVendorPrice) > 0
+      const hasUnitPrice = product.unitPrice.trim()
+        && !Number.isNaN(Number(product.unitPrice))
+        && Number(product.unitPrice) > 0
+      if (!hasExpectedVendorPrice && !hasUnitPrice) {
+        nextErrors[key('unitPrice')] = 'At least one price (Unit Price or Expected Vendor Price) is required'
       }
-
-      if (!form.product2Quantity.trim() || Number.isNaN(Number(form.product2Quantity)) || Number(form.product2Quantity) <= 0) {
-        nextErrors.product2Quantity = 'Quantity must be a number greater than zero'
+      if (isRentQuotation && product.isManual && !hasUnitPrice) {
+        nextErrors[key('unitPrice')] = 'Unit Price is required for a manually entered product'
       }
-
-      const hasProduct2ExpectedVendorPrice =
-        form.product2ExpectedVendorPrice.trim() &&
-        !Number.isNaN(Number(form.product2ExpectedVendorPrice)) &&
-        Number(form.product2ExpectedVendorPrice) > 0
-      const hasProduct2UnitPrice =
-        form.product2UnitPrice.trim() &&
-        !Number.isNaN(Number(form.product2UnitPrice)) &&
-        Number(form.product2UnitPrice) > 0
-
-      if (!hasProduct2ExpectedVendorPrice && !hasProduct2UnitPrice) {
-        nextErrors.product2UnitPrice = 'At least one price (Unit Price or Expected Vendor Price) is required'
+      if (!product.tax.trim() || product.tax === '--Select--') {
+        nextErrors[key('tax')] = 'Tax is required'
       }
-      if (isRentQuotation && isProduct2Manual && !hasProduct2UnitPrice) {
-        nextErrors.product2UnitPrice = 'Unit Price is required for a manually entered product'
-      }
-
-      if (!form.product2Tax.trim() || form.product2Tax === '--Select--') {
-        nextErrors.product2Tax = 'Tax is required'
-      }
-    }
+    })
 
     // Commercial Section - Fields marked with "*"
     if (!form.expectedClosure.trim()) {
@@ -343,7 +303,7 @@ export default function QuotationFormPage() {
     }
 
     return nextErrors
-  }, [form, isProductManual, isProduct2Manual, isRentQuotation, selectedProductId, selectedProduct2Id])
+  }, [form, isRentQuotation, productRows])
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, type, value, checked } = event.target as HTMLInputElement
@@ -367,6 +327,55 @@ export default function QuotationFormPage() {
       email: contact?.email || customer?.email || '',
       mobile: contact?.phone || customer?.phone || '',
     }))
+  }
+
+  const updateProductField = (productId: string, field: EditableQuotationProductField, value: string) => {
+    setProductRows((previous) => previous.map((product) => (
+      product.id === productId ? { ...product, [field]: value } : product
+    )))
+  }
+
+  const handleInventoryProductRowSelect = (productId: string, product: InventoryProductOption) => {
+    const vendorPrice = Number(product.price)
+    setProductRows((previous) => previous.map((row) => row.id === productId ? {
+      ...row,
+      inventoryProductId: product.id || product._id || '',
+      productName: product.productName,
+      productDescription: product.description || '',
+      hsnSac: product.hsnSac || '',
+      expectedVendorPrice: Number.isFinite(vendorPrice) && vendorPrice > 0 ? String(vendorPrice) : '',
+      tax: product.gst || '',
+      isManual: false,
+    } : row))
+  }
+
+  const handleManualProductRowSelect = (productId: string, name: string) => {
+    setProductRows((previous) => previous.map((row) => row.id === productId ? {
+      ...row,
+      inventoryProductId: '',
+      productName: name,
+      productDescription: '',
+      hsnSac: '',
+      expectedVendorPrice: '',
+      tax: '',
+      isManual: true,
+    } : row))
+  }
+
+  const addProduct = (afterProductId: string) => {
+    const newProduct = createEmptyQuotationProduct()
+    setProductRows((previous) => {
+      const index = previous.findIndex((product) => product.id === afterProductId)
+      const insertAt = index < 0 ? previous.length : index + 1
+      return [...previous.slice(0, insertAt), newProduct, ...previous.slice(insertAt)]
+    })
+    return newProduct.id
+  }
+
+  const removeProduct = (productId: string) => {
+    setProductRows((previous) => previous.length > 1
+      ? previous.filter((product) => product.id !== productId)
+      : previous)
   }
 
   const handleProductSelect = (product: InventoryProduct, productNumber: 1 | 2) => {
@@ -426,31 +435,18 @@ export default function QuotationFormPage() {
 
     setIsSubmitting(true)
     try {
-      // Build products array with all available data
-      const products = [
-        {
-          productName: form.productName,
-          productDescription: form.productDescription || '',
-          hsnSac: form.hsnSac || '',
-          quantity: form.quantity,
-          expectedVendorPrice: form.expectedVendorPrice || '',
-          unitPrice: form.unitPrice || '',
-          tax: form.tax || '',
-        },
-      ]
-
-      // Add product 2 if Or Option = Yes
-      if (form.orOption === 'Yes') {
-        products.push({
-          productName: form.product2Name,
-          productDescription: form.product2Description || '',
-          hsnSac: form.product2HsnSac || '',
-          quantity: form.product2Quantity,
-          expectedVendorPrice: form.product2ExpectedVendorPrice || '',
-          unitPrice: form.product2UnitPrice || '',
-          tax: form.product2Tax || '',
-        })
-      }
+      const products = groupQuotationProducts(productRows).flatMap((group, groupIndex) => group.map((product) => ({
+        ...(product.inventoryProductId ? { inventoryProductId: product.inventoryProductId } : {}),
+        productName: product.productName,
+        productDescription: product.productDescription || '',
+        hsnSac: product.hsnSac || '',
+        quantity: product.quantity,
+        expectedVendorPrice: product.expectedVendorPrice || '',
+        unitPrice: product.unitPrice || '',
+        tax: product.tax || '',
+        optionGroup: groupIndex === 0 ? 'primary' as const : 'alternative' as const,
+        orOption: product.orOption,
+      })))
 
       // Create quotation payload with all available data
       // Email and mobile can be empty/missing - backend will handle them
@@ -508,6 +504,7 @@ export default function QuotationFormPage() {
 
   const handleReset = () => {
     setForm(initialForm)
+    setProductRows([createEmptyQuotationProduct()])
     setErrors({})
     setToast(null)
     setSelectedProductId('')
@@ -566,417 +563,19 @@ export default function QuotationFormPage() {
             </label>
           </div>
 
-          {/* Product Row 1 */}
-          <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4">
-            <div ref={productDropdownRef} className="relative space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Product <span className="required-asterisk">*</span></span>
-              <input
-                role="combobox"
-                aria-expanded={productDropdownOpen}
-                aria-autocomplete="list"
-                autoComplete="off"
-                value={productSearch || form.productName}
-                onFocus={(event) => {
-                  if (isProductManual) return
-                  setProductSearch('')
-                  setProductDropdownOpen(true)
-                  event.currentTarget.select()
-                }}
-                onChange={(event) => {
-                  if (isRentQuotation && isProductManual) {
-                    setForm((prev) => ({ ...prev, productName: event.target.value }))
-                    return
-                  }
-                  setProductSearch(event.target.value)
-                  setSelectedProductId('')
-                  setForm((prev) => ({ ...prev, productName: '', productDescription: '', hsnSac: '', expectedVendorPrice: '', unitPrice: '', tax: '' }))
-                  setProductDropdownOpen(true)
-                }}
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.productName ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder={isProductManual ? 'Enter product name' : isLoadingProducts ? 'Loading Inventory products...' : 'Search Inventory products'}
-              />
-              {isRentQuotation && isProductManual && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsProductManual(false)
-                    setProductSearch('')
-                    setProductDropdownOpen(true)
-                  }}
-                  className="text-xs font-medium text-[#111827] hover:underline"
-                >
-                  Choose an existing product
-                </button>
-              )}
-              {productDropdownOpen && (
-                <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-[#E5E7EB] bg-white shadow-lg">
-                  {isRentQuotation && (
-                    <button
-                      type="button"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        setIsProductManual(true)
-                        setSelectedProductId('')
-                        setForm((prev) => ({ ...prev, productName: productSearch.trim() }))
-                        setProductSearch('')
-                        setProductDropdownOpen(false)
-                      }}
-                      className="block w-full border-b border-[#EFECE5] px-3 py-2 text-left text-sm font-medium text-[#111827] hover:bg-[#F2EFE8]"
-                    >
-                      + Add New Product Manually
-                    </button>
-                  )}
-                  {isLoadingProducts ? (
-                    <div className="px-3 py-2 text-sm text-gray-500">Loading Inventory products...</div>
-                  ) : filteredProducts.length ? filteredProducts.map((product) => (
-                    <button
-                      key={product.id || product._id || product.productName}
-                      type="button"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => handleProductSelect(product, 1)}
-                      className="block w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-[#F2EFE8]"
-                    >
-                      {product.productName}
-                    </button>
-                  )) : (
-                    <div className="px-3 py-2 text-sm text-gray-500">
-                      {productLoadError || (inventoryProducts.length ? 'No matching products found.' : 'No active Inventory products found.')}
-                    </div>
-                  )}
-                </div>
-              )}
-              <FieldError message={errors.productName} />
-              {productLoadError ? <p className="text-xs text-red-600">{productLoadError}</p> : null}
-            </div>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Description <span className="required-asterisk">*</span></span>
-              <textarea
-                name="productDescription"
-                value={form.productDescription}
-                onChange={handleChange}
-                rows={1}
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.productDescription ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="Product description"
-              />
-              <FieldError message={errors.productDescription} />
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">HSN/SAC</span>
-              <input
-                name="hsnSac"
-                value={form.hsnSac}
-                onChange={handleChange}
-                className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                placeholder="HSN/SAC code"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Quantity <span className="required-asterisk">*</span></span>
-              <input
-                name="quantity"
-                value={form.quantity}
-                onChange={handleChange}
-                type="number"
-                min="0"
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.quantity ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="0"
-              />
-              <FieldError message={errors.quantity} />
-            </label>
-          </div>
-
-          {/* Product Row 2 */}
-          <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4 border-b border-[#D1D5DB]">
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Expected Vendor Price <span className="required-asterisk">*</span></span>
-              <input
-                name="expectedVendorPrice"
-                value={form.expectedVendorPrice}
-                onChange={handleChange}
-                type="number"
-                min="0"
-                step="0.01"
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.expectedVendorPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="0.00"
-              />
-              <FieldError message={errors.expectedVendorPrice} />
-            </label>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Unit Price <span className="required-asterisk">*</span></span>
-              <input
-                name="unitPrice"
-                value={form.unitPrice}
-                onChange={handleChange}
-                type="number"
-                min="0"
-                step="0.01"
-                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.unitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                placeholder="0.00"
-              />
-              <FieldError message={errors.unitPrice} />
-            </label>
-
-            <div ref={taxDropdownRef} className="relative space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Tax <span className="required-asterisk">*</span></span>
-              <input
-                readOnly
-                value={form.tax}
-                onClick={() => setTaxDropdownOpen(true)}
-                onFocus={() => setTaxDropdownOpen(true)}
-                onMouseDown={(event) => event.preventDefault()}
-                placeholder="--Select--"
-                className={`cursor-pointer w-full rounded-lg border px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 ${errors.tax ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-              />
-              <span className="pointer-events-none absolute right-3 top-[38px] text-gray-400">▼</span>
-              {taxDropdownOpen && (
-                <div className="absolute z-20 mt-1 w-full rounded-lg border border-[#E5E7EB] bg-white shadow-lg">
-                  <div className="border-b border-[#EFECE5] p-2">
-                    <input
-                      autoFocus
-                      value={taxSearch}
-                      onChange={(event) => setTaxSearch(event.target.value)}
-                      placeholder="Search tax"
-                      className="cursor-pointer w-full rounded-md border border-[#E5E7EB] px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                    />
-                  </div>
-                  <div className="max-h-52 overflow-y-auto">
-                    {filteredTaxOptions.map((option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        onClick={() => handleTaxSelect(option)}
-                        className={`cursor-pointer block w-full px-3 py-2 text-left text-sm hover:bg-[#F2EFE8] ${form.tax === option ? 'bg-[#F2EFE8] font-medium text-gray-900' : 'text-gray-700'}`}
-                      >
-                        {option}
-                      </button>
-                    ))}
-                    {filteredTaxOptions.length === 0 && (
-                      <div className="px-3 py-2 text-sm text-gray-500">No tax option found.</div>
-                    )}
-                  </div>
-                </div>
-              )}
-              <FieldError message={errors.tax} />
-            </div>
-
-            <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase text-gray-500">Or Option</span>
-              <select
-                name="orOption"
-                value={form.orOption}
-                onChange={handleChange}
-                className="cursor-pointer w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-              >
-                <option value="No">No</option>
-                <option value="Yes">Yes</option>
-              </select>
-            </label>
-          </div>
-
-          {/* Product 2 Section - Show when Or Option = Yes */}
-          {form.orOption === 'Yes' && (
-            <>
-              <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4">
-                <div ref={product2DropdownRef} className="relative space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Product 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    role="combobox"
-                    aria-expanded={product2DropdownOpen}
-                    aria-autocomplete="list"
-                    autoComplete="off"
-                    value={product2Search || form.product2Name}
-                    onFocus={(event) => {
-                      if (isProduct2Manual) return
-                      setProduct2Search('')
-                      setProduct2DropdownOpen(true)
-                      event.currentTarget.select()
-                    }}
-                    onChange={(event) => {
-                      if (isRentQuotation && isProduct2Manual) {
-                        setForm((prev) => ({ ...prev, product2Name: event.target.value }))
-                        return
-                      }
-                      setProduct2Search(event.target.value)
-                      setSelectedProduct2Id('')
-                      setForm((prev) => ({ ...prev, product2Name: '', product2Description: '', product2HsnSac: '', product2ExpectedVendorPrice: '', product2UnitPrice: '', product2Tax: '' }))
-                      setProduct2DropdownOpen(true)
-                    }}
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Name ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                        placeholder={isProduct2Manual ? 'Enter product name' : isLoadingProducts ? 'Loading Inventory products...' : 'Search Inventory products'}
-                      />
-                      {isRentQuotation && isProduct2Manual && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsProduct2Manual(false)
-                            setProduct2Search('')
-                            setProduct2DropdownOpen(true)
-                          }}
-                          className="text-xs font-medium text-[#111827] hover:underline"
-                        >
-                          Choose an existing product
-                        </button>
-                      )}
-                      {product2DropdownOpen && (
-                        <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-[#E5E7EB] bg-white shadow-lg">
-                          {isRentQuotation && (
-                            <button
-                              type="button"
-                              onMouseDown={(event) => event.preventDefault()}
-                              onClick={() => {
-                                setIsProduct2Manual(true)
-                                setSelectedProduct2Id('')
-                                setForm((prev) => ({ ...prev, product2Name: product2Search.trim() }))
-                                setProduct2Search('')
-                                setProduct2DropdownOpen(false)
-                              }}
-                              className="block w-full border-b border-[#EFECE5] px-3 py-2 text-left text-sm font-medium text-[#111827] hover:bg-[#F2EFE8]"
-                            >
-                              + Add New Product Manually
-                            </button>
-                          )}
-                      {isLoadingProducts ? (
-                        <div className="px-3 py-2 text-sm text-gray-500">Loading Inventory products...</div>
-                      ) : filteredProducts2.length ? filteredProducts2.map((product) => (
-                        <button
-                          key={product.id || product._id || product.productName}
-                          type="button"
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => handleProductSelect(product, 2)}
-                          className="block w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-[#F2EFE8]"
-                        >
-                          {product.productName}
-                        </button>
-                      )) : (
-                        <div className="px-3 py-2 text-sm text-gray-500">
-                          {productLoadError || (inventoryProducts.length ? 'No matching products found.' : 'No active Inventory products found.')}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  <FieldError message={errors.product2Name} />
-                  {productLoadError ? <p className="text-xs text-red-600">{productLoadError}</p> : null}
-                </div>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Description 2 <span className="required-asterisk">*</span></span>
-                  <textarea
-                    name="product2Description"
-                    value={form.product2Description}
-                    onChange={handleChange}
-                    rows={2}
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Description ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="Product description"
-                  />
-                  <FieldError message={errors.product2Description} />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">HSN/SAC 2</span>
-                  <input
-                    name="product2HsnSac"
-                    value={form.product2HsnSac}
-                    onChange={handleChange}
-                    className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                    placeholder="HSN/SAC code"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Quantity 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2Quantity"
-                    value={form.product2Quantity}
-                    onChange={handleChange}
-                    type="number"
-                    min="0"
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2Quantity ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="0"
-                  />
-                  <FieldError message={errors.product2Quantity} />
-                </label>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-4 pb-4 mb-4 border-b border-[#D1D5DB]">
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Expected Vendor Price 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2ExpectedVendorPrice"
-                    value={form.product2ExpectedVendorPrice}
-                    onChange={handleChange}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2ExpectedVendorPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="0.00"
-                  />
-                  <FieldError message={errors.product2ExpectedVendorPrice} />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Unit Price 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    name="product2UnitPrice"
-                    value={form.product2UnitPrice}
-                    onChange={handleChange}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${errors.product2UnitPrice ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                    placeholder="0.00"
-                  />
-                  <FieldError message={errors.product2UnitPrice} />
-                </label>
-
-                <div ref={tax2DropdownRef} className="relative space-y-1">
-                  <span className="text-xs font-semibold uppercase text-gray-500">Tax 2 <span className="required-asterisk">*</span></span>
-                  <input
-                    readOnly
-                    value={form.product2Tax}
-                    onClick={() => setTax2DropdownOpen(true)}
-                    onFocus={() => setTax2DropdownOpen(true)}
-                    onMouseDown={(event) => event.preventDefault()}
-                    placeholder="--Select--"
-                    className={`cursor-pointer w-full rounded-lg border px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 ${errors.product2Tax ? 'border-red-500 ring-red-100 focus:ring-red-200' : 'border-[#E5E7EB] focus:ring-[#CEC9BD]'}`}
-                  />
-                  <span className="pointer-events-none absolute right-3 top-[38px] text-gray-400">▼</span>
-                  {tax2DropdownOpen && (
-                    <div className="absolute z-20 mt-1 w-full rounded-lg border border-[#E5E7EB] bg-white shadow-lg">
-                      <div className="border-b border-[#EFECE5] p-2">
-                        <input
-                          autoFocus
-                          value={tax2Search}
-                          onChange={(event) => setTax2Search(event.target.value)}
-                          placeholder="Search tax"
-                          className="cursor-pointer w-full rounded-md border border-[#E5E7EB] px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                        />
-                      </div>
-                      <div className="max-h-52 overflow-y-auto">
-                        {filteredTax2Options.map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => handleTax2Select(option)}
-                            className={`cursor-pointer block w-full px-3 py-2 text-left text-sm hover:bg-[#F2EFE8] ${form.product2Tax === option ? 'bg-[#F2EFE8] font-medium text-gray-900' : 'text-gray-700'}`}
-                          >
-                            {option}
-                          </button>
-                        ))}
-                        {filteredTax2Options.length === 0 && (
-                          <div className="px-3 py-2 text-sm text-gray-500">No tax option found.</div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                  <FieldError message={errors.product2Tax} />
-                </div>
-              </div>
-            </>
-          )}
+          <QuotationProductsEditor
+            products={productRows}
+            errors={errors}
+            inventoryProducts={inventoryProducts}
+            isLoadingProducts={isLoadingProducts}
+            productLoadError={productLoadError}
+            allowManualProducts={isRentQuotation}
+            onChange={updateProductField}
+            onSelectInventoryProduct={handleInventoryProductRowSelect}
+            onSelectManualProduct={handleManualProductRowSelect}
+            onAddProduct={addProduct}
+            onRemoveProduct={removeProduct}
+          />
 
           {/* Commercial Section Row 1 */}
           <div className="grid gap-4 md:grid-cols-3 pb-4 mb-4">

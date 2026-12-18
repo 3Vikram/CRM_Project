@@ -5,7 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Minus, Plus, X } from 'lucide-react'
 import { Toast } from '@/sales/components/toast'
 import { SearchableSelect } from '@/sales/components/SearchableSelect'
-import { createOPF, fetchOPFById, updateOPF, type OPFRecord } from '@/sales/lib/opfApi'
+import { createOPF, fetchOPFById, updateOPF, type OPFProductRecord, type OPFRecord } from '@/sales/lib/opfApi'
 import { fetchLeads, type LeadRecord } from '@/sales/lib/leadApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { fetchSuppliers, type SupplierRecord } from '@/sales/lib/supplierApi'
@@ -16,6 +16,53 @@ const taxOptions = ['--Select--', 'CGST + SGST 5%', 'IGST 5%', 'CGST + SGST 12%'
 const currencyOptions = ['Rupee ₹', 'Dollar $', 'Euro €', 'Pound £']
 const amcOptions = ['Yes', 'No']
 const paymentTermsOptions = ['--Select--', 'As per MSA', '100% Advance', '50% Advance and 50% After Delivery', '30 Days', '45 Days', '60 Days', '90 Days', 'Custom']
+
+type OPFProductForm = {
+  supplierName: string
+  supplierContactPerson: string
+  product: string
+  description: string
+  quantity: string
+  unitPrice: string
+  vendorPrice: string
+  tax: string
+  startDate: string
+  endDate: string
+}
+
+type OPFProductSource = Partial<OPFProductRecord> & {
+  productName?: string
+  productDescription?: string
+  expectedVendorPrice?: string | number
+}
+
+const createEmptyProduct = (): OPFProductForm => ({
+  supplierName: '',
+  supplierContactPerson: '',
+  product: '',
+  description: '',
+  quantity: '',
+  unitPrice: '',
+  vendorPrice: '',
+  tax: '',
+  startDate: '',
+  endDate: '',
+})
+
+const toProductForm = (source: OPFProductSource = {}): OPFProductForm => ({
+  supplierName: source.supplierName || '',
+  supplierContactPerson: source.supplierContactPerson || '',
+  product: source.product || source.productName || '',
+  description: source.description || source.productDescription || '',
+  quantity: source.quantity === undefined ? '' : String(source.quantity),
+  unitPrice: source.unitPrice === undefined ? '' : String(source.unitPrice),
+  vendorPrice: source.vendorPrice === undefined
+    ? source.expectedVendorPrice === undefined ? '' : String(source.expectedVendorPrice)
+    : String(source.vendorPrice),
+  tax: source.tax || '',
+  startDate: source.startDate ? source.startDate.split('T')[0] : '',
+  endDate: source.endDate ? source.endDate.split('T')[0] : '',
+})
 
 const generateDocumentRowId = () => {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -64,22 +111,11 @@ export default function OPFGenerateFormPage() {
 
   // Section 1: Quotation Details
   const [quotationNumber, setQuotationNumber] = useState('')
-  const [selectedLead, setSelectedLead] = useState<LeadRecord | null>(null)
   const [customerName, setCustomerName] = useState('')
   const [contactPerson, setContactPerson] = useState('')
 
   // Section 2: Supplier/Product Details
-  const [supplierName, setSupplierName] = useState('')
-  const [selectedSupplier, setSelectedSupplier] = useState<SupplierRecord | null>(null)
-  const [supplierContactPerson, setSupplierContactPerson] = useState('')
-  const [product, setProduct] = useState('')
-  const [description, setDescription] = useState('')
-  const [quantity, setQuantity] = useState('')
-  const [unitPrice, setUnitPrice] = useState('')
-  const [vendorPrice, setVendorPrice] = useState('')
-  const [tax, setTax] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
+  const [products, setProducts] = useState<OPFProductForm[]>([createEmptyProduct()])
 
   // Section 3: Service/Purchase/End User Details
   const [serviceName, setServiceName] = useState('')
@@ -155,16 +191,9 @@ export default function OPFGenerateFormPage() {
         setQuotationNumber(opf.quotationNumber || '')
         setCustomerName(opf.customerName || '')
         setContactPerson(opf.contactPerson || '')
-        setSupplierName(opf.supplierName || '')
-        setSupplierContactPerson(opf.supplierContactPerson || '')
-        setProduct(opf.product || '')
-        setDescription(opf.description || '')
-        setQuantity(opf.quantity === undefined ? '' : String(opf.quantity))
-        setUnitPrice(opf.unitPrice === undefined ? '' : String(opf.unitPrice))
-        setVendorPrice(opf.vendorPrice === undefined ? '' : String(opf.vendorPrice))
-        setTax(opf.tax || '')
-        setStartDate(dateValue(opf.startDate))
-        setEndDate(dateValue(opf.endDate))
+        setProducts(opf.products?.length
+          ? opf.products.map((item: OPFProductRecord) => toProductForm(item))
+          : [toProductForm(opf)])
         setServiceName(opf.serviceName || '')
         setServiceCost(opf.serviceCost === undefined ? '' : String(opf.serviceCost))
         setServiceTax(opf.serviceTax === undefined ? '' : String(opf.serviceTax))
@@ -201,11 +230,6 @@ export default function OPFGenerateFormPage() {
     void loadOPF()
   }, [id])
 
-  useEffect(() => {
-    if (quotationNumber) setSelectedLead(leads.find((lead) => lead.quotationId === quotationNumber) || null)
-    if (supplierName) setSelectedSupplier(suppliers.find((supplier) => supplier.supplierName === supplierName) || null)
-  }, [leads, suppliers, quotationNumber, supplierName])
-
   // Get unique product names from all data sources
   const productOptions = useMemo(() => {
     const products = new Set<string>()
@@ -222,6 +246,7 @@ export default function OPFGenerateFormPage() {
 
   // Handle quotation selection and auto-fill
   const handleQuotationChange = (value: string) => {
+    setErrors({})
     clearFieldError('quotationNumber')
     clearFieldError('customerName')
     const quotationId = value
@@ -231,52 +256,41 @@ export default function OPFGenerateFormPage() {
     console.log('Selected Lead:', lead)
 
     if (lead) {
-      setSelectedLead(lead)
       setQuotationNumber(lead.quotationId || '')
       setCustomerName(lead.companyName || '')
       setContactPerson(lead.contactPerson || '')
-
-      // Auto-fill product and description if available
-      if (lead.products && lead.products.length > 0) {
-        const firstProduct = lead.products[0]
-        console.log('First Product:', firstProduct)
-
-        if (firstProduct.productName) setProduct(firstProduct.productName)
-        // Use productDescription field from the quotation
-        if (firstProduct.productDescription) {
-          setDescription(firstProduct.productDescription)
-          console.log('Auto-filled description:', firstProduct.productDescription)
-        }
-        if (firstProduct.quantity) setQuantity(String(firstProduct.quantity))
-        if (firstProduct.unitPrice) setUnitPrice(String(firstProduct.unitPrice))
-      }
-
-      console.log('Auto-filled customer, contact person, and description')
+      setProducts(lead.products?.length
+        ? lead.products.map((item) => toProductForm(item))
+        : [createEmptyProduct()])
     } else {
-      setSelectedLead(null)
       setQuotationNumber('')
       setCustomerName('')
       setContactPerson('')
-      setProduct('')
-      setDescription('')
+      setProducts([createEmptyProduct()])
     }
   }
 
   // Handle supplier selection and auto-fill contact
-  const handleSupplierChange = (value: string) => {
+  const handleSupplierChange = (index: number, value: string) => {
     clearFieldError('supplierName')
     clearFieldError('supplierContactPerson')
     const supplier = suppliers.find(s => s.supplierName === value)
+    setProducts((current) => current.map((item, itemIndex) => itemIndex === index
+      ? {
+          ...item,
+          supplierName: supplier?.supplierName || '',
+          supplierContactPerson: supplier?.contactName || '',
+        }
+      : item))
+    clearFieldError(`products.${index}.supplierName`)
+    clearFieldError(`products.${index}.supplierContactPerson`)
+  }
 
-    if (supplier) {
-      setSelectedSupplier(supplier)
-      setSupplierName(supplier.supplierName || '')
-      setSupplierContactPerson(supplier.contactName || '')
-    } else {
-      setSelectedSupplier(null)
-      setSupplierName('')
-      setSupplierContactPerson('')
-    }
+  const updateProduct = <K extends keyof OPFProductForm>(index: number, field: K, value: OPFProductForm[K]) => {
+    setProducts((current) => current.map((item, itemIndex) => (
+      itemIndex === index ? { ...item, [field]: value } : item
+    )))
+    clearFieldError(`products.${index}.${field}`)
   }
 
   const validate = () => {
@@ -284,16 +298,19 @@ export default function OPFGenerateFormPage() {
 
     if (!quotationNumber.trim()) newErrors.quotationNumber = 'Quotation No is required'
     if (!customerName.trim()) newErrors.customerName = 'Customer Name is required'
-    if (!supplierName.trim()) newErrors.supplierName = 'Supplier Name is required'
-    if (!supplierContactPerson.trim()) newErrors.supplierContactPerson = 'Supplier Contact Person is required'
-    if (!product.trim()) newErrors.product = 'Product is required'
-    if (!description.trim()) newErrors.description = 'Description is required'
-    if (!quantity || Number(quantity) <= 0) newErrors.quantity = 'Quantity is required and must be > 0'
-    if (!unitPrice || Number(unitPrice) < 0) newErrors.unitPrice = 'Unit Price is required'
-    if (!vendorPrice || Number(vendorPrice) < 0) newErrors.vendorPrice = 'Vendor Price is required'
-    if (!tax) newErrors.tax = 'Tax is required'
-    if (!startDate) newErrors.startDate = 'Start Date is required'
-    if (!endDate) newErrors.endDate = 'End Date is required'
+    products.forEach((item, index) => {
+      const prefix = `products.${index}.`
+      if (!item.supplierName.trim()) newErrors[`${prefix}supplierName`] = 'Supplier Name is required'
+      if (!item.supplierContactPerson.trim()) newErrors[`${prefix}supplierContactPerson`] = 'Supplier Contact Person is required'
+      if (!item.product.trim()) newErrors[`${prefix}product`] = 'Product is required'
+      if (!item.description.trim()) newErrors[`${prefix}description`] = 'Description is required'
+      if (!item.quantity || Number(item.quantity) <= 0) newErrors[`${prefix}quantity`] = 'Quantity is required and must be > 0'
+      if (!item.unitPrice || Number(item.unitPrice) < 0) newErrors[`${prefix}unitPrice`] = 'Unit Price is required'
+      if (!item.vendorPrice || Number(item.vendorPrice) < 0) newErrors[`${prefix}vendorPrice`] = 'Vendor Price is required'
+      if (!item.tax) newErrors[`${prefix}tax`] = 'Tax is required'
+      if (!item.startDate) newErrors[`${prefix}startDate`] = 'Start Date is required'
+      if (!item.endDate) newErrors[`${prefix}endDate`] = 'End Date is required'
+    })
     if (!customerPONo.trim()) newErrors.customerPONo = 'Customer PO No is required'
     if (!customerPODate) newErrors.customerPODate = 'Customer PO Date is required'
     const hasNewDocument = uploadedDocuments.some((document) => document.file !== null)
@@ -333,16 +350,18 @@ export default function OPFGenerateFormPage() {
       )
       if (selectedCustomer?._id) formData.append('customerId', selectedCustomer._id)
       formData.append('contactPerson', contactPerson)
-      formData.append('supplierName', supplierName)
-      formData.append('supplierContactPerson', supplierContactPerson)
-      formData.append('product', product)
-      formData.append('description', description)
-      formData.append('quantity', quantity)
-      formData.append('unitPrice', unitPrice)
-      formData.append('vendorPrice', vendorPrice)
-      formData.append('tax', tax)
-      formData.append('startDate', startDate)
-      formData.append('endDate', endDate)
+      formData.append('products', JSON.stringify(products))
+      const firstProduct = products[0]
+      formData.append('supplierName', firstProduct.supplierName)
+      formData.append('supplierContactPerson', firstProduct.supplierContactPerson)
+      formData.append('product', firstProduct.product)
+      formData.append('description', firstProduct.description)
+      formData.append('quantity', firstProduct.quantity)
+      formData.append('unitPrice', firstProduct.unitPrice)
+      formData.append('vendorPrice', firstProduct.vendorPrice)
+      formData.append('tax', firstProduct.tax)
+      formData.append('startDate', firstProduct.startDate)
+      formData.append('endDate', firstProduct.endDate)
       formData.append('serviceName', serviceName)
       formData.append('serviceCost', serviceCost)
       formData.append('serviceTax', serviceTax)
@@ -391,20 +410,9 @@ export default function OPFGenerateFormPage() {
 
   const handleReset = () => {
     setQuotationNumber('')
-    setSelectedLead(null)
     setCustomerName('')
     setContactPerson('')
-    setSupplierName('')
-    setSelectedSupplier(null)
-    setSupplierContactPerson('')
-    setProduct('')
-    setDescription('')
-    setQuantity('')
-    setUnitPrice('')
-    setVendorPrice('')
-    setTax('')
-    setStartDate('')
-    setEndDate('')
+    setProducts([createEmptyProduct()])
     setServiceName('')
     setServiceCost('')
     setServiceTax('')
@@ -507,117 +515,126 @@ export default function OPFGenerateFormPage() {
 
         {/* SECTION 2: SUPPLIER/PRODUCT DETAILS */}
         <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <FormField label="Supplier Name" required error={errors.supplierName}>
+          {products.map((item, index) => {
+            const error = (field: keyof OPFProductForm) => errors[`products.${index}.${field}`]
+
+            return (
+              <div key={index} className={index > 0 ? 'mt-6 border-t border-[#EFECE5] pt-6' : ''}>
+                {products.length > 1 && <h3 className="mb-4 text-sm font-semibold text-slate-700">Product Details {index + 1}</h3>}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <FormField label="Supplier Name" required error={error('supplierName')}>
               <SearchableSelect
-                value={supplierName}
-                onChange={handleSupplierChange}
+                value={item.supplierName}
+                onChange={(value) => handleSupplierChange(index, value)}
                 options={suppliers.map(supplier => supplier.supplierName)}
                 placeholder="Select Supplier"
-                error={errors.supplierName}
+                error={error('supplierName')}
               />
             </FormField>
 
-            <FormField label="Supplier Contact Person" required error={errors.supplierContactPerson}>
+            <FormField label="Supplier Contact Person" required error={error('supplierContactPerson')}>
               <input
                 type="text"
-                value={supplierContactPerson}
-                onChange={(e) => { setSupplierContactPerson(e.target.value); clearFieldError('supplierContactPerson') }}
+                value={item.supplierContactPerson}
+                onChange={(e) => updateProduct(index, 'supplierContactPerson', e.target.value)}
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
-                  errors.supplierContactPerson ? 'border-red-500' : 'border-[#EFECE5]'
+                  error('supplierContactPerson') ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
               />
             </FormField>
 
-            <FormField label="Product" required error={errors.product}>
+            <FormField label="Product" required error={error('product')}>
               <SearchableSelect
-                value={product}
-                onChange={(e) => { setProduct(e); clearFieldError('product') }}
+                value={item.product}
+                onChange={(value) => updateProduct(index, 'product', value)}
                 options={productOptions}
                 placeholder="Select or search product"
-                error={errors.product}
+                error={error('product')}
               />
             </FormField>
 
-            <FormField label="Description" required error={errors.description}>
+            <FormField label="Description" required error={error('description')}>
               <input
                 type="text"
-                value={description}
-                onChange={(e) => { setDescription(e.target.value); clearFieldError('description') }}
+                value={item.description}
+                onChange={(e) => updateProduct(index, 'description', e.target.value)}
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
-                  errors.description ? 'border-red-500' : 'border-[#EFECE5]'
+                  error('description') ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
               />
             </FormField>
 
-            <FormField label="Quantity" required error={errors.quantity}>
+            <FormField label="Quantity" required error={error('quantity')}>
               <input
                 type="number"
-                value={quantity}
-                onChange={(e) => { setQuantity(e.target.value); clearFieldError('quantity') }}
+                value={item.quantity}
+                onChange={(e) => updateProduct(index, 'quantity', e.target.value)}
                 step="0.01"
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
-                  errors.quantity ? 'border-red-500' : 'border-[#EFECE5]'
+                  error('quantity') ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
               />
             </FormField>
 
-            <FormField label="Unit Price" required error={errors.unitPrice}>
+            <FormField label="Unit Price" required error={error('unitPrice')}>
               <input
                 type="number"
-                value={unitPrice}
-                onChange={(e) => { setUnitPrice(e.target.value); clearFieldError('unitPrice') }}
+                value={item.unitPrice}
+                onChange={(e) => updateProduct(index, 'unitPrice', e.target.value)}
                 step="0.01"
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
-                  errors.unitPrice ? 'border-red-500' : 'border-[#EFECE5]'
+                  error('unitPrice') ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
               />
             </FormField>
 
-            <FormField label="Vendor Price" required error={errors.vendorPrice}>
+            <FormField label="Vendor Price" required error={error('vendorPrice')}>
               <input
                 type="number"
-                value={vendorPrice}
-                onChange={(e) => { setVendorPrice(e.target.value); clearFieldError('vendorPrice') }}
+                value={item.vendorPrice}
+                onChange={(e) => updateProduct(index, 'vendorPrice', e.target.value)}
                 step="0.01"
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
-                  errors.vendorPrice ? 'border-red-500' : 'border-[#EFECE5]'
+                  error('vendorPrice') ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
               />
             </FormField>
 
-            <FormField label="Tax" required error={errors.tax}>
+            <FormField label="Tax" required error={error('tax')}>
               <SearchableSelect
-                value={tax}
-                onChange={(value) => { setTax(value); clearFieldError('tax') }}
+                value={item.tax}
+                onChange={(value) => updateProduct(index, 'tax', value)}
                 options={taxOptions.filter(option => option !== '--Select--')}
                 placeholder="Select tax option"
-                error={errors.tax}
+                error={error('tax')}
               />
             </FormField>
 
-            <FormField label="Start Date" required error={errors.startDate}>
+            <FormField label="Start Date" required error={error('startDate')}>
               <input
                 type="date"
-                value={startDate}
-                onChange={(e) => { setStartDate(e.target.value); clearFieldError('startDate') }}
+                value={item.startDate}
+                onChange={(e) => updateProduct(index, 'startDate', e.target.value)}
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
-                  errors.startDate ? 'border-red-500' : 'border-[#EFECE5]'
+                  error('startDate') ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
               />
             </FormField>
 
-            <FormField label="End Date" required error={errors.endDate}>
+            <FormField label="End Date" required error={error('endDate')}>
               <input
                 type="date"
-                value={endDate}
-                onChange={(e) => { setEndDate(e.target.value); clearFieldError('endDate') }}
+                value={item.endDate}
+                onChange={(e) => updateProduct(index, 'endDate', e.target.value)}
                 className={`w-full rounded-lg border px-3 py-2.5 text-sm ${
-                  errors.endDate ? 'border-red-500' : 'border-[#EFECE5]'
+                  error('endDate') ? 'border-red-500' : 'border-[#EFECE5]'
                 } bg-white focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]`}
               />
             </FormField>
-          </div>
+                </div>
+              </div>
+            )
+          })}
         </div>
 
         <div className="border-b border-gray-300"></div>

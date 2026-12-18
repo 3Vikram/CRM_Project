@@ -16,6 +16,7 @@ import { ActionMenu } from '@/sales/components/ActionMenu'
 import { PageFilters, PageFiltersToggle, type PageFilterField, type PageFilterValues } from '@/sales/components/PageFilters'
 import { downloadExcelReport } from '@/lib/downloadExcelReport'
 import { toExcelDate } from '@/sales/lib/excelFormat'
+import { groupQuotationProducts } from '@/sales/lib/quotationProductGroups'
 
 const entriesOptions = [10, 25, 50, 100]
 
@@ -44,7 +45,8 @@ const getProductNames = (products?: any[]) => {
 
 const calculateGrandTotal = (products?: any[]) => {
   if (!products || !Array.isArray(products) || products.length === 0) return '-'
-  const total = products.reduce((sum, p) => {
+  const firstProductGroup = groupQuotationProducts(products)[0] || []
+  const total = firstProductGroup.reduce((sum, p) => {
     const quantity = Number(p.quantity) || 0
     const unitPrice = Number(p.unitPrice) || 0
     return sum + quantity * unitPrice
@@ -209,7 +211,10 @@ export default function QuotationDashboardPage({
       quote.companyName || '',
       quote.contactPerson || '',
       quote.products?.map((product) => product.productName || '').filter(Boolean).join(', ') || '',
-      Number(quote.products?.reduce((total, product) => total + (Number(product.quantity) || 0) * (Number(product.unitPrice) || 0), 0)) || 0,
+      Number((groupQuotationProducts(quote.products || [])[0] || []).reduce(
+        (total, product) => total + (Number(product.quantity) || 0) * (Number(product.unitPrice) || 0),
+        0,
+      )) || 0,
       toExcelDate(quote.createdDate),
       toExcelDate(quote.quotationDetails?.expectedClosure),
       quote.quotationDetails?.delivery || '',
