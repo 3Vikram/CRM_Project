@@ -45,6 +45,7 @@ type ProductRow = {
   description: string
   serialNumber: string
   productModel: string
+  opfProductIndex?: string
   hsnSac: string
   quantity: string
   uom: string
@@ -56,6 +57,7 @@ type ProductRow = {
 
 type DeliveryChallanForm = {
   dcDate: string
+  opfId: string
   opfNo: string
   transactionType: 'Rent' | 'Sold' | ''
   customerName: string
@@ -86,6 +88,17 @@ type DashboardRow = {
   product: string
   serialNumber: string
   quantity: number
+  currency: string
+  grandTotal: number
+  items: Array<{
+    productName: string
+    productModel: string
+    serialNumber: string
+    quantity: number
+    unitPrice: number
+    tax: number
+    lineTotal: number
+  }>
   opfNo: string
   transactionType: 'Rent' | 'Sold' | ''
   deliveryStatus: string
@@ -124,6 +137,7 @@ type DeliveryChallanRecord = {
   contactPerson?: string
   status?: string
   createdAt?: string
+  opfId?: string
   opfNo?: string
   accountManager?: string
   poNo?: string
@@ -134,6 +148,9 @@ type DeliveryChallanRecord = {
   deliveryInDays?: number | null
   expectedClosure?: string
   currency?: string
+  subtotal?: number
+  taxTotal?: number
+  grandTotal?: number
   dispatchedThrough?: string
   destination?: string
   returnDate?: string
@@ -150,6 +167,7 @@ type DeliveryChallanRecord = {
     uom?: string
     unitPrice?: number
     tax?: number
+    lineTotal?: number
   }>
 }
 
@@ -159,6 +177,20 @@ type SalesOPFRecord = {
   opfNo?: string
   quotationType?: 'rent' | 'sold'
   transactionType?: 'Rent' | 'Sold'
+}
+
+type SalesOPFProduct = {
+  product?: string
+  productName?: string
+  productModel?: string
+  description?: string
+  productDescription?: string
+  serialNumber?: string
+  hsnSac?: string
+  uom?: string
+  quantity?: number | string
+  unitPrice?: number | string
+  tax?: string | number
 }
 
 type SalesOPFDetails = SalesOPFRecord & {
@@ -177,21 +209,12 @@ type SalesOPFDetails = SalesOPFRecord & {
   unitPrice?: number | string
   tax?: string
   serialNumber?: string
-  products?: Array<{
-    product?: string
-    productName?: string
-    productModel?: string
-    description?: string
-    productDescription?: string
-    serialNumber?: string
-    quantity?: number | string
-    unitPrice?: number | string
-    tax?: string | number
-  }>
+  products?: SalesOPFProduct[]
 }
 
 const API_URL = import.meta.env.VITE_API_URL || ''
 const SALES_API_URL = '/api'
+const OPF_PRODUCT_VALIDATION_MESSAGE = 'The selected product is not available in this OPF.'
 
 const fetchSalesCustomerOptions = async (): Promise<CustomerOption[]> => {
   const response = await fetch(`${SALES_API_URL}/customers/inventory-options`, {
@@ -283,6 +306,7 @@ const createEmptyRow = (): ProductRow => ({
   description: '',
   serialNumber: '',
   productModel: '',
+  opfProductIndex: undefined,
   hsnSac: '',
   quantity: '',
   uom: '',
@@ -293,6 +317,7 @@ const createEmptyRow = (): ProductRow => ({
 
 const emptyForm = (): DeliveryChallanForm => ({
   dcDate: new Date().toISOString().slice(0, 10),
+  opfId: '',
   opfNo: '',
   transactionType: '',
   customerName: '',
@@ -314,32 +339,55 @@ const emptyForm = (): DeliveryChallanForm => ({
   status: 'Open',
 })
 
-const mapChallanToDashboardRow = (challan: DeliveryChallanRecord): DashboardRow => ({
-  id: String(challan.id || challan._id || ''),
-  dcNo: challan.challanNumber || 'â€”',
-  createdBy: challan.createdBy || 'â€”',
-  customerName: challan.customerName || 'â€”',
-  contactPerson: challan.contactPerson || 'â€”',
-  product: (Array.isArray(challan.items) ? challan.items : [])
-    .map((item: { productName?: string }) => item.productName)
-    .filter(Boolean)
-    .join(', ') || 'â€”',
-  serialNumber: (Array.isArray(challan.items) ? challan.items : [])
-    .map((item) => item.serialNumber)
-    .filter(Boolean)
-    .join(', ') || 'â€”',
-  quantity: (Array.isArray(challan.items) ? challan.items : [])
-    .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0),
-  opfNo: challan.opfNo || 'â€”',
-  transactionType: challan.transactionType || '',
-  deliveryStatus: challan.deliveryStatus || challan.status || 'Pending',
-  assetId: (Array.isArray(challan.items) ? challan.items : []).find((item) => item.assetId)?.assetId || '',
-  pdfUrl: challan.pdfUrl || '',
-  dcDate: challan.dcDate
-    ? new Date(challan.dcDate).toISOString().slice(0, 10)
-    : challan.createdAt ? new Date(challan.createdAt).toISOString().slice(0, 10) : 'â€”',
-  status: challan.status || 'â€”',
-})
+const mapChallanToDashboardRow = (challan: DeliveryChallanRecord): DashboardRow => {
+  const challanItems = Array.isArray(challan.items) ? challan.items : []
+  const items = challanItems.map((item) => {
+    const quantity = Number(item.quantity) || 0
+    const unitPrice = Number(item.unitPrice) || 0
+    const tax = Number(item.tax) || 0
+    return {
+      productName: item.productName || '',
+      productModel: item.productModel || '',
+      serialNumber: item.serialNumber || '',
+      quantity,
+      unitPrice,
+      tax,
+      lineTotal: Number(item.lineTotal ?? quantity * unitPrice * (1 + tax / 100)),
+    }
+  })
+  const computedGrandTotal = items.reduce((total, item) => total + item.lineTotal, 0)
+  return {
+    id: String(challan.id || challan._id || ''),
+    dcNo: challan.challanNumber || 'â€”',
+    createdBy: challan.createdBy || 'â€”',
+    customerName: challan.customerName || 'â€”',
+    contactPerson: challan.contactPerson || 'â€”',
+    product: challanItems
+      .map((item: { productName?: string }) => item.productName)
+      .filter(Boolean)
+      .join(', ') || 'â€”',
+    serialNumber: challanItems
+      .map((item) => item.serialNumber)
+      .filter(Boolean)
+      .join(', ') || 'â€”',
+    quantity: challanItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0),
+    currency: challan.currency || 'INR',
+    grandTotal: challan.grandTotal == null ? computedGrandTotal : Number(challan.grandTotal),
+    items,
+    opfNo: challan.opfNo || 'â€”',
+    transactionType: challan.transactionType || '',
+    deliveryStatus: challan.deliveryStatus || challan.status || 'Pending',
+    assetId: challanItems.find((item) => item.assetId)?.assetId || '',
+    pdfUrl: challan.pdfUrl || '',
+    dcDate: challan.dcDate
+      ? new Date(challan.dcDate).toISOString().slice(0, 10)
+      : challan.createdAt ? new Date(challan.createdAt).toISOString().slice(0, 10) : 'â€”',
+    status: challan.status || 'â€”',
+  }
+}
+
+const formatMoney = (value: number) =>
+  new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
 
 const getRowSerialNumbers = (row: DashboardRow) => Array.from(
   new Set(
@@ -364,6 +412,9 @@ export default function DCTrackingPage() {
   const [opfContactPersonLocked, setOpfContactPersonLocked] = useState(false)
   const [customerOptions, setCustomerOptions] = useState<CustomerOption[]>([])
   const [productOptions, setProductOptions] = useState<ProductOption[]>([])
+  const [opfProducts, setOpfProducts] = useState<SalesOPFProduct[]>([])
+  const [opfProductsLoaded, setOpfProductsLoaded] = useState(true)
+  const [opfProductValidationError, setOpfProductValidationError] = useState('')
   const [rows, setRows] = useState<ProductRow[]>([createEmptyRow()])
   const [dcRows, setDcRows] = useState<DashboardRow[]>([])
   const [serialNumberFilter, setSerialNumberFilter] = useState('')
@@ -538,7 +589,7 @@ export default function DCTrackingPage() {
       await downloadExcelReport({
         fileName: 'Delivery_Challan_Report.xlsx',
         sheetName: 'Delivery Challans',
-        headers: ['DC No', 'DC Date', 'Customer Name', 'OPF Number', 'Transaction Type', 'Product', 'Serial Number', 'Quantity', 'Delivery Status'],
+        headers: ['DC No', 'DC Date', 'Customer Name', 'OPF Number', 'Transaction Type', 'Product', 'Serial Number', 'Quantity', 'Product Pricing', 'DC Total', 'Delivery Status'],
         rows: reportRows.map((row) => [
           row.dcNo,
           row.dcDate === 'â€”' ? '' : new Date(row.dcDate),
@@ -548,11 +599,16 @@ export default function DCTrackingPage() {
           row.product,
           row.serialNumber,
           row.quantity,
+          row.items.map((item) => {
+            const amount = item.quantity * item.unitPrice
+            return `${item.serialNumber || item.productName}: Qty ${item.quantity} x ${row.currency} ${formatMoney(item.unitPrice)}; Tax ${formatMoney(item.tax)}%; Amount ${row.currency} ${formatMoney(amount)}`
+          }).join('\n'),
+          `${row.currency} ${formatMoney(row.grandTotal)}`,
           row.deliveryStatus,
         ]),
-        textColumns: [0, 3, 6],
+        textColumns: [0, 3, 6, 8],
         dateColumns: [1],
-        wrapColumns: [2, 5],
+        wrapColumns: [2, 5, 8],
       })
     } catch (error) {
       setToastType('error')
@@ -625,8 +681,45 @@ export default function DCTrackingPage() {
     )
   }
 
-    const addRow = () => {
-      if (selectedAsset) return
+  const createOpfProductRow = (product: SalesOPFProduct, index: number, rowId = makeRowId()): ProductRow => {
+    const productName = (product.productName || product.product || '').trim()
+    const taxValue = String(product.tax || '').match(/\d+(?:\.\d+)?/)?.[0] || ''
+    const catalogProduct = productOptions.find(
+      (option) => option.productName.trim().toLowerCase() === productName.toLowerCase()
+    )
+    return {
+      ...createEmptyRow(),
+      id: rowId,
+      opfProductIndex: String(index),
+      productId: catalogProduct?.id || '',
+      productName,
+      productModel: product.productModel || '',
+      description: (product.description || product.productDescription || '').trim(),
+      serialNumber: product.serialNumber?.trim() || '',
+      hsnSac: product.hsnSac || catalogProduct?.hsnSac || '',
+      uom: product.uom || '',
+      quantity: product.quantity == null ? '' : String(product.quantity),
+      unitPrice: product.unitPrice == null ? '' : String(product.unitPrice),
+      tax: taxValue,
+      isFromOpf: true,
+    }
+  }
+
+  const selectOpfProduct = (rowId: string, productIndex: string) => {
+    const index = Number(productIndex)
+    const product = Number.isInteger(index) ? opfProducts[index] : undefined
+    if (!product) {
+      setOpfProductValidationError(OPF_PRODUCT_VALIDATION_MESSAGE)
+      return
+    }
+    setOpfProductValidationError('')
+    setRows((current) => current.map((row) => row.id === rowId
+      ? createOpfProductRow(product, index, row.id)
+      : row))
+  }
+
+  const addRow = () => {
+    if (selectedAsset) return
     setRows((prev) => [...prev, createEmptyRow()])
   }
 
@@ -662,6 +755,9 @@ export default function DCTrackingPage() {
     setForm(emptyForm())
     setDispatchName('')
     setRows([createEmptyRow()])
+    setOpfProducts([])
+    setOpfProductsLoaded(true)
+    setOpfProductValidationError('')
     setEditingDcId(null)
     setSelectedAsset(null)
     setOpfCustomerNameLocked(false)
@@ -731,6 +827,9 @@ export default function DCTrackingPage() {
   const openEditForm = (row: DashboardRow) => {
     setEditingDcId(row.id)
     setDispatchName('')
+    setOpfProducts([])
+    setOpfProductsLoaded(true)
+    setOpfProductValidationError('')
     setOpfCustomerNameLocked(false)
     setOpfContactPersonLocked(false)
     setForm({
@@ -739,13 +838,38 @@ export default function DCTrackingPage() {
       contactPerson: row.contactPerson === 'â€”' ? '' : row.contactPerson,
       status: row.status,
     })
-    void fetch(`${API_URL}/api/delivery-challans/${encodeURIComponent(row.id)}`)
-      .then(async (response) => {
+    void (async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/delivery-challans/${encodeURIComponent(row.id)}`)
         if (!response.ok) throw new Error('Unable to load delivery challan')
         const challan = await response.json() as DeliveryChallanRecord
+        const selectedOpf = opfOptions.find((opf) => opf._id === challan.opfId)
+          || opfOptions.find((opf) => opf.opfNo?.toLowerCase() === challan.opfNo?.toLowerCase())
+        const opfId = challan.opfId || selectedOpf?._id || ''
+        let editOpfProducts: SalesOPFProduct[] = []
+
+        if (opfId) {
+          setOpfProductsLoaded(false)
+          const opfResponse = await fetch(`${SALES_API_URL}/opf/inventory-options/${encodeURIComponent(opfId)}`)
+          const opfResult = await opfResponse.json().catch(() => ({}))
+          if (!opfResponse.ok || opfResult.success !== true || !opfResult.data) {
+            throw new Error(opfResult.message || 'Unable to load products for the selected OPF.')
+          }
+          const opfDetails = opfResult.data as SalesOPFDetails
+          editOpfProducts = Array.isArray(opfDetails.products) && opfDetails.products.length > 0
+            ? opfDetails.products
+            : [opfDetails]
+          setOpfProducts(editOpfProducts)
+          setOpfProductsLoaded(true)
+        } else {
+          setOpfProductsLoaded(!challan.opfNo)
+          if (challan.opfNo) setOpfProductValidationError(OPF_PRODUCT_VALIDATION_MESSAGE)
+        }
+
         setDispatchName(challan.dispatchName || '')
         setForm({
           dcDate: challan.dcDate ? String(challan.dcDate).slice(0, 10) : new Date().toISOString().slice(0, 10),
+          opfId,
           opfNo: challan.opfNo || '',
           transactionType: challan.transactionType || '',
           customerName: challan.customerName || '',
@@ -766,11 +890,16 @@ export default function DCTrackingPage() {
           deliveryNote: challan.deliveryNote || '',
           status: challan.status === 'Close' ? 'Close' : 'Open',
         })
-        setRows(
-          (Array.isArray(challan.items) ? challan.items : []).map((item) => ({
+        const editRows = (Array.isArray(challan.items) ? challan.items : []).map((item) => {
+          const productName = item.productName || ''
+          const opfProductIndex = editOpfProducts.findIndex((product) =>
+            (product.productName || product.product || '').trim().toLowerCase() === productName.trim().toLowerCase()
+          )
+          return {
             id: makeRowId(),
             productId: item.productId || '',
-            productName: item.productName || '',
+            opfProductIndex: opfProductIndex >= 0 ? String(opfProductIndex) : undefined,
+            productName,
             productModel: item.productModel || '',
             description: item.description || '',
             serialNumber: item.serialNumber || '',
@@ -779,15 +908,20 @@ export default function DCTrackingPage() {
             uom: item.uom || '',
             unitPrice: String(item.unitPrice ?? ''),
             tax: String(item.tax ?? ''),
-            isFromOpf: false,
+            isFromOpf: Boolean(challan.opfNo),
             assetId: item.assetId || undefined,
-          }))
-        )
-      })
-      .catch((error) => {
+          }
+        })
+        if (challan.opfNo && editRows.some((item) => item.opfProductIndex === undefined)) {
+          setOpfProductValidationError(OPF_PRODUCT_VALIDATION_MESSAGE)
+        }
+        setRows(editRows)
+      } catch (error) {
+        setOpfProductsLoaded(false)
         setToastType('error')
         setToastMessage(error instanceof Error ? error.message : 'Unable to load delivery challan')
-      })
+      }
+    })()
     setShowForm(true)
   }
 
@@ -796,6 +930,7 @@ export default function DCTrackingPage() {
     const selectedOpf = opfOptions.find((opf) => opf._id === opfId)
     setForm((prev) => ({
       ...prev,
+      opfId: selectedOpf?._id || '',
       opfNo: selectedOpf?.opfNo || opfId,
       transactionType: selectedOpf?.transactionType || '',
       customerName: '',
@@ -804,6 +939,9 @@ export default function DCTrackingPage() {
       poNo: '',
       poDate: '',
     }))
+    setOpfProducts([])
+    setOpfProductsLoaded(!opfId)
+    setOpfProductValidationError('')
     if (!selectedAsset) setRows([createEmptyRow()])
     setOpfCustomerNameLocked(Boolean(opfId))
     setOpfContactPersonLocked(Boolean(opfId))
@@ -825,6 +963,11 @@ export default function DCTrackingPage() {
       if (!transactionType) {
         throw new Error('The selected OPF has no structured Rent/Sold transaction type.')
       }
+      const selectedProducts = Array.isArray(opf.products) && opf.products.length > 0
+        ? opf.products
+        : [opf]
+      setOpfProducts(selectedProducts)
+      setOpfProductsLoaded(true)
       const customerName = opf.customerName?.trim() || ''
       const matchedCustomer = customerOptions.find((customer) => customer.id === opf.customerId)
         || customerOptions.find((customer) => customer.name.toLowerCase() === customerName.toLowerCase())
@@ -837,43 +980,27 @@ export default function DCTrackingPage() {
         poNo: opf.customerPONo?.trim() || '',
         poDate: opf.customerPODate ? String(opf.customerPODate).slice(0, 10) : '',
       }))
-      const opfProducts = Array.isArray(opf.products) && opf.products.length > 0
-        ? opf.products
-        : [opf]
+      setForm((prev) => ({ ...prev, transactionType }))
       if (selectedAsset) {
-        const selectedProduct = opfProducts.find((product) =>
+        const selectedProductIndex = selectedProducts.findIndex((product) =>
           (product.productName || product.product || '').trim().toLowerCase()
             === (selectedAsset.productName || selectedAsset.name || '').trim().toLowerCase()
         )
-        if (!selectedProduct) {
-          throw new Error('The selected asset product is not listed on this OPF.')
+        if (selectedProductIndex < 0) {
+          setOpfProductValidationError(OPF_PRODUCT_VALIDATION_MESSAGE)
+          return
         }
+        const selectedProduct = selectedProducts[selectedProductIndex]
+        setOpfProductValidationError('')
         setRows((current) => current.map((row) => row.assetId === selectedAsset.id ? {
           ...row,
+          opfProductIndex: String(selectedProductIndex),
           unitPrice: selectedProduct.unitPrice == null ? row.unitPrice : String(selectedProduct.unitPrice),
           tax: String(selectedProduct.tax || '').match(/\d+(?:\.\d+)?/)?.[0] || row.tax,
         } : row))
       } else {
-        setRows(opfProducts.map((product) => {
-        const productName = (product.productName || product.product || '').trim()
-        const taxValue = String(product.tax || '').match(/\d+(?:\.\d+)?/)?.[0] || ''
-        return {
-          ...createEmptyRow(),
-          productId: productOptions.find(
-            (option) => option.productName.trim().toLowerCase() === productName.toLowerCase()
-          )?.id || '',
-          productName,
-          productModel: product.productModel || '',
-          description: (product.description || product.productDescription || '').trim(),
-          serialNumber: product.serialNumber?.trim() || '',
-          quantity: product.quantity == null ? '' : String(product.quantity),
-          unitPrice: product.unitPrice == null ? '' : String(product.unitPrice),
-          tax: taxValue,
-          isFromOpf: true,
-        }
-        }))
+        setRows(selectedProducts.map((product, index) => createOpfProductRow(product, index)))
       }
-      setForm((prev) => ({ ...prev, transactionType }))
 
       if (!customerName || !contactPerson) {
         setToastType('info')
@@ -882,6 +1009,7 @@ export default function DCTrackingPage() {
     } catch (error) {
       if (fetchSequence !== opfFetchSequence.current) return
       console.error('Unable to fetch selected OPF details from Sales:', error)
+      setOpfProductsLoaded(false)
       setToastType('error')
       setToastMessage(error instanceof Error ? error.message : 'Unable to fetch the selected OPF details from Sales')
     }
@@ -900,6 +1028,11 @@ export default function DCTrackingPage() {
       setToastMessage('Select an eligible Rent or Sold OPF before dispatching this asset.')
       return
     }
+    if ((form.opfId || form.opfNo) && !opfProductsLoaded) {
+      setToastType('error')
+      setToastMessage('Unable to verify products for the selected OPF. Select the OPF again and retry.')
+      return
+    }
     if (form.dispatchedThrough === 'Person' && !dispatchName.trim()) {
       setToastType('error')
       setToastMessage('Person Name is required when Despatched Through is Person.')
@@ -912,6 +1045,22 @@ export default function DCTrackingPage() {
       setToastMessage('Add at least one product row.')
       return
     }
+
+    if (form.opfId || form.opfNo) {
+      const hasInvalidOpfProduct = validRows.some((row) => {
+        const index = Number(row.opfProductIndex)
+        const opfProduct = Number.isInteger(index) ? opfProducts[index] : undefined
+        const opfProductName = (opfProduct?.productName || opfProduct?.product || '').trim().toLowerCase()
+        return !opfProduct || opfProductName !== row.productName.trim().toLowerCase()
+      })
+      if (hasInvalidOpfProduct) {
+        setOpfProductValidationError(OPF_PRODUCT_VALIDATION_MESSAGE)
+        setToastType('error')
+        setToastMessage(OPF_PRODUCT_VALIDATION_MESSAGE)
+        return
+      }
+    }
+    setOpfProductValidationError('')
 
     for (const row of validRows) {
       if (!row.productName.trim()) {
@@ -944,9 +1093,9 @@ export default function DCTrackingPage() {
       const payload = {
         requestId: requestId.current || (requestId.current = ((typeof window.crypto?.randomUUID === 'function') ? window.crypto.randomUUID() : ('dc-' + Date.now() + '-' + Math.random().toString(36).slice(2)))),
         dcDate: form.dcDate,
+        opfId: form.opfId || opfOptions.find((opf) => opf.opfNo === form.opfNo)?._id || '',
         opfNo: form.opfNo,
         transactionType: form.transactionType,
-        opfId: opfOptions.find((opf) => opf.opfNo === form.opfNo)?._id || '',
         dispatchName: dispatchName.trim(),
         customerName: form.customerName,
         customerId: selectedCustomer?.id || form.customerId,
@@ -992,6 +1141,9 @@ export default function DCTrackingPage() {
 
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
+        if (data.error === OPF_PRODUCT_VALIDATION_MESSAGE) {
+          setOpfProductValidationError(OPF_PRODUCT_VALIDATION_MESSAGE)
+        }
         if (data.challan) {
           const savedChallan = data.challan as DeliveryChallanRecord
           const savedRow = mapChallanToDashboardRow(savedChallan)
@@ -1020,6 +1172,9 @@ export default function DCTrackingPage() {
       requestId.current = ''
       resetForm()
     } catch (error) {
+      if (error instanceof Error && error.message === OPF_PRODUCT_VALIDATION_MESSAGE) {
+        setOpfProductValidationError(OPF_PRODUCT_VALIDATION_MESSAGE)
+      }
       setToastType('error')
       setToastMessage(error instanceof Error ? error.message : 'Unable to save delivery challan.')
     } finally {
@@ -1062,7 +1217,7 @@ export default function DCTrackingPage() {
 
       <div className="overflow-hidden rounded-2xl border border-[#E7E3DA] bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="min-w-[1180px] w-full border-collapse text-left">
+          <table className="min-w-[1560px] w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-[#0B1F33] bg-[#0B1F33]">
                 <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">DC Number</th>
@@ -1073,6 +1228,8 @@ export default function DCTrackingPage() {
                 <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Product</th>
                 <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Serial Number</th>
                 <th className="whitespace-nowrap px-3 py-2.5 text-right text-[10px] font-bold uppercase tracking-[0.12em] text-white">Qty</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Product Pricing</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-right text-[10px] font-bold uppercase tracking-[0.12em] text-white">DC Total</th>
                 <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Delivery Status</th>
                 <th className="whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">Actions</th>
               </tr>
@@ -1080,13 +1237,13 @@ export default function DCTrackingPage() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td className="px-4 py-8 text-center text-sm text-gray-500" colSpan={10}>
+                  <td className="px-4 py-8 text-center text-sm text-gray-500" colSpan={12}>
                     Loading delivery challans...
                   </td>
                 </tr>
               ) : dcRows.length === 0 ? (
                 <tr>
-                  <td className="px-4 py-8 text-center text-sm text-gray-500" colSpan={10}>
+                  <td className="px-4 py-8 text-center text-sm text-gray-500" colSpan={12}>
                     No delivery challans found.
                   </td>
                 </tr>
@@ -1120,6 +1277,17 @@ export default function DCTrackingPage() {
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right text-[13px] text-gray-700">{row.quantity}</td>
+                    <td className="px-3 py-2 text-[12px] text-gray-700">
+                      <div className="space-y-1">
+                        {row.items.map((item, index) => (
+                          <div key={`${item.serialNumber || item.productName}-${index}`} className="whitespace-nowrap">
+                            <span className="font-medium">{item.serialNumber || item.productName}</span>
+                            {`: Qty ${item.quantity} × ${row.currency} ${formatMoney(item.unitPrice)}; Tax ${formatMoney(item.tax)}%; Amount ${row.currency} ${formatMoney(item.quantity * item.unitPrice)}`}
+                          </div>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-[13px] font-semibold text-gray-700">{row.currency} {formatMoney(row.grandTotal)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-[13px]">
                       <span className="inline-flex rounded-full bg-[#EAF1F6] px-2 py-0.5 text-[11px] font-semibold text-[#06283D]">{row.deliveryStatus}</span>
                     </td>
@@ -1216,9 +1384,10 @@ export default function DCTrackingPage() {
               </label>
               <select
                 id="opfNo"
-                value={opfOptions.find((opf) => opf.opfNo === form.opfNo)?._id || form.opfNo}
+                value={form.opfId || opfOptions.find((opf) => opf.opfNo === form.opfNo)?._id || form.opfNo}
                 onChange={(event) => void handleOpfChange(event.target.value)}
-                className="w-full rounded-xl border border-[#D9D3C7] bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE]"
+                aria-invalid={Boolean(opfProductValidationError)}
+                className={`w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE] ${opfProductValidationError ? 'border-red-500' : 'border-[#D9D3C7]'}`}
               >
                 <option value="">Select OPF No</option>
                 {form.opfNo && !opfOptions.some((opf) => opf.opfNo === form.opfNo) && (
@@ -1235,6 +1404,9 @@ export default function DCTrackingPage() {
                 )}
                 {opfLoadStatus === 'error' && <option disabled>{opfLoadError || 'Unable to load OPF numbers'}</option>}
               </select>
+              {opfProductValidationError && (
+                <p className="mt-1.5 text-sm text-red-600" role="alert">{opfProductValidationError}</p>
+              )}
             </div>
             <div>
               <label className="mb-2 block text-sm font-medium text-gray-700" htmlFor="transactionType">
@@ -1449,6 +1621,20 @@ export default function DCTrackingPage() {
                         readOnly
                         className="w-full rounded-xl border border-[#D9D3C7] bg-gray-50 px-3 py-2.5 text-sm text-gray-800 outline-none"
                       />
+                    ) : form.opfId || form.opfNo ? (
+                      <select
+                        value={row.opfProductIndex || ''}
+                        disabled={!opfProductsLoaded}
+                        onChange={(event) => selectOpfProduct(row.id, event.target.value)}
+                        className="w-full rounded-xl border border-[#D9D3C7] bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#06283D] focus:ring-2 focus:ring-[#DDE7EE] disabled:bg-gray-50"
+                      >
+                        <option value="">Select OPF product</option>
+                        {opfProducts.map((product, index) => (
+                          <option key={`${index}-${product.productName || product.product}`} value={String(index)}>
+                            {product.productName || product.product}
+                          </option>
+                        ))}
+                      </select>
                     ) : row.isFromOpf ? (
                       <input
                         value={row.productName}

@@ -347,6 +347,7 @@ const toAssetPayload = (asset) => {
     customerName: asset.customerName || '',
     customerId: asset.customerId || '',
     documentNumber: asset.documentNumber || '',
+    currentOPFNo: asset.currentOPFNo || '',
     rentStartDate: asset.rentStartDate || '',
     rentEndDate: asset.rentEndDate || '',
     inwardType: asset.inwardType || 'Purchase',
