@@ -16,7 +16,8 @@ import {
 } from 'recharts'
 import { agingBuckets, groupByMonth, lastTwelveMonths } from '@accounts-shared'
 import { useAccounting } from '@/accounts/components/accounting-context'
-import { exportCsv, money, today } from '@/accounts/lib/accounting'
+import { exportCsv, fmtDate, money, today } from '@/accounts/lib/accounting'
+import { ErrorBanner, Header, TableSkeleton } from '@/accounts/components/page-kit'
 import {
   useBankPayments,
   usePurchaseInvoices,
@@ -65,9 +66,14 @@ export default function ReportsPage() {
   const { companyId } = useAccounting()
   const [tab, setTab] = useState<Tab>('Trial Balance')
   const [asOf, setAsOf] = useState(today())
-  const { data: tb } = useTrialBalance(companyId, asOf)
-  const { data: invoices } = usePurchaseInvoices(companyId)
-  const { data: payments } = useBankPayments(companyId)
+  const tbQ = useTrialBalance(companyId, asOf)
+  const tb = tbQ.data
+  const invQ = usePurchaseInvoices(companyId)
+  const payQ = useBankPayments(companyId)
+  const invoices = invQ.data
+  const payments = payQ.data
+  const failed = [tbQ, invQ, payQ].find((q) => q.error)
+  const retry = () => [tbQ, invQ, payQ].forEach((q) => q.error && q.refetch())
 
   const purchases = useMemo(() => (invoices ?? []).filter((i) => i.status === 'posted' && i.invoiceDate <= asOf), [invoices, asOf])
   const pays = useMemo(() => (payments ?? []).filter((p) => p.status === 'posted' && p.paymentDate <= asOf), [payments, asOf])
@@ -132,18 +138,19 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-4xl font-serif font-bold text-gray-900">Reports</h1>
-          <p className="mt-1 text-sm text-gray-600">Registers, balances, and statutory-ready summaries.</p>
-        </div>
-        <div className="flex items-end gap-3">
-          <label className="text-xs font-semibold text-gray-600">As of<input type="date" className={`${input} max-w-44`} value={asOf} onChange={(e) => setAsOf(e.target.value || today())} /></label>
-          <button className={button} disabled={!rowCount} onClick={() => exportCsv(`${tab.replaceAll(' ', '-').toLowerCase()}.csv`, headers[tab], csv)}>
-            <Download className="w-4" />Export CSV
-          </button>
-        </div>
-      </div>
+      <Header
+        title="Reports"
+        description="Registers, balances, and statutory-ready summaries."
+        action={
+          <div className="flex items-end gap-3">
+            <label className="text-xs font-semibold text-gray-600">As of<input type="date" className={`${input} max-w-44`} value={asOf} onChange={(e) => setAsOf(e.target.value || today())} /></label>
+            <button className={button} disabled={!rowCount} onClick={() => exportCsv(`${tab.replaceAll(' ', '-').toLowerCase()}.csv`, headers[tab], csv)}>
+              <Download className="w-4" />Export CSV
+            </button>
+          </div>
+        }
+      />
+      <ErrorBanner error={failed?.error} what="report data" onRetry={retry} />
 
       <div className="grid gap-4 md:grid-cols-4">
         <Kpi label="Total purchases" value={money(totalPurchases)} sub={`${purchases.length} invoices`} />
@@ -274,13 +281,14 @@ export default function ReportsPage() {
             </button>
           ))}
         </div>
+        {tbQ.isLoading || invQ.isLoading || payQ.isLoading ? <TableSkeleton cols={headers[tab].length} /> : (
         <Table headers={headers[tab]} moneyColumns={moneyColumns[tab]} totalsRow={rowCount ? totalsRow : null}>
           <>
             {tab === 'Bank Payment Register'
               ? pays.map((p, i) => (
                   <tr key={i} className="hover:bg-[#FAF8F4]">
                     <td className="px-3 py-2.5">{p.number}</td>
-                    <td className="px-3 py-2.5">{p.paymentDate}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5">{fmtDate(p.paymentDate)}</td>
                     <td className="px-3 py-2.5">{p.payee}</td>
                     <td className="px-3 py-2.5">{p.mode}</td>
                     <td className="px-3 py-2.5">{p.reference}</td>
@@ -299,6 +307,7 @@ export default function ReportsPage() {
                 ))}
           </>
         </Table>
+        )}
         {!rowCount && <Empty text="Post accounting transactions to populate reports." />}
       </section>
     </div>
@@ -335,9 +344,9 @@ function StatusPill({ value }: { value: string }) {
 
 function Table({ headers, children, moneyColumns, totalsRow }: { headers: string[]; children: React.ReactNode; moneyColumns: number[]; totalsRow?: string[] | null }) {
   return (
-    <div className="overflow-auto rounded-lg border border-[#EFECE5] bg-white">
+    <div className="overflow-auto rounded-2xl border border-[#E7E2D8] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
       <table className="min-w-full text-left text-sm">
-        <thead className="bg-[#F7F5F0] text-xs uppercase text-gray-500">
+        <thead className="bg-[#F6F3ED] text-xs font-semibold uppercase tracking-wide text-gray-500">
           <tr>{headers.map((h, i) => <th className={`whitespace-nowrap px-3 py-2 ${moneyColumns.includes(i) ? 'text-right' : ''}`} key={h}>{h}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-gray-100"><>{children}</></tbody>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Download, FileCheck2, RotateCcw } from 'lucide-react'
 import type { Entity, LineItem } from '@accounts-shared'
 import { fetchEntities, computeInvoice, ComputationError } from '@/accounts/lib/api'
@@ -10,24 +11,15 @@ import { ExcelDropzone } from '@/accounts/components/sale-invoice/ExcelDropzone'
 import { ControlsPanel } from '@/accounts/components/sale-invoice/ControlsPanel'
 import { InvoicePreview } from '@/accounts/components/sale-invoice/preview/InvoicePreview'
 import { groupIdentical } from '@/accounts/lib/groupLines'
+import { pickSellerFromRows } from '@/accounts/lib/draftsFromFiles'
+import { fmtDate } from '@/accounts/lib/accounting'
+import { useConfirm } from '@/accounts/components/confirm'
 import { useIssueSalesInvoice, useSalesInvoices, useCancelSalesInvoice } from '@/accounts/lib/queries/sales-invoices'
 import {
   DraftProvider,
   useDraft,
   useClearDraft,
 } from './sale-invoice/draft-context'
-
-function pickSellerFromRows(rows: LineItem[], entities: Entity[]): Entity {
-  const counts: Record<string, number> = {}
-  for (const r of rows) {
-    if (!r.company) continue
-    counts[r.company] = (counts[r.company] ?? 0) + 1
-  }
-  const majority = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0]
-  if (majority === '3VIKRAM') return entities.find((e) => e.id === '3vikram')!
-  if (majority === 'SYNOV') return entities.find((e) => e.id === 'synov')!
-  return entities[0] ?? entities[0]
-}
 
 function SaleInvoiceInner() {
   const { draft, dispatch } = useDraft()
@@ -106,6 +98,7 @@ function SaleInvoiceInner() {
   const { data: history } = useSalesInvoices(draft.sellerId)
   const [issueError, setIssueError] = useState<string | null>(null)
   const [cancelError, setCancelError] = useState<string | null>(null)
+  const [confirm, confirmDialog] = useConfirm()
 
   const handleReset = () => {
     clearDraft()
@@ -143,7 +136,7 @@ function SaleInvoiceInner() {
   return (
     <div className="space-y-6">
       {/* Action bar */}
-      <div className="flex items-center justify-between" data-no-print>
+      <div className="flex flex-wrap items-end justify-between gap-3" data-no-print>
         <div>
           <h1 className="text-4xl font-serif font-bold text-gray-900 mb-1">
             Sale Invoice
@@ -153,8 +146,8 @@ function SaleInvoiceInner() {
             matching the Flatworld / SYNOV layout.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="hidden sm:inline-flex items-center px-2.5 h-8 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="hidden whitespace-nowrap sm:inline-flex items-center px-2.5 h-8 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs">
             Autosaves to your account
           </span>
           <button
@@ -162,7 +155,7 @@ function SaleInvoiceInner() {
             disabled={!computed || Boolean(computed?.mixedCompany) || issueInvoice.isPending}
             title={computed?.mixedCompany ? 'Split SYNOV and 3VIKRAM rows into separate invoices before issuing.' : undefined}
             onClick={handleIssue}
-            className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-gray-900 text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-800"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 h-10 rounded-xl bg-gray-900 text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-800"
           >
             <FileCheck2 className="w-4 h-4" />
             {issueInvoice.isPending ? 'Issuing…' : 'Issue & Print'}
@@ -171,15 +164,15 @@ function SaleInvoiceInner() {
             type="button"
             disabled={!computed || Boolean(computed?.mixedCompany)}
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 h-10 rounded-xl border border-gray-300 bg-white text-gray-700 text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
           >
             <Download className="w-4 h-4" />
             Print preview
           </button>
           <button
             type="button"
-            onClick={handleReset}
-            className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50"
+            onClick={() => hasRows ? confirm({ title: 'Reset this invoice?', message: 'The dropped rows and everything you entered will be cleared.', confirmLabel: 'Reset', onConfirm: handleReset }) : handleReset()}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 h-10 rounded-xl border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50"
           >
             <RotateCcw className="w-4 h-4" />
             Reset
@@ -192,11 +185,11 @@ function SaleInvoiceInner() {
           Could not issue the invoice: {issueError}
         </div>
       )}
+      {confirmDialog}
       {cancelError && <Toast message={cancelError} type="error" onClose={() => setCancelError(null)} />}
       {loadErr && (
         <div data-no-print className="rounded-lg border border-red-200 bg-red-50 text-red-700 px-3 py-2 text-sm">
-          Could not load seller presets from /api/entities: {loadErr}. Is the
-          backend running on port 4000?
+          Could not load seller presets: {loadErr}. Check that the accounts service is running and try again.
         </div>
       )}
       {mixedCompany && (
@@ -224,11 +217,11 @@ function SaleInvoiceInner() {
       {!hasRows ? (
         <ExcelDropzonePreview onDrop={handleDrop} />
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,540px),minmax(0,1fr)] gap-6 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,540px)_minmax(0,1fr)] gap-6 items-start">
           <div className="controls-panel">
             <ControlsPanel entities={entities} />
           </div>
-          <div className="preview-pane">
+          <div className="preview-pane xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-auto">
             <InvoicePreview
               invoice={computed}
               draft={draft}
@@ -240,32 +233,41 @@ function SaleInvoiceInner() {
       )}
 
       {!!history?.length && (
-        <div data-no-print className="rounded-lg border border-[#EFECE5] bg-white p-4">
-          <h2 className="mb-2 text-sm font-bold text-gray-900">Issued invoices for this seller</h2>
+        <div data-no-print className="rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="font-serif text-lg font-bold text-gray-900">Issued invoices for this seller</h2>
+            <Link to="/accounts/sale-invoices" className="text-sm font-semibold text-gray-700 hover:underline">View all invoices →</Link>
+          </div>
           <div className="overflow-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="text-xs uppercase text-gray-500">
-                <tr><th className="px-2 py-1.5">Invoice</th><th className="px-2 py-1.5">Date</th><th className="px-2 py-1.5">Buyer</th><th className="px-2 py-1.5">Total</th><th className="px-2 py-1.5">Status</th><th className="px-2 py-1.5" /></tr>
+            <table className="acc-table min-w-full text-left text-sm">
+              <thead className="bg-[#F6F3ED] font-semibold uppercase text-gray-500">
+                <tr><th>Invoice</th><th>Date</th><th>Buyer</th><th className="text-right">Total</th><th className="text-right">Outstanding</th><th>Status</th><th /></tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-[#F0EDE6]">
                 {history.map((inv) => (
                   <tr key={inv.id}>
-                    <td className="px-2 py-1.5">{inv.invoiceNumber}</td>
-                    <td className="px-2 py-1.5">{inv.invoiceDate}</td>
-                    <td className="px-2 py-1.5">{inv.buyerName}</td>
-                    <td className="px-2 py-1.5">₹{Number(inv.grandTotal).toLocaleString('en-IN')}</td>
-                    <td className="px-2 py-1.5">
-                      <span className={`rounded-full px-2 py-0.5 text-xs ${inv.status === 'issued' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{inv.status}</span>
+                    <td>{inv.invoiceNumber}</td>
+                    <td className="nowrap">{fmtDate(inv.invoiceDate)}</td>
+                    <td>{inv.buyerName}</td>
+                    <td className="num">₹{Number(inv.grandTotal).toLocaleString('en-IN')}</td>
+                    <td className="num">₹{Number(inv.outstanding).toLocaleString('en-IN')}</td>
+                    <td>
+                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset ${inv.status === 'issued' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-red-50 text-red-700 ring-red-200'}`}>{inv.status}</span>
                     </td>
-                    <td className="px-2 py-1.5">
+                    <td className="acts">
                       {inv.status === 'issued' && (
                         <button
-                          className="text-xs text-red-700 hover:underline"
+                          className="rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50"
                           onClick={() =>
-                            cancelInvoice.mutate(
-                              { id: inv.id, companyId: inv.companyId, reason: 'Cancelled from Sale Invoice history' },
-                              { onError: (err) => setCancelError(err instanceof Error ? err.message : 'Could not cancel invoice') },
-                            )
+                            confirm({
+                              title: 'Cancel this invoice?',
+                              message: `${inv.invoiceNumber} will be marked cancelled and its ledger entries reversed.`,
+                              confirmLabel: 'Cancel invoice',
+                              onConfirm: () => cancelInvoice.mutate(
+                                { id: inv.id, companyId: inv.companyId, reason: 'Cancelled from Sale Invoice history' },
+                                { onError: (err) => setCancelError(err instanceof Error ? err.message : 'Could not cancel invoice') },
+                              ),
+                            })
                           }
                         >
                           Cancel

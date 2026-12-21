@@ -1,8 +1,10 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express'
 import { z } from 'zod'
-import { CreateBankPaymentSchema, CreatePurchaseInvoiceSchema, CreateVoucherSchema, InvoiceDraftSchema, IsoDateSchema, ReportPeriodSchema, ReverseVoucherSchema } from '../shared/index.js'
+import { CreateBankPaymentSchema, CreatePurchaseInvoiceSchema, CreateVoucherSchema, BuyerInputSchema, InvoiceDraftSchema, IsoDateSchema, normalizeMatchText, ReportPeriodSchema, ReverseVoucherSchema } from '../shared/index.js'
 import { allow } from '../auth/token.js'
-import { Company, Ledger } from '../models.js'
+import { Buyer, Company, Ledger } from '../models.js'
+import { NotFoundError } from './errors.js'
+import { ledgerDto } from './adminRoutes.js'
 import { computeInvoice, type ComputeError } from '../services/compute.js'
 import { listEntities, loadEntity } from '../services/entities.js'
 import { balanceSheet, dashboard, ledgerReport, profitAndLoss, trialBalance } from './reports.js'
@@ -28,8 +30,24 @@ accountsRouter.get('/companies', h(async (_req, res) => {
 
 accountsRouter.get('/companies/:companyId/ledgers', h(async (req, res) => {
   const ledgers = await Ledger.find({ companyId: co(req) }).sort({ code: 1, name: 1 }).lean()
-  res.json(ledgers.map((l: any) => ({ id: l._id, companyId: l.companyId, code: l.code, name: l.name, nature: l.nature, currentClassification: l.currentClassification, active: l.active, openingBalanceEligible: l.openingBalanceEligible, scheduleIIIMap: l.scheduleIIIMap ?? null })))
+  res.json(ledgers.map(ledgerDto))
 }))
+
+// --- saved buyers (matched to Excel file names by the bulk invoice page) -----
+
+const buyerDto = (b: any) => ({ id: b._id, name: b.name, address: b.address, gstin: b.gstin, stateName: b.stateName, stateCode: b.stateCode, matchKeys: b.matchKeys })
+const buyerDoc = (body: unknown) => {
+  const b = BuyerInputSchema.parse(body)
+  return { ...b, nameLower: b.name.toLowerCase(), gstin: b.gstin.toUpperCase(), matchKeys: [...new Set(b.matchKeys.map(normalizeMatchText).filter(Boolean))] }
+}
+accountsRouter.get('/buyers', h(async (_req, res) => { res.json((await Buyer.find().sort({ nameLower: 1 }).lean()).map(buyerDto)) }))
+accountsRouter.post('/buyers', maker, h(async (req, res) => { res.status(201).json(buyerDto((await Buyer.create(buyerDoc(req.body))).toObject())) }))
+accountsRouter.put('/buyers/:id', maker, h(async (req, res) => {
+  const b = await Buyer.findOneAndUpdate({ _id: req.params.id }, { $set: buyerDoc(req.body) }, { new: true }).lean()
+  if (!b) throw new NotFoundError('Buyer not found')
+  res.json(buyerDto(b))
+}))
+accountsRouter.delete('/buyers/:id', maker, h(async (req, res) => { await Buyer.deleteOne({ _id: req.params.id }); res.status(204).end() }))
 
 // --- vouchers ---------------------------------------------------------------
 
@@ -122,8 +140,8 @@ accountsRouter.post('/invoices/compute', h(async (req, res) => {
 
 accountsRouter.get('/invoices', h(async (req, res) => { res.json(await listSalesInvoices(typeof req.query.companyId === 'string' ? req.query.companyId : undefined)) }))
 accountsRouter.get('/invoices/:id', h(async (req, res) => { res.json(await getSalesInvoice(z.string().min(1).parse(req.query.companyId), req.params.id)) }))
-accountsRouter.post('/invoices', h(async (req, res) => { res.status(201).json(await issueSalesInvoice(InvoiceDraftSchema.parse(req.body), req.actor!)) }))
-accountsRouter.post('/invoices/:id/cancel', h(async (req, res) => {
+accountsRouter.post('/invoices', poster, h(async (req, res) => { res.status(201).json(await issueSalesInvoice(InvoiceDraftSchema.parse(req.body), req.actor!)) }))
+accountsRouter.post('/invoices/:id/cancel', poster, h(async (req, res) => {
   res.json(await cancelSalesInvoice(z.string().min(1).parse(req.body?.companyId), req.params.id, req.actor!, reason(req)))
 }))
 

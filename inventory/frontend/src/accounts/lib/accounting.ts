@@ -18,3 +18,10 @@ export function exportCsv(name: string, headers: string[], rows: (string | numbe
   a.click()
   URL.revokeObjectURL(a.href)
 }
+
+// "2026-12-01" -> "01 Dec 2026" (parsed as a plain date so timezones can't shift it)
+export const fmtDate = (iso?: string | null) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '')
+  if (!m) return iso || '—'
+  return `${m[3]} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1]} ${m[1]}`
+}

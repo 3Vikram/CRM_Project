@@ -43,15 +43,9 @@ export function ControlsPanel({ entities }: Props) {
                 </button>
               )}
             </div>
-            <span className="block text-[10px] text-gray-400 mt-1">
+            <span className="mt-1 block text-xs text-gray-500">
               Seller prefix suggested: {seller?.invoicePrefix ?? '—'} · add the running number after it
             </span>
-            <input
-              className="form-input"
-              value={draft.invoiceNo}
-              onChange={(e) => dispatch({ type: 'SET', patch: { invoiceNo: e.target.value } })}
-              placeholder="3VT/177/2026-27"
-            />
           </Field>
           <Field label="Invoice date">
             <input

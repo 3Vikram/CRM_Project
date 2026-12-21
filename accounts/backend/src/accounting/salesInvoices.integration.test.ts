@@ -87,6 +87,14 @@ describe('Sale invoices against a real database', () => {
     await issue(draft(), authHeader('auditor')).expect(403)
   })
 
+  it('read-only roles cannot cancel an issued invoice', async () => {
+    const { body } = await issue().expect(201)
+    for (const role of ['auditor', 'read_only_management', 'maker'] as const) {
+      await request(app).post(`/api/accounts/invoices/${body.id}/cancel`).set('Authorization', authHeader(role)).send({ companyId: COMPANY }).expect(403)
+    }
+    expect(await trialRow('Accounts Receivable')).toMatchObject({ debit: '1180.0000' })
+  })
+
   it('saves, reads and clears a per-user invoice draft', async () => {
     const put = () => request(app).put('/api/accounts/invoice-draft').set('Authorization', admin)
     await put().send(draft()).expect(204)

@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { InvoiceDraft } from '@accounts-shared'
+import type { ComputedInvoice, InvoiceDraft } from '@accounts-shared'
 import { apiFetch } from '@/accounts/lib/api'
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
+export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await apiFetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
   if (res.status === 204) return undefined as T
   const body = await res.json().catch(() => ({}))
@@ -13,8 +13,11 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 export type SalesInvoice = {
   id: string; companyId: string; invoiceNumber: string; invoiceDate: string
   buyerName: string; buyerGstin: string | null; status: 'issued' | 'cancelled'
-  computed: unknown; grandTotal: string; postedVoucherId: string | null; createdAt: string
+  computed: ComputedInvoice; grandTotal: string; postedVoucherId: string | null; createdAt: string
+  dueDate: string; paidAmount: string; creditedAmount: string; outstanding: string; paymentStatus?: 'Unpaid' | 'Partially paid' | 'Paid'
 }
+/** The single-invoice GET also carries the full draft (needed to print); the list omits it. */
+export type SalesInvoiceDetail = SalesInvoice & { draft: InvoiceDraft }
 
 // --- the single per-user autosaved working draft ---------------------------
 
@@ -40,6 +43,14 @@ export function useSalesInvoices(companyId?: string) {
   return useQuery({
     queryKey: ['sales-invoices', companyId],
     queryFn: () => req<SalesInvoice[]>(`/invoices${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`),
+  })
+}
+
+export function useSalesInvoice(companyId: string, id?: string) {
+  return useQuery({
+    queryKey: ['sales-invoice', companyId, id],
+    queryFn: () => req<SalesInvoiceDetail>(`/invoices/${id}?companyId=${encodeURIComponent(companyId)}`),
+    enabled: Boolean(id),
   })
 }
 

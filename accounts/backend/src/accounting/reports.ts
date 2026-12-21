@@ -2,6 +2,8 @@ import { agingBuckets, groupByMonth, lastTwelveMonths, purchaseInvoiceTotals } f
 import { BankPayment, FinancialYear, Ledger, PurchaseInvoice, SalesInvoice, Voucher } from '../models.js'
 import { fromMinor } from './money.js'
 import { listPurchaseInvoices } from './purchaseInvoices.js'
+import { Receipt } from './receiptModel.js'
+import { listSalesInvoices } from './salesInvoices.js'
 import { voucherDto } from './service.js'
 
 type Totals = Map<string, { debit: number; credit: number }>
@@ -34,7 +36,7 @@ export async function trialBalance(companyId: string, to: string) {
   return { companyId, asOf: to, rows, totals: { debit: fromMinor(debit), credit: fromMinor(credit), balanced: debit === credit } }
 }
 
-const SOURCE_LABEL: Record<string, string> = { purchase_invoice: 'Purchase Invoice', bank_payment: 'Bank Payment', sales_invoice: 'Sale Invoice' }
+const SOURCE_LABEL: Record<string, string> = { purchase_invoice: 'Purchase Invoice', bank_payment: 'Bank Payment', sales_invoice: 'Sale Invoice', receipt: 'Receipt', credit_note: 'Credit Note' }
 
 export async function ledgerReport(companyId: string, ledgerId: string, from: string | undefined, to: string) {
   const rows = await Voucher.aggregate([
@@ -49,12 +51,13 @@ export async function ledgerReport(companyId: string, ledgerId: string, from: st
   ])
   // Party = the vendor / payee / buyer on the source document, when there is one.
   const idsOf = (type: string) => rows.filter((r) => r.sourceType === type && r.sourceId).map((r) => r.sourceId)
-  const [purchases, payments, sales] = await Promise.all([
+  const [purchases, payments, sales, receipts] = await Promise.all([
     PurchaseInvoice.find({ companyId, _id: { $in: idsOf('purchase_invoice') } }, 'vendor').lean(),
     BankPayment.find({ companyId, _id: { $in: idsOf('bank_payment') } }, 'payee').lean(),
     SalesInvoice.find({ companyId, _id: { $in: idsOf('sales_invoice') } }, 'buyerName').lean(),
+    Receipt.find({ companyId, _id: { $in: idsOf('receipt') } }, 'payer').lean(),
   ])
-  const party = new Map<string, string>([...purchases.map((p: any) => [p._id, p.vendor]), ...payments.map((p: any) => [p._id, p.payee]), ...sales.map((p: any) => [p._id, p.buyerName])] as [string, string][])
+  const party = new Map<string, string>([...purchases.map((p: any) => [p._id, p.vendor]), ...payments.map((p: any) => [p._id, p.payee]), ...sales.map((p: any) => [p._id, p.buyerName]), ...receipts.map((p: any) => [p._id, p.payer])] as [string, string][])
   return {
     companyId, ledgerId, from: from ?? null, to,
     rows: rows.map((r) => ({
@@ -102,12 +105,14 @@ const money = (n: number) => n.toFixed(4)
 /** Everything the Accounts Dashboard needs, in one call. */
 export async function dashboard(companyId: string, asOf: string) {
   const [ledgers, totals, year] = await Promise.all([
-    Ledger.find({ companyId }, 'name nature').lean(),
+    Ledger.find({ companyId }, 'name nature scheduleIIIMap').lean(),
     ledgerTotals(companyId, asOf),
     FinancialYear.findOne({ companyId, startsOn: { $lte: asOf }, endsOn: { $gte: asOf } }).lean(),
   ])
   const idOf = (name: string) => ledgers.find((l: any) => l.name === name)?._id as string | undefined
   const bal = (name: string, side: 'debit' | 'credit') => { const id = idOf(name); return id ? net(totals, id, side) : 0 }
+  // Grouped by Schedule III line, not ledger name, so a second bank account or a renamed ledger still counts.
+  const group = (map: string, side: 'debit' | 'credit') => sum(ledgers.filter((l: any) => l.scheduleIIIMap === map).map((l: any) => ({ v: net(totals, l._id, side) })))
 
   // Financial-year-to-date profit: income minus expense between the FY start and asOf.
   const ytd = await ledgerTotals(companyId, asOf, year?.startsOn)
@@ -117,10 +122,11 @@ export async function dashboard(companyId: string, asOf: string) {
   // Sales / purchases per month come from the live documents (cancelled ones drop out), as taxable value.
   const months = lastTwelveMonths(asOf)
   const since = `${months[0]}-01`
-  const [salesDocs, purchaseDocs, invoices, uncleared, draftVouchers, draftPurchases, draftPayments, recent] = await Promise.all([
+  const [salesDocs, purchaseDocs, invoices, saleInvoices, uncleared, draftVouchers, draftPurchases, draftPayments, recent] = await Promise.all([
     SalesInvoice.find({ companyId, status: 'issued', invoiceDate: { $gte: since, $lte: asOf } }, 'invoiceDate computed.taxableTotal').lean(),
     PurchaseInvoice.find({ companyId, status: 'posted', invoiceDate: { $gte: since, $lte: asOf } }).lean(),
     listPurchaseInvoices(companyId),
+    listSalesInvoices(companyId),
     BankPayment.aggregate([{ $match: { companyId, status: 'posted', clearance: 'Pending' } }, { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
     Voucher.countDocuments({ companyId, status: 'draft' }),
     PurchaseInvoice.countDocuments({ companyId, status: 'draft' }),
@@ -132,22 +138,26 @@ export async function dashboard(companyId: string, asOf: string) {
 
   const open = invoices.filter((i) => i.status === 'posted' && i.invoiceDate <= asOf && i.outstanding > 0)
   const overdue = open.filter((i) => Date.parse(i.dueDate ?? i.invoiceDate) < Date.parse(asOf))
+  const openSales = saleInvoices.filter((i) => i.status === 'issued' && i.invoiceDate <= asOf).map((i) => ({ invoiceDate: i.invoiceDate, dueDate: i.dueDate, outstanding: Number(i.outstanding) })).filter((i) => i.outstanding > 0)
+  const overdueSales = openSales.filter((i) => Date.parse(i.dueDate) < Date.parse(asOf))
 
   return {
     companyId, asOf,
     balances: {
-      cashAndBank: fromMinor(bal('Cash', 'debit') + bal('Main Bank', 'debit')),
-      receivables: fromMinor(bal('Accounts Receivable', 'debit')),
-      payables: fromMinor(bal('Accounts Payable', 'credit')),
+      cashAndBank: fromMinor(group('Cash and cash equivalents', 'debit')),
+      receivables: fromMinor(group('Trade receivables', 'debit')),
+      payables: fromMinor(group('Trade payables', 'credit')),
       gstPayable: fromMinor(bal('Output GST', 'credit') - bal('Input GST', 'debit')),
     },
     financialYear: year ? { name: year.name, startsOn: year.startsOn, endsOn: year.endsOn } : null,
     fyToDate: { income: fromMinor(income), expense: fromMinor(expense), profit: fromMinor(income - expense) },
     monthly: months.map((m) => ({ month: m, sales: money(salesByMonth.get(m) ?? 0), purchases: money(purchasesByMonth.get(m) ?? 0) })),
     payablesAging: agingBuckets(open, asOf).map((b) => ({ bucket: b.bucket, amount: money(b.amount) })),
+    receivablesAging: agingBuckets(openSales, asOf).map((b) => ({ bucket: b.bucket, amount: money(b.amount) })),
     drafts: { vouchers: draftVouchers, purchaseInvoices: draftPurchases, bankPayments: draftPayments },
     unclearedPayments: { count: uncleared[0]?.count ?? 0, amount: fromMinor(uncleared[0]?.amount ?? 0) },
     overdueBills: { count: overdue.length, amount: money(overdue.reduce((s, i) => s + i.outstanding, 0)) },
+    overdueInvoices: { count: overdueSales.length, amount: money(overdueSales.reduce((s, i) => s + i.outstanding, 0)) },
     recentVouchers: recent.map(voucherDto),
   }
 }

@@ -15,8 +15,8 @@ export function PreviewLineTable({ invoice }: { invoice: ComputedInvoice }) {
       <td className="invoice-sl">{index + 1}</td>
       <td className="invoice-description"><strong>Rental-Laptops/Desktops/Servers</strong>
         <div>{first?.model ?? line.description}</div>
-        <div>{first?.configuration ?? ''}</div>
-        {serialList && <div>S/N:{serialList}</div>}
+        <div>{breakable(first?.configuration ?? '')}</div>
+        {serialList && <div>S/N:{breakable(serialList)}</div>}
         {samePeriod && first?.from && first.to && <div>From {fmt(first.from)} to {fmt(first.to)}</div>}
         {!samePeriod && members.map((serial, serialIndex) => <div key={serialIndex}>{serial.from && serial.to && <div>From {fmt(serial.from)} to {fmt(serial.to)}</div>}</div>)}
         {returned && <div>(Returned Billing 2500/- Per Month)</div>}
@@ -26,4 +26,6 @@ export function PreviewLineTable({ invoice }: { invoice: ComputedInvoice }) {
     </tr>
   })}{!invoice.lines.length && <tr><td colSpan={7} className="invoice-empty">No line items.</td></tr>}</tbody></table>
 }
+// Lets long slash-separated specs wrap at the slashes instead of overflowing into the next column.
+function breakable(text: string) { return text.split('/').flatMap((part, i) => i ? ['/', <wbr key={i} />, part] : [part]) }
 function fmt(iso: string) { const [y,m,d] = iso.split('-'); return y && m && d ? `${d}/${m}/${y}` : iso }

@@ -125,6 +125,14 @@ const salesInvoice = new Schema({
 }, { timestamps: true })
 salesInvoice.index({ companyId: 1, invoiceNumberLower: 1 }, { unique: true, partialFilterExpression: live })
 
+const buyer = new Schema({
+  _id: uuid, name: str(), nameLower: str(),
+  address: { type: String, default: '' }, gstin: { type: String, default: '' },
+  stateName: { type: String, default: '' }, stateCode: { type: String, default: '' },
+  matchKeys: { type: [String], default: [] },
+}, { timestamps: true })
+buyer.index({ nameLower: 1 }, { unique: true })
+
 const invoiceDraft = new Schema({ _id: String, draft: { type: Schema.Types.Mixed, required: true } }, { timestamps: { createdAt: false, updatedAt: true } })
 
 // Loosely typed on purpose: documents are shaped by the schemas above and mapped to DTOs at the edges.
@@ -142,6 +150,7 @@ export const PurchaseInvoice = model('PurchaseInvoice', purchaseInvoice)
 export const BankPayment = model('BankPayment', bankPayment)
 export const SalesInvoice = model('SalesInvoice', salesInvoice)
 export const InvoiceDraft = model('InvoiceDraft', invoiceDraft)
+export const Buyer = model('Buyer', buyer)
 
 /** Creates every collection and index up front — a transaction can't create collections lazily on older servers. */
 export async function initModels() {

@@ -287,9 +287,11 @@ export type Dashboard = {
   fyToDate: { income: string; expense: string; profit: string }
   monthly: { month: string; sales: string; purchases: string }[]
   payablesAging: { bucket: string; amount: string }[]
+  receivablesAging: { bucket: string; amount: string }[]
   drafts: { vouchers: number; purchaseInvoices: number; bankPayments: number }
   unclearedPayments: { count: number; amount: string }
   overdueBills: { count: number; amount: string }
+  overdueInvoices: { count: number; amount: string }
   recentVouchers: Voucher[]
 }
 export function useDashboard(companyId: string, asOf: string) {

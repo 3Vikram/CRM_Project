@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ClientSession } from 'mongoose'
-import type { InvoiceDraft } from '../shared/index.js'
+import { saleDueDate, type InvoiceDraft } from '../shared/index.js'
 import type { Actor } from '../auth/token.js'
 import { withTransaction } from '../db.js'
 import { InvoiceDraft as InvoiceDraftModel, SalesInvoice } from '../models.js'
@@ -10,21 +10,35 @@ import { AccountingError, ConflictError, NotFoundError } from './errors.js'
 import { fromMinor, toMinor } from './money.js'
 import { findLedgerIdByName } from './purchaseInvoices.js'
 import { audit, createAndPostVoucher, reverseVoucherIn } from './service.js'
+import { Receipt } from './receiptModel.js'
+import { receiptPaidMinorByInvoice } from './receipts.js'
+import { CreditNote, creditNoteMinorByInvoice } from './creditNoteModel.js'
 
-const toDto = (i: any) => ({
-  id: i._id, companyId: i.companyId, invoiceNumber: i.invoiceNumber, invoiceDate: i.invoiceDate,
-  buyerName: i.buyerName, buyerGstin: i.buyerGstin ?? null, status: i.status, computed: i.computed,
-  grandTotal: fromMinor(i.grandTotal), postedVoucherId: i.postedVoucherId ?? null, createdBy: i.createdBy, createdAt: i.createdAt,
-})
+const toDto = (i: any, paidMinor = 0, creditedMinor = 0) => {
+  const issued = i.status === 'issued'
+  const paid = Math.min(paidMinor, i.grandTotal)
+  const credited = Math.min(creditedMinor, i.grandTotal - paid)
+  const settled = paid + credited
+  return {
+    id: i._id, companyId: i.companyId, invoiceNumber: i.invoiceNumber, invoiceDate: i.invoiceDate, dueDate: saleDueDate(i.invoiceDate),
+    buyerName: i.buyerName, buyerGstin: i.buyerGstin ?? null, status: i.status, computed: i.computed,
+    grandTotal: fromMinor(i.grandTotal), paidAmount: fromMinor(paid), creditedAmount: fromMinor(credited), outstanding: fromMinor(issued ? i.grandTotal - settled : 0),
+    paymentStatus: issued ? (settled <= 0 ? 'Unpaid' : settled >= i.grandTotal ? 'Paid' : 'Partially paid') : undefined,
+    postedVoucherId: i.postedVoucherId ?? null, createdBy: i.createdBy, createdAt: i.createdAt,
+  }
+}
 
 export async function listSalesInvoices(companyId?: string) {
-  return (await SalesInvoice.find(companyId ? { companyId } : {}).sort({ invoiceDate: -1, createdAt: -1 }).lean()).map(toDto)
+  const invoices = await SalesInvoice.find(companyId ? { companyId } : {}).sort({ invoiceDate: -1, createdAt: -1 }).lean()
+  const ids = invoices.map((i: any) => i._id)
+  const [paid, credited] = await Promise.all([receiptPaidMinorByInvoice(companyId, ids), creditNoteMinorByInvoice(companyId, ids)])
+  return invoices.map((i: any) => toDto(i, paid.get(i._id), credited.get(i._id)))
 }
 
 export async function getSalesInvoice(companyId: string, id: string, session?: ClientSession) {
   const invoice = await SalesInvoice.findOne({ _id: id, companyId }).session(session ?? null).lean()
   if (!invoice) throw new NotFoundError('Sale invoice not found')
-  return toDto(invoice)
+  return { ...toDto(invoice, (await receiptPaidMinorByInvoice(companyId, [id], session)).get(id), (await creditNoteMinorByInvoice(companyId, [id], session)).get(id)), draft: invoice.draft }
 }
 
 /** Recomputes the draft server-side (never trusts a client-computed total), then issues and posts it. */
@@ -38,6 +52,7 @@ export async function issueSalesInvoice(draft: InvoiceDraft, actor: Actor) {
   }
   if (computed.mixedCompany) throw new AccountingError(computed.mixedCompanyWarning ?? 'Split mixed-company rows into separate invoices first', 422, 'MIXED_COMPANY')
   if (!draft.invoiceNo?.trim()) throw new AccountingError('Invoice number is required', 422, 'INVOICE_NUMBER_REQUIRED')
+  if (!draft.buyer.name?.trim()) throw new AccountingError('Buyer name is required', 422, 'BUYER_NAME_REQUIRED')
 
   const companyId = computed.seller.id
   return withTransaction(async (s) => {
@@ -83,6 +98,8 @@ export async function cancelSalesInvoice(companyId: string, id: string, actor: A
     const invoice = await SalesInvoice.findOne({ _id: id, companyId }).session(s).lean()
     if (!invoice) throw new NotFoundError('Sale invoice not found')
     if (invoice.status === 'cancelled') return getSalesInvoice(companyId, id, s)
+    if (await Receipt.exists({ companyId, linkedSalesInvoiceId: id, status: 'posted' }).session(s)) throw new ConflictError('Cancel the receipts recorded against this invoice first')
+    if (await CreditNote.exists({ companyId, salesInvoiceId: id, status: 'posted' }).session(s)) throw new ConflictError('Cancel the credit notes raised against this invoice first')
     await reverseVoucherIn(s, companyId, invoice.postedVoucherId, invoice.invoiceDate, `reverse:sales-invoice:${id}`, reason ?? `Cancelling sale invoice ${invoice.invoiceNumber}`, actor)
     const cancelled = await SalesInvoice.findOneAndUpdate({ _id: id, companyId, status: 'issued' }, { $set: { status: 'cancelled', isLive: false } }, { session: s })
     if (!cancelled) throw new ConflictError('Sale invoice changed while cancelling; try again')

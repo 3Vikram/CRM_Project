@@ -21,7 +21,7 @@ export const closeTestDb = () => mongoose.disconnect()
 export async function resetBusinessData() {
   const db = mongoose.connection
   // audit events are insert-only through the model, so go to the raw collection
-  await Promise.all(['vouchers', 'counters', 'auditevents', 'purchaseinvoices', 'bankpayments', 'salesinvoices', 'invoicedrafts', 'users', 'periodlocks'].map((name) => db.collection(name).deleteMany({})))
+  await Promise.all(['vouchers', 'counters', 'auditevents', 'purchaseinvoices', 'bankpayments', 'receipts','creditnotes','salesinvoices', 'invoicedrafts', 'buyers', 'users', 'periodlocks'].map((name) => db.collection(name).deleteMany({})))
   await Company.updateMany({}, { requireMakerChecker: false })
 }
 
