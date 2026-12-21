@@ -59,8 +59,8 @@ app.use('/uploads/documents', express.static(path.resolve(serverDirectory, '../u
 app.use('/uploads/products', express.static(path.resolve(serverDirectory, '../uploads/products')));
 
 app.use('/api/inventory/auth', inventoryAuthRoutes);
-app.use('/api/inventory', requireInventoryAuth);
 app.use('/api/inventory/employees', inventoryEmployeeRoutes);
+app.use('/api/inventory', requireInventoryAuth);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/assets', requireInventoryAuth);
 app.use('/api/products', requireInventoryProductReadAuth);

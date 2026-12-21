@@ -425,51 +425,79 @@ export default function QuotationViewPage() {
     return safeNumber(product.quantity) * safeNumber(product.unitPrice)
   }
 
-  const getProductTaxAmount = (product: { quantity?: string | number; unitPrice?: string | number; tax?: string | number }) => {
-    const subtotal = getProductSubtotal(product)
-    const taxPercent = parseTaxPercent(product.tax)
-    return (subtotal * taxPercent) / 100
-  }
-
-  const getTaxBreakdown = (taxValue?: string | number) => {
+  const getTaxBreakdown = (taxValue: string | number | undefined, amount: number) => {
     const taxPercent = parseTaxPercent(taxValue)
-    const cgstRate = taxPercent / 2
+    const taxAmount = (amount * taxPercent) / 100
+    const isIgst = /\bIGST\b/i.test(String(taxValue || ''))
     return {
-      leftLabel: `CGST`,
-      leftRate: cgstRate,
-      rightLabel: `SGST`,
-      rightRate: cgstRate,
+      isIgst,
+      primaryLabel: isIgst ? 'IGST' : 'CGST',
+      primaryRate: isIgst ? taxPercent : taxPercent / 2,
+      primaryAmount: isIgst ? taxAmount : taxAmount / 2,
+      secondaryRate: isIgst ? 0 : taxPercent / 2,
+      secondaryAmount: isIgst ? 0 : taxAmount / 2,
+      cgstAmount: isIgst ? 0 : taxAmount / 2,
+      sgstAmount: isIgst ? 0 : taxAmount / 2,
+      igstAmount: isIgst ? taxAmount : 0,
+      totalTax: taxAmount,
     }
   }
 
   const calculateTotals = (items: typeof products) => {
-    const subtotalTotal = items.reduce((sum, product) => sum + getProductSubtotal(product), 0)
-    const totalCGST = items.reduce((sum, product) => {
-      const subtotal = getProductSubtotal(product)
-      const cgstRate = parseTaxPercent(product.tax) / 2
-      return sum + (subtotal * cgstRate) / 100
-    }, 0)
-    const totalSGST = items.reduce((sum, product) => {
-      const subtotal = getProductSubtotal(product)
-      const sgstRate = parseTaxPercent(product.tax) / 2
-      return sum + (subtotal * sgstRate) / 100
-    }, 0)
+    const charges = [
+      { amount: safeNumber(quotation.quotationDetails?.serviceCost), tax: quotation.quotationDetails?.serviceTax },
+      { amount: safeNumber(quotation.quotationDetails?.freightCost), tax: quotation.quotationDetails?.freightTax },
+    ]
+    const productLines = items.map((product) => ({
+      amount: getProductSubtotal(product),
+      tax: product.tax,
+    }))
+    const subtotalTotal = [...productLines, ...charges].reduce((sum, line) => sum + line.amount, 0)
+    const taxTotals = [...productLines, ...charges].reduce((totals, line) => {
+      const breakdown = getTaxBreakdown(line.tax, line.amount)
+      totals.totalCGST += breakdown.cgstAmount
+      totals.totalSGST += breakdown.sgstAmount
+      totals.totalIGST += breakdown.igstAmount
+      return totals
+    }, { totalCGST: 0, totalSGST: 0, totalIGST: 0 })
+
     return {
       subtotalTotal,
-      totalCGST,
-      totalSGST,
-      grandTotal: subtotalTotal + totalCGST + totalSGST,
+      ...taxTotals,
+      grandTotal: subtotalTotal + taxTotals.totalCGST + taxTotals.totalSGST + taxTotals.totalIGST,
     }
   }
   const totals = calculateTotals(firstProductGroup)
   const totalInWords = `${numberToIndianWords(Math.round(totals.grandTotal))} rupee Only.`
+  const quotationDetails = quotation.quotationDetails
+  const serviceName = quotationDetails?.serviceName?.trim() || ''
+  const freightName = quotationDetails?.freightName?.trim() || ''
+  const serviceAmount = safeNumber(quotationDetails?.serviceCost)
+  const freightAmount = safeNumber(quotationDetails?.freightCost)
+  const hasService = Boolean(serviceName || serviceAmount || quotationDetails?.serviceTax)
+  const hasFreight = Boolean(freightName || freightAmount || quotationDetails?.freightTax)
+  const renderTaxCells = (breakdown: ReturnType<typeof getTaxBreakdown>) => (
+    <>
+      <td>
+        <div className="quotation-tax-line">{breakdown.primaryLabel} {breakdown.primaryRate ? `${breakdown.primaryRate}%` : ''}</div>
+        <div className="quotation-tax-line quotation-tax-separator">-----------</div>
+        <div className="quotation-tax-line">{formatAmount(breakdown.primaryAmount)}</div>
+      </td>
+      <td>
+        {breakdown.isIgst
+          ? <div className="quotation-tax-line">—</div>
+          : <>
+              <div className="quotation-tax-line">SGST {breakdown.secondaryRate ? `${breakdown.secondaryRate}%` : ''}</div>
+              <div className="quotation-tax-line quotation-tax-separator">-----------</div>
+              <div className="quotation-tax-line">{formatAmount(breakdown.secondaryAmount)}</div>
+            </>}
+      </td>
+    </>
+  )
   const renderProductRows = (items: typeof products) => items.map((product, index) => {
     const subtotal = getProductSubtotal(product)
-    const taxPercent = parseTaxPercent(product.tax)
-    const taxBreakdown = getTaxBreakdown(product.tax)
-    const cgst = (subtotal * taxBreakdown.leftRate) / 100
-    const sgst = (subtotal * taxBreakdown.rightRate) / 100
-    const total = subtotal + cgst + sgst
+    const taxBreakdown = getTaxBreakdown(product.tax, subtotal)
+    const total = subtotal + taxBreakdown.totalTax
 
     return (
       <tr key={`${product.productName || 'product'}-${index}`}>
@@ -479,20 +507,32 @@ export default function QuotationViewPage() {
         <td>{safeNumber(product.quantity)}</td>
         <td>{formatAmount(product.unitPrice)}</td>
         <td>{formatAmount(subtotal)}</td>
-        <td>
-          <div className="quotation-tax-line">CGST {taxPercent ? `${taxPercent / 2}%` : ''}</div>
-          <div className="quotation-tax-line quotation-tax-separator">-----------</div>
-          <div className="quotation-tax-line">{formatAmount(cgst)}</div>
-        </td>
-        <td>
-          <div className="quotation-tax-line">SGST {taxPercent ? `${taxPercent / 2}%` : ''}</div>
-          <div className="quotation-tax-line quotation-tax-separator">-----------</div>
-          <div className="quotation-tax-line">{formatAmount(sgst)}</div>
-        </td>
+        {renderTaxCells(taxBreakdown)}
         <td>{formatAmount(total)}</td>
       </tr>
     )
   })
+  const renderAdditionalChargeRow = (
+    type: 'Service' | 'Freight',
+    description: string,
+    amount: number,
+    tax: string | number | undefined,
+    index: number,
+  ) => {
+    const taxBreakdown = getTaxBreakdown(tax, amount)
+    return (
+      <tr key={type}>
+        <td>{index}</td>
+        <td>{type}</td>
+        <td className="quotation-description-cell">{description || '—'}</td>
+        <td>1</td>
+        <td>{formatAmount(amount)}</td>
+        <td>{formatAmount(amount)}</td>
+        {renderTaxCells(taxBreakdown)}
+        <td>{formatAmount(amount + taxBreakdown.totalTax)}</td>
+      </tr>
+    )
+  }
   const renderProductTable = () => (
     <div className="quotation-products-table">
       {groupsToRender.map((group, groupIndex) => {
@@ -523,19 +563,35 @@ export default function QuotationViewPage() {
                   <th colSpan={2}>GST (INR)</th>
                   <th rowSpan={2}>Total Price(INR)</th>
                 </tr>
-                <tr><th>CGST</th><th>SGST</th></tr>
+                <tr><th>CGST / IGST</th><th>SGST</th></tr>
               </thead>
               <tbody>
                 {group.length > 0
                   ? renderProductRows(group)
-                  : <tr><td colSpan={9}>No products added.</td></tr>}
+                  : !hasService && !hasFreight
+                    ? <tr><td colSpan={9}>No products added.</td></tr>
+                    : null}
+                {hasService && renderAdditionalChargeRow(
+                  'Service',
+                  serviceName,
+                  serviceAmount,
+                  quotationDetails?.serviceTax,
+                  group.length + 1,
+                )}
+                {hasFreight && renderAdditionalChargeRow(
+                  'Freight',
+                  freightName,
+                  freightAmount,
+                  quotationDetails?.freightTax,
+                  group.length + (hasService ? 2 : 1),
+                )}
                 <tr className="quotation-grand-total">
                   <td></td>
                   <td></td>
                   <td></td>
                   <td colSpan={2}>Grand Total</td>
                   <td>{formatAmount(groupTotals.subtotalTotal)}</td>
-                  <td colSpan={2}>{formatAmount(groupTotals.totalCGST + groupTotals.totalSGST)}</td>
+                  <td colSpan={2}>{formatAmount(groupTotals.totalCGST + groupTotals.totalSGST + groupTotals.totalIGST)}</td>
                   <td>{formatAmount(groupTotals.grandTotal)}</td>
                 </tr>
               </tbody>
@@ -1107,6 +1163,13 @@ export default function QuotationViewPage() {
             </div>
 
             {renderProductTable()}
+
+            {quotation.quotationDetails?.note?.trim() ? (
+              <div className="quotation-note">
+                <div className="quotation-note-heading">NOTE:</div>
+                <div className="quotation-note-content">{quotation.quotationDetails.note}</div>
+              </div>
+            ) : null}
 
             <div className="quotation-terms">
               <div className="quotation-terms-heading">Terms &amp; Conditions:</div>

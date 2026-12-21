@@ -7,6 +7,7 @@ import ModuleSelectPage from '@/pages/ModuleSelectPage'
 import InventoryOverviewPage from '@/pages/InventoryOverviewPage'
 import InventoryLoginPage from '@/pages/InventoryLoginPage'
 import AccountsLoginPage from '@/accounts/pages/AccountsLoginPage'
+import AccountsHomePage from '@/accounts/pages/AccountsHomePage'
 import AllAssetsPage from '@/pages/AllAssetsPage'
 import InwardingPage from '@/pages/InwardingPage'
 import OutwardDashboardPage from '@/pages/OutwardDashboardPage'
@@ -543,7 +544,9 @@ function AccountsRoutes() {
   return (
     <Routes>
       <Route path="/accounts" element={<AccountsLoginPage />} />
-      <Route path="*" element={<Navigate to="/accounts" replace />} />
+      <Route path="/accounts/login" element={<AccountsLoginPage />} />
+      <Route path="/accounts/home" element={<AccountsHomePage />} />
+      <Route path="*" element={<Navigate to="/accounts/login" replace />} />
     </Routes>
   )
 }

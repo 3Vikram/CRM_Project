@@ -10,12 +10,12 @@ import { PermissionGate } from '@/sales/components/PermissionGate'
 import { ActionMenu } from '@/sales/components/ActionMenu'
 import { PageFilters, PageFiltersToggle, type PageFilterValues } from '@/sales/components/PageFilters'
 import {
-  clearInventorySession,
-  getInventorySessionToken,
-  setInventorySessionToken,
-  signInToInventory,
-  verifyInventorySession,
-} from '@/lib/inventoryAuth'
+  deactivateAccountsEmployee,
+  fetchAccountsEmployees,
+  saveAccountsEmployee,
+  type AccountsEmployee,
+} from '@/accounts/lib/accountsAuth'
+import { getStoredAuth, verifyCrmAdminSession } from '@/sales/lib/auth'
 
 const tableCellClass = 'px-3 py-3 border-r border-[#E5E7EB] align-top whitespace-nowrap'
 
@@ -39,7 +39,199 @@ interface InventoryEmployeeRecord {
   createdAt?: string
 }
 
+function AccountsEmployeesPanel() {
+  const navigate = useNavigate()
+  const [token, setToken] = useState('')
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
+  const [employees, setEmployees] = useState<AccountsEmployee[]>([])
+  const [employeeName, setEmployeeName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [selectedEmployee, setSelectedEmployee] = useState<AccountsEmployee | null>(null)
+  const [isLoading, setIsLoading] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  const loadEmployees = async (sessionToken: string) => {
+    setIsLoading(true)
+    setError('')
+    try {
+      setEmployees(await fetchAccountsEmployees(sessionToken))
+    } catch (loadError) {
+      if (
+        loadError instanceof Error
+        && (loadError.message.includes('administrator') || loadError.message.includes('sign-in required'))
+      ) {
+        setToken('')
+      }
+      setError(loadError instanceof Error ? loadError.message : 'Unable to load Accounts employees.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    const adminSession = getStoredAuth('admin')
+    if (!adminSession?.token) {
+      setError('A CRM administrator session is required to manage Accounts employees.')
+      setIsCheckingSession(false)
+      return
+    }
+
+    let cancelled = false
+    void verifyCrmAdminSession(adminSession.token)
+      .then((isAdmin) => {
+        if (cancelled) return
+        if (!isAdmin) {
+          setError('A valid CRM administrator session is required to manage Accounts employees.')
+          return
+        }
+        setToken(adminSession.token)
+        void loadEmployees(adminSession.token)
+      })
+      .catch((sessionError: unknown) => {
+        if (!cancelled) {
+          setError(sessionError instanceof Error ? sessionError.message : 'Unable to verify CRM administrator session.')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsCheckingSession(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const resetForm = () => {
+    setEditingId(null)
+    setEmployeeName('')
+    setEmail('')
+    setPassword('')
+  }
+
+  const handleSave = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!token) return
+    setIsSaving(true)
+    setError('')
+    setMessage('')
+    try {
+      await saveAccountsEmployee(token, editingId, {
+        employeeName,
+        email,
+        ...(password ? { password } : {}),
+      })
+      resetForm()
+      setMessage(editingId ? 'Accounts employee updated.' : 'Accounts employee created.')
+      await loadEmployees(token)
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Unable to save Accounts employee.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleDeactivate = async (employee: AccountsEmployee) => {
+    if (!token || !window.confirm(`Deactivate ${employee.employeeName}?`)) return
+    setError('')
+    setMessage('')
+    try {
+      const updatedEmployee = await deactivateAccountsEmployee(token, employee._id)
+      setEmployees((current) => current.map((item) => item._id === employee._id ? updatedEmployee : item))
+      setMessage('Accounts employee deactivated.')
+    } catch (deactivateError) {
+      setError(deactivateError instanceof Error ? deactivateError.message : 'Unable to deactivate Accounts employee.')
+    }
+  }
+
+  if (isCheckingSession) return <p className="text-sm text-slate-600">Verifying CRM administrator session...</p>
+
+  if (!token) {
+    return (
+      <section className="max-w-xl rounded border border-[#E5E7EB] bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900">Accounts employee management</h2>
+        <p className="mt-1 text-sm text-slate-600">Sign in with a CRM administrator account to manage Accounts employees.</p>
+        {error ? <p role="alert" className="mt-3 text-sm text-red-700">{error}</p> : null}
+        <button className="mt-4 rounded bg-[#0F172A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1E293B]" onClick={() => navigate('/admin-login')} type="button">Sign in as CRM administrator</button>
+      </section>
+    )
+  }
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Accounts employees</h2>
+          <p className="text-sm text-slate-600">Accounts employee credentials are separate from Sales and Inventory accounts.</p>
+        </div>
+        <span className="text-sm text-slate-600">CRM administrator access verified</span>
+      </div>
+
+      {error ? <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
+      {message ? <p role="status" className="rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p> : null}
+
+      <form onSubmit={handleSave} className="grid gap-3 rounded border border-[#E5E7EB] bg-white p-4 shadow-sm md:grid-cols-4">
+        <h3 className="font-semibold text-slate-800 md:col-span-4">{editingId ? 'Edit Accounts employee' : 'Add Accounts employee'}</h3>
+        <input aria-label="Employee name" className="rounded border border-[#D1D5DB] px-3 py-2 text-sm" onChange={(event) => setEmployeeName(event.target.value)} placeholder="Employee name" required value={employeeName} />
+        <input aria-label="Employee email" className="rounded border border-[#D1D5DB] px-3 py-2 text-sm" onChange={(event) => setEmail(event.target.value)} placeholder="Email" required type="email" value={email} />
+        <input aria-label={editingId ? 'New password (optional)' : 'Password'} autoComplete="new-password" className="rounded border border-[#D1D5DB] px-3 py-2 text-sm" minLength={8} onChange={(event) => setPassword(event.target.value)} placeholder={editingId ? 'New password (optional)' : 'Password (8+ characters)'} required={!editingId} type="password" value={password} />
+        <div className="flex gap-2">
+          <button className="rounded bg-[#0F172A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1E293B] disabled:opacity-50" disabled={isSaving} type="submit">{isSaving ? 'Saving...' : editingId ? 'Save changes' : 'Add employee'}</button>
+          {editingId ? <button className="rounded border border-[#D1D5DB] px-3 py-2 text-sm text-slate-700" onClick={resetForm} type="button">Cancel</button> : null}
+        </div>
+      </form>
+
+      <div className="overflow-x-auto rounded border border-[#E5E7EB] bg-white shadow-sm">
+        <table className="w-full min-w-[850px] border-collapse text-left text-sm">
+          <thead className="text-slate-700">
+            <tr className="border-b border-[#E5E7EB] bg-[#F8FAFC]">
+              <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Employee</th>
+              <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Email</th>
+              <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Status</th>
+              <th className={`${tableCellClass} font-semibold uppercase text-[11px] tracking-wide`}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {employees.map((employee) => (
+              <tr className="border-b border-[#EEF2F7] hover:bg-slate-50" key={employee._id}>
+                <td className={tableCellClass}>{employee.employeeName}</td>
+                <td className={tableCellClass}>{employee.email}</td>
+                <td className={tableCellClass}>{employee.isActive ? 'Active' : 'Inactive'}</td>
+                <td className={`${tableCellClass} pr-2`}>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setSelectedEmployee(employee)} className="rounded border border-[#E5E7EB] bg-white p-1.5 text-slate-600 hover:bg-slate-100" title="View" aria-label={`View ${employee.employeeName}`}>
+                      <Eye className="h-3.5 w-3.5" />
+                    </button>
+                    <button type="button" onClick={() => { setEditingId(employee._id); setEmployeeName(employee.employeeName); setEmail(employee.email); setPassword(''); setMessage(''); setError('') }} className="rounded border border-[#E5E7EB] bg-white p-1.5 text-slate-600 hover:bg-slate-100" title="Edit" aria-label={`Edit ${employee.employeeName}`}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    {employee.isActive ? (
+                      <button type="button" onClick={() => void handleDeactivate(employee)} className="rounded border border-[#E5E7EB] bg-white p-1.5 text-slate-600 hover:bg-slate-100" title="Deactivate" aria-label={`Deactivate ${employee.employeeName}`}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {!isLoading && employees.length === 0 ? <tr><td className="px-6 py-16 text-center text-slate-500" colSpan={4}>No Accounts employees found.</td></tr> : null}
+            {isLoading ? <tr><td className="px-6 py-16 text-center text-slate-500" colSpan={4}>Loading Accounts employees...</td></tr> : null}
+          </tbody>
+        </table>
+      </div>
+
+      <Modal isOpen={Boolean(selectedEmployee)} onClose={() => setSelectedEmployee(null)} title={selectedEmployee?.employeeName || 'Accounts employee'}>
+        {selectedEmployee ? <div className="space-y-2 text-sm text-slate-700"><p><strong>Email:</strong> {selectedEmployee.email}</p><p><strong>Status:</strong> {selectedEmployee.isActive ? 'Active' : 'Inactive'}</p><p><strong>Created:</strong> {selectedEmployee.createdAt ? formatDate(selectedEmployee.createdAt) : '—'}</p></div> : null}
+      </Modal>
+    </section>
+  )
+}
+
 function InventoryEmployeesPanel() {
+  const navigate = useNavigate()
   const [token, setToken] = useState('')
   const [isCheckingSession, setIsCheckingSession] = useState(true)
   const [employees, setEmployees] = useState<InventoryEmployeeRecord[]>([])
@@ -52,8 +244,6 @@ function InventoryEmployeesPanel() {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [loginEmail, setLoginEmail] = useState('')
-  const [loginPassword, setLoginPassword] = useState('')
 
   const loadEmployees = async (sessionToken: string) => {
     setIsLoading(true)
@@ -63,13 +253,9 @@ function InventoryEmployeesPanel() {
         headers: { Authorization: `Bearer ${sessionToken}` },
       })
       const result = await response.json()
-      if (response.status === 403) {
+      if (response.status === 401 || response.status === 403) {
         setToken('')
-        throw new Error('This Inventory account cannot manage employees. Sign in with the Inventory administrator credentials.')
-      }
-      if (response.status === 401) {
-        clearInventorySession()
-        setToken('')
+        throw new Error(result.error || 'A valid CRM administrator session is required to manage Inventory employees.')
       }
       if (!response.ok) throw new Error(result.error || 'Unable to load Inventory employees.')
       setEmployees(result.data || [])
@@ -81,25 +267,28 @@ function InventoryEmployeesPanel() {
   }
 
   useEffect(() => {
-    const storedToken = getInventorySessionToken()
-    if (!storedToken) {
+    const adminSession = getStoredAuth('admin')
+    if (!adminSession?.token) {
+      setError('A CRM administrator session is required to manage Inventory employees.')
       setIsCheckingSession(false)
       return
     }
 
     let cancelled = false
-    void verifyInventorySession(storedToken)
-      .then((isValid) => {
+    void verifyCrmAdminSession(adminSession.token)
+      .then((isAdmin) => {
         if (cancelled) return
-        if (!isValid) {
-          clearInventorySession()
+        if (!isAdmin) {
+          setError('A valid CRM administrator session is required to manage Inventory employees.')
           return
         }
-        setToken(storedToken)
-        void loadEmployees(storedToken)
+        setToken(adminSession.token)
+        void loadEmployees(adminSession.token)
       })
-      .catch(() => {
-        if (!cancelled) clearInventorySession()
+      .catch((sessionError: unknown) => {
+        if (!cancelled) {
+          setError(sessionError instanceof Error ? sessionError.message : 'Unable to verify CRM administrator session.')
+        }
       })
       .finally(() => {
         if (!cancelled) setIsCheckingSession(false)
@@ -109,21 +298,6 @@ function InventoryEmployeesPanel() {
       cancelled = true
     }
   }, [])
-
-  const handleInventoryLogin = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setError('')
-    setMessage('')
-    try {
-      const sessionToken = await signInToInventory(loginEmail, loginPassword)
-      setInventorySessionToken(sessionToken)
-      setToken(sessionToken)
-      setLoginPassword('')
-      await loadEmployees(sessionToken)
-    } catch (loginError) {
-      setError(loginError instanceof Error ? loginError.message : 'Unable to sign in to Inventory.')
-    }
-  }
 
   const resetForm = () => {
     setEditingId(null)
@@ -177,26 +351,15 @@ function InventoryEmployeesPanel() {
     }
   }
 
-  const handleSignOut = () => {
-    clearInventorySession()
-    setToken('')
-    setEmployees([])
-    resetForm()
-  }
-
-  if (isCheckingSession) return <p className="text-sm text-slate-600">Checking Inventory administrator session...</p>
+  if (isCheckingSession) return <p className="text-sm text-slate-600">Verifying CRM administrator session...</p>
 
   if (!token) {
     return (
       <section className="max-w-xl rounded border border-[#E5E7EB] bg-white p-5 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Inventory employee management</h2>
-        <p className="mt-1 text-sm text-slate-600">Sign in with the existing Inventory administrator credentials to manage Inventory employees.</p>
+        <p className="mt-1 text-sm text-slate-600">Sign in with a CRM administrator account to manage Inventory employees.</p>
         {error ? <p role="alert" className="mt-3 text-sm text-red-700">{error}</p> : null}
-        <form onSubmit={handleInventoryLogin} className="mt-4 grid gap-3 sm:grid-cols-2">
-          <input aria-label="Inventory administrator email" autoComplete="username" className="rounded border border-[#D1D5DB] px-3 py-2 text-sm" onChange={(event) => setLoginEmail(event.target.value)} placeholder="Administrator email" required type="email" value={loginEmail} />
-          <input aria-label="Inventory administrator password" autoComplete="current-password" className="rounded border border-[#D1D5DB] px-3 py-2 text-sm" onChange={(event) => setLoginPassword(event.target.value)} placeholder="Password" required type="password" value={loginPassword} />
-          <button className="rounded bg-[#0F172A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1E293B] sm:col-span-2" type="submit">Sign in to Inventory</button>
-        </form>
+        <button className="mt-4 rounded bg-[#0F172A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1E293B]" onClick={() => navigate('/admin-login')} type="button">Sign in as CRM administrator</button>
       </section>
     )
   }
@@ -206,9 +369,9 @@ function InventoryEmployeesPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Inventory employees</h2>
-          {/* <p className="text-sm text-slate-600">Inventory credentials are separate from Sales employee accounts.</p> */}
+          <p className="text-sm text-slate-600">Inventory employee credentials are separate from Sales and Accounts accounts.</p>
         </div>
-        <button className="rounded border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50" onClick={handleSignOut} type="button">Sign out of Inventory admin</button>
+        <span className="text-sm text-slate-600">CRM administrator access verified</span>
       </div>
 
       {error ? <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
@@ -536,12 +699,7 @@ export default function EmployeesPage() {
       ) : activeModule === 'inventory' ? (
         <InventoryEmployeesPanel />
       ) : (
-        <section className="max-w-2xl rounded border border-[#E5E7EB] bg-white p-5 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">Accounts employee management is not connected</h2>
-          <p className="mt-2 text-sm text-slate-600">
-            This checkout has no Accounts source or employee-management API. An Accounts auth backend exists on the separate <code>origin/accounts</code> branch, but it does not expose admin employee CRUD. No Accounts integration or authentication was changed.
-          </p>
-        </section>
+        <AccountsEmployeesPanel />
       )}
       <Toast isOpen={showToast} message={toastMessage} type={toastType} onClose={() => setShowToast(false)} />
     </div>

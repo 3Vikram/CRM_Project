@@ -27,6 +27,22 @@ const taxOptions = [
   'EGT 0%',
 ]
 
+const normalizeQuotationTax = (value: string | number | undefined) => {
+  const taxValue = String(value ?? '').trim()
+  if (!taxValue || taxOptions.includes(taxValue)) return taxValue
+
+  const match = taxValue.match(/(\d+(?:\.\d+)?)/)
+  if (!match) return taxValue
+
+  const taxType = /\bIGST\b/i.test(taxValue)
+    ? 'IGST'
+    : /\bEGT\b/i.test(taxValue)
+      ? 'EGT'
+      : 'CGST + SGST'
+  const option = `${taxType} ${Number(match[1])}%`
+  return taxOptions.includes(option) ? option : taxValue
+}
+
 const initialForm = {
   customerId: '',
   customerName: '',
@@ -255,10 +271,10 @@ export default function QuotationEditPage() {
         newForm.subject = qDetails.subject || ''
         newForm.serviceName = qDetails.serviceName || ''
         newForm.serviceCost = String(qDetails.serviceCost || '')
-        newForm.serviceTax = String(qDetails.serviceTax || '')
+        newForm.serviceTax = normalizeQuotationTax(qDetails.serviceTax)
         newForm.freightName = qDetails.freightName || ''
         newForm.freightCost = String(qDetails.freightCost || '')
-        newForm.freightTax = String(qDetails.freightTax || '')
+        newForm.freightTax = normalizeQuotationTax(qDetails.freightTax)
         newForm.dollarInRupee = String(qDetails.dollarInRupee || '')
         newForm.wht = String(qDetails.wht || '')
         newForm.partnerMargin = String(qDetails.partnerMargin || '')
@@ -636,16 +652,18 @@ export default function QuotationEditPage() {
 
             <label className="space-y-1">
               <span className="text-xs font-semibold uppercase text-gray-500">Service Tax (%)</span>
-              <input
+              <select
                 name="serviceTax"
                 value={form.serviceTax}
                 onChange={handleChange}
-                type="number"
-                min="0"
-                step="0.01"
                 className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                placeholder="0"
-              />
+              >
+                <option value="">--Select--</option>
+                {taxOptions.slice(1).map((option) => <option key={option} value={option}>{option}</option>)}
+                {form.serviceTax && !taxOptions.includes(form.serviceTax)
+                  ? <option value={form.serviceTax}>{form.serviceTax}</option>
+                  : null}
+              </select>
             </label>
           </div>
 
@@ -678,16 +696,18 @@ export default function QuotationEditPage() {
 
             <label className="space-y-1">
               <span className="text-xs font-semibold uppercase text-gray-500">Freight Tax (%)</span>
-              <input
+              <select
                 name="freightTax"
                 value={form.freightTax}
                 onChange={handleChange}
-                type="number"
-                min="0"
-                step="0.01"
                 className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]"
-                placeholder="0"
-              />
+              >
+                <option value="">--Select--</option>
+                {taxOptions.slice(1).map((option) => <option key={option} value={option}>{option}</option>)}
+                {form.freightTax && !taxOptions.includes(form.freightTax)
+                  ? <option value={form.freightTax}>{form.freightTax}</option>
+                  : null}
+              </select>
             </label>
           </div>
 

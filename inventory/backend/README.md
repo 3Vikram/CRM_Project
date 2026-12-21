@@ -107,3 +107,5 @@ Returns today's activity summary:
 The frontend connects to this backend via `VITE_API_URL` environment variable (default: http://localhost:5000).
 
 See the frontend `.env` file to configure the API endpoint.
+
+Inventory employee management is authorized with the existing CRM Admin session. The backend verifies it through the Sales API's `/api/auth/admin-session` endpoint; set `CRM_ADMIN_SESSION_URL` if that endpoint is not available at `http://127.0.0.1:5001/api/auth/admin-session`. Other Inventory API routes continue to require Inventory authentication.

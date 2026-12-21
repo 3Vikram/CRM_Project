@@ -77,6 +77,17 @@ const generateSalesPerformanceReport = async (req, res) => {
       expiresAt,
       pdfBuffer,
     });
+    const filename = formatReportFilename(report);
+    const acceptHeader = String(req.headers?.accept || '');
+    const requestsPdf = acceptHeader.split(',')
+      .some((acceptedType) => acceptedType.split(';')[0].trim().toLowerCase() === 'application/pdf');
+
+    if (requestsPdf) {
+      return res.status(200).set({
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+      }).send(pdfBuffer);
+    }
 
     return res.status(200).json({
       success: true,
@@ -85,7 +96,7 @@ const generateSalesPerformanceReport = async (req, res) => {
         reportId,
         pdfBase64: pdfBuffer.toString('base64'),
         pdfToken,
-        filename: formatReportFilename(report),
+        filename,
         expiresAt,
       },
     });
