@@ -82,3 +82,14 @@ export const isAuthenticated = (role?: AuthRole) => {
   if (role && auth.user.role !== role) return false;
   return Boolean(auth.token);
 };
+
+export async function verifyCrmAdminSession(token: string): Promise<boolean> {
+  const response = await fetch('/api/auth/admin-session', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (response.status === 401 || response.status === 403) return false;
+  if (!response.ok) throw new Error('Unable to verify CRM administrator session.');
+
+  const data = await response.json();
+  return data.authenticated === true && data.user?.role === 'admin';
+}

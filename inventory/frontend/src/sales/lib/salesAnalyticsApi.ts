@@ -242,6 +242,42 @@ export const salesAnalyticsApi = {
     }
   },
 
+  async downloadPerformanceReport(payload: {
+    reportType: SalesPerformanceReportType
+    startDate: string
+    endDate: string
+  }): Promise<{ file: Blob; filename: string }> {
+    try {
+      const response = await axios.post<Blob>('/api/reports/sales-performance/generate', payload, {
+        headers: { ...getAuthHeaders(), Accept: 'application/pdf' },
+        responseType: 'blob',
+        timeout: 120000,
+      })
+      const contentType = String(response.headers['content-type'] || '').split(';')[0].trim().toLowerCase()
+      if (contentType !== 'application/pdf') {
+        throw new Error('The report service did not return a PDF.')
+      }
+
+      const disposition = String(response.headers['content-disposition'] || '')
+      const filename = /filename="?([^";]+)"?/i.exec(disposition)?.[1]
+      if (!filename) throw new Error('The report service did not provide a PDF filename.')
+      return { file: response.data, filename }
+    } catch (error) {
+      let message = 'Unable to generate the Sales Performance Report.'
+      if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+        try {
+          const payload = JSON.parse(await error.response.data.text())
+          message = payload.message || message
+        } catch {
+          message = getErrorMessage(error, message)
+        }
+      } else {
+        message = getErrorMessage(error, message)
+      }
+      throw new Error(message)
+    }
+  },
+
   async emailPerformanceReport(payload: {
     reportId: string
     pdfBase64: string

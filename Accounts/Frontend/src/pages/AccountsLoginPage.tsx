@@ -1,15 +1,55 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import {
+  getAccountsSession,
+  getAccountsSessionToken,
+  setAccountsSessionToken,
+  signInToAccounts,
+} from '../lib/accountsAuth'
 
 export default function AccountsLoginPage() {
+  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [message, setMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    const token = getAccountsSessionToken()
+    if (!token) return
+
+    let cancelled = false
+    void getAccountsSession(token)
+      .then((user) => {
+        if (!cancelled && user) navigate('/accounts/home', { replace: true })
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setMessage(error instanceof Error ? error.message : 'Unable to verify Accounts session.')
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [navigate])
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setMessage('Accounts sign-in will be enabled when backend integration is added.')
+    setMessage('')
+    setIsSubmitting(true)
+    try {
+      const { token } = await signInToAccounts(email, password)
+      setAccountsSessionToken(token)
+      setPassword('')
+      navigate('/accounts/home', { replace: true })
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Unable to sign in. Please try again.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -64,10 +104,10 @@ export default function AccountsLoginPage() {
             </div>
           </div>
 
-          {message && <p className="accounts-login__message" role="status">{message}</p>}
+          {message && <p className="accounts-login__message" role="alert">{message}</p>}
 
-          <button className="accounts-login__submit" type="submit">
-            Sign in
+          <button className="accounts-login__submit" disabled={isSubmitting} type="submit">
+            {isSubmitting ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
       </section>

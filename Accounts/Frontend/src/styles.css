@@ -162,8 +162,76 @@ input {
   background: #0b3a53;
 }
 
+.accounts-login__submit:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.accounts-home {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 20px;
+  background: #f4f6f8;
+}
+
+.accounts-home__card {
+  display: flex;
+  width: 100%;
+  max-width: 640px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 40px;
+  border: 1px solid #dde4ea;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 18px 48px rgba(6, 40, 61, 0.1);
+}
+
+.accounts-home__brand {
+  color: #5f6b76;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+}
+
+.accounts-home__card h1 {
+  margin: 12px 0;
+  color: #06283d;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.accounts-home__card p {
+  margin: 0;
+  color: #5f6b76;
+  font-size: 14px;
+}
+
+.accounts-home__card button {
+  padding: 10px 16px;
+  border: 1px solid #d7dee8;
+  border-radius: 12px;
+  background: #fff;
+  color: #06283d;
+  cursor: pointer;
+}
+
+.accounts-home__card button:hover {
+  background: #f4f6f8;
+}
+
+.accounts-home__error {
+  flex-basis: 100%;
+  color: #b91c1c !important;
+}
+
 @media (max-width: 480px) {
-  .accounts-login__card {
+  .accounts-login__card,
+  .accounts-home__card {
     padding: 32px 24px;
   }
 }

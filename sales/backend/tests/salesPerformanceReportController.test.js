@@ -2,11 +2,33 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const nodemailer = require('nodemailer');
 const EmailLog = require('../models/EmailLog');
-const { createPdfToken } = require('../services/salesPerformanceReportService');
+const reportService = require('../services/salesPerformanceReportService');
+const salesAnalyticsController = require('../controllers/salesAnalyticsController');
+const { createPdfToken } = reportService;
+let capturedAnalyticsRequest;
+const originalGenerationDependencies = {
+  getAnalyticsData: salesAnalyticsController._getAnalyticsData,
+  buildReport: reportService.buildSalesPerformanceReport,
+  createPdf: reportService.createSalesPerformancePdf,
+};
+salesAnalyticsController._getAnalyticsData = async (request) => {
+  capturedAnalyticsRequest = request;
+  return {};
+};
+reportService.buildSalesPerformanceReport = (_analytics, period) => ({
+  ...period,
+  periodLabel: `${period.startDate} – ${period.endDate}`,
+});
+reportService.createSalesPerformancePdf = async () => Buffer.from('%PDF-1.4 test report');
+const salesPerformanceReportController = require('../controllers/salesPerformanceReportController');
+salesAnalyticsController._getAnalyticsData = originalGenerationDependencies.getAnalyticsData;
+reportService.buildSalesPerformanceReport = originalGenerationDependencies.buildReport;
+reportService.createSalesPerformancePdf = originalGenerationDependencies.createPdf;
 const {
+  generateSalesPerformanceReport,
   getSalesPerformanceEmailStatus,
   sendSalesPerformanceReport,
-} = require('../controllers/salesPerformanceReportController');
+} = salesPerformanceReportController;
 
 const originalMethods = {
   create: EmailLog.create,
@@ -70,14 +92,61 @@ const makeStatusRequest = (recipient = 'first@example.com') => ({
 
 const makeResponse = () => ({
   statusCode: 200,
+  headers: {},
   status(code) {
     this.statusCode = code;
+    return this;
+  },
+  set(headers) {
+    Object.assign(this.headers, headers);
+    return this;
+  },
+  send(body) {
+    this.body = body;
     return this;
   },
   json(body) {
     this.body = body;
     return this;
   },
+});
+
+test('serves generated reports as PDF when explicitly requested and preserves the JSON contract', async () => {
+  const body = {
+    reportType: 'custom',
+    startDate: '2026-11-12',
+    endDate: '2026-11-12',
+  };
+  const pdfRequest = {
+    user: { id: 'sales-user-1' },
+    headers: { accept: 'application/pdf' },
+    body,
+  };
+  const pdfResponse = makeResponse();
+  await generateSalesPerformanceReport(pdfRequest, pdfResponse);
+
+  assert.equal(pdfResponse.statusCode, 200);
+  assert.equal(pdfResponse.headers['Content-Type'], 'application/pdf');
+  assert.match(pdfResponse.headers['Content-Disposition'], /^attachment; filename="Sales_Performance_Report_2026-11-12_to_2026-11-12\.pdf"$/);
+  assert.equal(pdfResponse.body.toString(), '%PDF-1.4 test report');
+  assert.deepEqual(capturedAnalyticsRequest.query, {
+    period: 'custom',
+    comparisonPeriod: 'custom',
+    startDate: body.startDate,
+    endDate: body.endDate,
+  });
+
+  const jsonRequest = {
+    user: { id: 'sales-user-1' },
+    headers: { accept: 'application/json, text/plain, */*' },
+    body,
+  };
+  const jsonResponse = makeResponse();
+  await generateSalesPerformanceReport(jsonRequest, jsonResponse);
+
+  assert.equal(jsonResponse.statusCode, 200);
+  assert.equal(jsonResponse.body.success, true);
+  assert.equal(jsonResponse.body.data.pdfBase64, Buffer.from('%PDF-1.4 test report').toString('base64'));
 });
 
 test('omits empty unique tracking keys from report email logs', () => {

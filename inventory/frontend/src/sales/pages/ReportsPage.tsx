@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import html2pdf from 'html2pdf.js'
 import {
   Activity as ActivityIcon,
   ArrowDownRight,
@@ -92,6 +91,12 @@ const formatDate = (date: Date) => {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+const getAnalyticsDateRange = (periodLabel: string) => {
+  const match = /^(\d{4}-\d{2}-\d{2})\s+–\s+(\d{4}-\d{2}-\d{2})$/.exec(periodLabel)
+  if (!match) throw new Error('Unable to determine the selected reporting dates.')
+  return { startDate: match[1], endDate: match[2] }
 }
 
 const getReportDates = (reportType: SalesPerformanceReportType, value = formatDate(new Date())) => {
@@ -245,6 +250,7 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
   const [error, setError] = useState('')
+  const [pdfExporting, setPdfExporting] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [question, setQuestion] = useState('')
   const [assistantLoading, setAssistantLoading] = useState(false)
@@ -271,7 +277,6 @@ export default function ReportsPage() {
   const [tableView, setTableView] = useState<'revenue' | 'customers' | 'employees' | 'products'>('revenue')
   const [tableSearch, setTableSearch] = useState('')
   const [sortAscending, setSortAscending] = useState(false)
-  const reportElement = useRef<HTMLDivElement>(null)
   const emailSubmissionLock = useRef(false)
 
   const filters = useMemo<AnalyticsFilters>(() => ({
@@ -350,17 +355,35 @@ export default function ReportsPage() {
   }
 
   const handlePdfExport = async () => {
-    if (!reportElement.current || !data) return
+    if (!data) return
+    setPdfExporting(true)
+    setError('')
     try {
-      await html2pdf().set({
-        margin: 8,
-        filename: `sales-analytics-${formatDate(new Date())}.pdf`,
-        image: { type: 'jpeg', quality: 0.96 },
-        html2canvas: { scale: 2, useCORS: true },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
-      }).from(reportElement.current).save()
-    } catch {
-      setError('Unable to generate the PDF report. Please try again.')
+      const { startDate: reportStartDate, endDate: reportEndDate } = getAnalyticsDateRange(data.periodLabel)
+      const reportType: SalesPerformanceReportType = period === 'monthly' || period === 'quarterly' || period === 'yearly'
+        ? period
+        : 'custom'
+      const generated = await salesAnalyticsApi.downloadPerformanceReport({
+        reportType,
+        startDate: reportStartDate,
+        endDate: reportEndDate,
+      })
+      const pdfHeader = await generated.file.slice(0, 5).text()
+      if (pdfHeader !== '%PDF-') throw new Error('The report service returned an invalid PDF.')
+
+      const objectUrl = URL.createObjectURL(generated.file)
+      const link = document.createElement('a')
+      link.href = objectUrl
+      link.download = generated.filename
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    } catch (cause) {
+      console.error('Sales analytics PDF export failed.', cause)
+      setError(cause instanceof Error ? cause.message : 'Unable to generate the PDF report.')
+    } finally {
+      setPdfExporting(false)
     }
   }
 
@@ -644,8 +667,9 @@ export default function ReportsPage() {
         <button type="button" onClick={() => { setReportError(''); setReportDialogOpen(true) }} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800">
           <FileText className="h-4 w-4" /> Generate Sales Report
         </button>
-        <button type="button" onClick={handlePdfExport} disabled={!data || loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-          <Download className="h-4 w-4" /> Download PDF
+        <button type="button" onClick={handlePdfExport} disabled={!data || loading || pdfExporting} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+          {pdfExporting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+          {pdfExporting ? 'Generating PDF…' : 'Download PDF'}
         </button>
         <button type="button" onClick={handleExcelExport} disabled={!data || loading || exporting} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50">
           {exporting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
@@ -667,7 +691,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <div ref={reportElement} className="space-y-5">
+      <div className="space-y-5">
         <section aria-label="Report summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
           <MetricCard label="Total Revenue" value={data?.kpis.totalRevenue ?? null} change={data?.changes.totalRevenue ?? null} icon={CircleDollarSign} color="bg-blue-50 text-blue-700" isCurrency />
           <MetricCard label="Total Quotations" value={data?.kpis.totalQuotations ?? null} change={data?.changes.totalQuotations ?? null} icon={FileSpreadsheet} color="bg-violet-50 text-violet-700" />

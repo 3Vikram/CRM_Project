@@ -49,6 +49,29 @@ const isValidToken = (token, secret) => Boolean(getTokenClaims(token, secret));
 const configured = ({ email, password, secret }) =>
   Boolean(email && password && secret && secret.length >= 32);
 
+async function verifyCrmAdminSession(token) {
+  const url = process.env.CRM_ADMIN_SESSION_URL
+    || 'http://127.0.0.1:5001/api/auth/admin-session';
+  try {
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (response.status === 401) return { status: 'invalid' };
+    if (response.status === 403) return { status: 'forbidden' };
+    if (!response.ok) return { status: 'unavailable' };
+
+    const data = await response.json();
+    if (data.authenticated && data.user?.role === 'admin') {
+      return { status: 'authorized', user: data.user };
+    }
+    return { status: data.user?.role ? 'forbidden' : 'invalid' };
+  } catch (error) {
+    console.error('[Inventory] CRM Admin session verification failed:', error.message);
+    return { status: 'unavailable' };
+  }
+}
+
 export const inventoryCreatorFields = (req) => {
   const createdBy = String(req.inventoryUser?.name || '').trim();
   const createdById = String(req.inventoryUser?.id || '').trim();
@@ -80,24 +103,44 @@ export const resolveInventoryCreatorNames = async (
   return Array.isArray(records) ? resolved : resolved[0];
 };
 
-export function requireInventoryAdmin(req, res, next) {
+export async function requireInventoryAdmin(req, res, next) {
   const config = getAuthConfig();
-  if (!configured(config)) {
-    return res.status(503).json({ error: 'Inventory sign-in is not configured' });
-  }
-
   const authorization = req.get('authorization') || '';
   const token = authorization.startsWith('Bearer ')
     ? authorization.slice('Bearer '.length)
     : '';
-  const claims = getTokenClaims(token, config.secret);
+  const claims = config.secret ? getTokenClaims(token, config.secret) : null;
 
-  if (!claims) return res.status(401).json({ error: 'Inventory sign-in required.' });
-  if (claims.role && claims.role !== 'admin') {
+  if (claims?.role === 'employee') {
     return res.status(403).json({ error: 'Inventory administrator access required.' });
   }
+  if (claims?.role === 'admin') return next();
 
-  return next();
+  if (token.split('.').length === 3) {
+    const crmSession = await verifyCrmAdminSession(token);
+    if (crmSession.status === 'authorized') {
+      req.inventoryUser = {
+        id: crmSession.user.id,
+        name: crmSession.user.name || 'Admin',
+        email: crmSession.user.email,
+        role: 'admin',
+      };
+      return next();
+    }
+    if (crmSession.status === 'forbidden') {
+      return res.status(403).json({ error: 'CRM administrator access required.' });
+    }
+    if (crmSession.status === 'unavailable') {
+      return res.status(503).json({ error: 'Unable to verify CRM administrator session.' });
+    }
+    return res.status(401).json({ error: 'CRM administrator sign-in required.' });
+  }
+
+  if (!configured(config)) {
+    return res.status(503).json({ error: 'Inventory sign-in is not configured' });
+  }
+  return res.status(401).json({ error: 'Inventory sign-in required.' });
+
 }
 
 export async function requireInventoryAuth(req, res, next) {

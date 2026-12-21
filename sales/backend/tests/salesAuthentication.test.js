@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const express = require('express');
 const jwt = require('jsonwebtoken');
+const authRoutes = require('../routes/authRoutes');
 const Customer = require('../models/Customer');
 const {
   JWT_SECRET,
@@ -54,6 +56,34 @@ test('Sales admin can pass the Sales Dashboard authentication and permission che
   const res = makeResponse();
   assert.equal(authenticate(createSalesToken({ role: 'admin' }), req, res), true);
   assert.equal(runPermission(requirePermission('dashboard'), req, res), true);
+});
+
+test('CRM Admin session endpoint accepts only a valid Admin session', async (context) => {
+  const app = express();
+  app.use('/api/auth', authRoutes);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  const endpoint = `http://127.0.0.1:${address.port}/api/auth/admin-session`;
+  context.after(() => new Promise((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  }));
+
+  const adminResponse = await fetch(endpoint, {
+    headers: { Authorization: `Bearer ${createSalesToken({ role: 'admin' })}` },
+  });
+  assert.equal(adminResponse.status, 200);
+  assert.equal((await adminResponse.json()).user.role, 'admin');
+
+  const employeeResponse = await fetch(endpoint, {
+    headers: { Authorization: `Bearer ${createSalesToken()}` },
+  });
+  assert.equal(employeeResponse.status, 403);
+
+  const invalidResponse = await fetch(endpoint, {
+    headers: { Authorization: 'Bearer invalid.token.value' },
+  });
+  assert.equal(invalidResponse.status, 401);
 });
 
 test('Sales employee can pass permitted customer and quotation access checks', () => {

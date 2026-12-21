@@ -2,12 +2,19 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Accordion, AccordionSummary, AccordionDetails } from '@mui/material'
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { createSupplier, fetchCountriesForSuppliers, fetchProductsForSuppliers, fetchStatesForSuppliers, fetchSupplierById, updateSupplier, type SupplierPayload } from '@/sales/lib/supplierApi'
 import { ArrowLeft } from 'lucide-react'
 import { PHONE_ERROR_MESSAGE, isValidPhoneNumber, sanitizePhoneInput } from '@/sales/lib/phone'
 import { FieldError, fieldErrorClassName } from '@/sales/components/FieldError'
+import { SalesTabs } from '@/sales/components/SalesTabs'
+
+type SupplierFormTab = 'company' | 'bank' | 'contact'
+
+const supplierFormTabs: Array<{ id: SupplierFormTab; label: string }> = [
+  { id: 'company', label: 'Company Information' },
+  { id: 'bank', label: 'Bank Details' },
+  { id: 'contact', label: 'Contact Information' },
+]
 
 const paymentTermsOptions = [
   'As per MSA',
@@ -23,20 +30,18 @@ const paymentTermsOptions = [
 
 const contactTypeOptions = ['Accounts', 'Production', 'Marketing', 'Finance', 'Management', 'Technical', 'Purchase', 'Sales', 'Administration', 'Other']
 
-const categoryOptions = ['Mass', 'RKAM', 'NKAM', 'Laptop', 'Masks', 'Other']
-
 export default function SupplierFormPage() {
   const navigate = useNavigate()
   const { id } = useParams()
   const isEditing = Boolean(id)
-  const [expanded, setExpanded] = useState('company')
+  const [activeTab, setActiveTab] = useState<SupplierFormTab>('company')
   const [countries, setCountries] = useState<Array<{ name: string }>>([])
   const [states, setStates] = useState<Array<{ name: string }>>([])
   const [products, setProducts] = useState<string[]>([])
   const [form, setForm] = useState<SupplierPayload>({
     supplierName: '',
     gstNumber: '',
-    category: '',
+    category: 'Other',
     paymentTerms: '',
     addressLine1: '',
     country: '',
@@ -127,7 +132,6 @@ export default function SupplierFormPage() {
     event.preventDefault()
     const errors: Record<string, string> = {}
     if (!form.supplierName.trim()) errors.supplierName = 'Supplier Name is required.'
-    if (!form.category.trim()) errors.category = 'Category is required.'
     if (!form.paymentTerms.trim()) errors.paymentTerms = 'Payment Terms are required.'
     if (!form.addressLine1.trim()) errors.addressLine1 = 'Address is required.'
     if (!form.country.trim()) errors.country = 'Country is required.'
@@ -143,7 +147,7 @@ export default function SupplierFormPage() {
     setFieldErrors(errors)
     setSubmitError(null)
     if (Object.keys(errors).length > 0) {
-      setExpanded(errors.contactName || errors.emailId || errors.contactNumber || errors.product ? 'contact' : 'company')
+      setActiveTab(errors.contactName || errors.emailId || errors.contactNumber || errors.product ? 'contact' : 'company')
       return
     }
 
@@ -170,7 +174,7 @@ export default function SupplierFormPage() {
     setForm({
       supplierName: '',
       gstNumber: '',
-      category: '',
+      category: 'Other',
       paymentTerms: '',
       addressLine1: '',
       country: '',
@@ -189,32 +193,42 @@ export default function SupplierFormPage() {
       contactNumber: '',
       product: '',
     })
-    setExpanded('company')
+    setActiveTab('company')
     setFieldErrors({})
   }
 
-  const panelClass = 'rounded-lg border border-[#EFECE5] bg-white px-4 py-2 shadow-sm'
-
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <button type="button" onClick={() => navigate('/sales/suppliers')} className="flex items-center gap-2 text-sm font-semibold text-[#111827]">
-          <ArrowLeft className="h-4 w-4" />
-          Back to Supplier List
+      <div>
+        <button type="button" onClick={() => navigate('/sales/suppliers')} className="mb-3 flex items-center gap-2 text-sm font-medium text-[#111827]">
+          <ArrowLeft className="h-4 w-4" /> Back to Supplier List
         </button>
+        <h1 className="crm-page-heading">{isEditing ? 'Edit Supplier' : 'Input Supplier Details'}</h1>
       </div>
 
       <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
-        <h1 className="crm-page-heading">{isEditing ? 'Edit Supplier' : 'INPUT SUPPLIER DETAILS'}</h1>
         <form onSubmit={handleSubmit} className="space-y-4">
           {submitError ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{submitError}</div> : null}
           {submitSuccess ? <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{submitSuccess}</div> : null}
 
-          <Accordion expanded={expanded === 'company'} onChange={() => setExpanded(expanded === 'company' ? '' : 'company')} className={panelClass}>
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <span className="text-sm font-semibold text-slate-700">1. Company Information</span>
-            </AccordionSummary>
-            <AccordionDetails>
+          <SalesTabs
+            tabs={supplierFormTabs.map((tab) => ({
+              key: tab.id,
+              label: tab.label,
+              id: `supplier-tab-${tab.id}`,
+              controls: `supplier-panel-${tab.id}`,
+            }))}
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            ariaLabel="Supplier information sections"
+          />
+
+          <section
+            id="supplier-panel-company"
+            role="tabpanel"
+            aria-labelledby="supplier-tab-company"
+            hidden={activeTab !== 'company'}
+          >
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Supplier Name <span className="required-asterisk">*</span></span>
@@ -226,14 +240,6 @@ export default function SupplierFormPage() {
                   <input value={form.gstNumber} onChange={(event) => handleChange('gstNumber', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-slate-700">Category <span className="required-asterisk">*</span></span>
-                  <select value={form.category} onChange={(event) => handleChange('category', event.target.value)} aria-invalid={Boolean(fieldErrors.category)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.category)}`}>
-                    <option value="">Select category</option>
-                    {categoryOptions.map((option) => <option key={option} value={option}>{option}</option>)}
-                  </select>
-                  <FieldError message={fieldErrors.category} />
-                </label>
-                <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Payment Terms <span className="required-asterisk">*</span></span>
                   <select value={form.paymentTerms} onChange={(event) => handleChange('paymentTerms', event.target.value)} aria-invalid={Boolean(fieldErrors.paymentTerms)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.paymentTerms)}`}>
                     <option value="">Select payment terms</option>
@@ -241,7 +247,7 @@ export default function SupplierFormPage() {
                   </select>
                   <FieldError message={fieldErrors.paymentTerms} />
                 </label>
-                <label className="block md:col-span-2">
+                <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Address Line 1 <span className="required-asterisk">*</span></span>
                   <input value={form.addressLine1} onChange={(event) => handleChange('addressLine1', event.target.value)} aria-invalid={Boolean(fieldErrors.addressLine1)} className={`w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD] ${fieldErrorClassName(fieldErrors.addressLine1)}`} />
                   <FieldError message={fieldErrors.addressLine1} />
@@ -271,14 +277,14 @@ export default function SupplierFormPage() {
                   <input value={form.pinCode} onChange={(event) => handleChange('pinCode', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
               </div>
-            </AccordionDetails>
-          </Accordion>
+          </section>
 
-          <Accordion expanded={expanded === 'bank'} onChange={() => setExpanded(expanded === 'bank' ? '' : 'bank')} className={panelClass}>
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <span className="text-sm font-semibold text-slate-700">2. Bank Details</span>
-            </AccordionSummary>
-            <AccordionDetails>
+          <section
+            id="supplier-panel-bank"
+            role="tabpanel"
+            aria-labelledby="supplier-tab-bank"
+            hidden={activeTab !== 'bank'}
+          >
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Bank Name</span>
@@ -301,14 +307,14 @@ export default function SupplierFormPage() {
                   <input value={form.ifscCode} onChange={(event) => handleChange('ifscCode', event.target.value)} className="w-full rounded-lg border border-[#EFECE5] bg-white px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#CEC9BD]" />
                 </label>
               </div>
-            </AccordionDetails>
-          </Accordion>
+          </section>
 
-          <Accordion expanded={expanded === 'contact'} onChange={() => setExpanded(expanded === 'contact' ? '' : 'contact')} className={panelClass}>
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <span className="text-sm font-semibold text-slate-700">3. Contact Information</span>
-            </AccordionSummary>
-            <AccordionDetails>
+          <section
+            id="supplier-panel-contact"
+            role="tabpanel"
+            aria-labelledby="supplier-tab-contact"
+            hidden={activeTab !== 'contact'}
+          >
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-slate-700">Contact Type</span>
@@ -346,8 +352,7 @@ export default function SupplierFormPage() {
                   <FieldError message={fieldErrors.product} />
                 </label>
               </div>
-            </AccordionDetails>
-          </Accordion>
+          </section>
 
           <div className="flex items-center justify-end gap-3 border-t border-[#EFECE5] pt-4">
             <button type="button" onClick={handleReset} className="rounded-lg border border-[#EFECE5] bg-white px-4 py-2 text-sm font-semibold text-slate-700">Reset</button>
