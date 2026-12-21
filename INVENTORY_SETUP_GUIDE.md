@@ -248,7 +248,6 @@ After seeding, refresh http://localhost:3001/inventory/dashboard to see:
 ✅ **NOT changed:**
 - Login/Authentication system
 - Sales module
-- Accounts module
 - Existing CRM functionality
 - Visual design/UI layout of Overview
 

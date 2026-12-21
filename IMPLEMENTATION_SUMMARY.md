@@ -282,7 +282,6 @@ Inventory Overview Dashboard
 ❌ **DO NOT MODIFY** (still working):
 - ✅ Login/Authentication
 - ✅ Sales module (/sales/dashboard, /sales/customers, etc.)
-- ✅ Accounts module
 - ✅ Existing branding
 - ✅ UI layout/design
 - ✅ All other CRM functionality

@@ -1,7 +1,7 @@
 'use client'
 
 import { Link } from 'react-router-dom'
-import { ShoppingCart, Package, Calculator, ArrowRight } from 'lucide-react'
+import { ShoppingCart, Package, ArrowRight } from 'lucide-react'
 import synovLogo from '../sales/assets.png'
 
 const modules = [
@@ -27,17 +27,6 @@ const modules = [
     to: '/inventory/login',
     accent: 'ring-amber-200 hover:ring-amber-300',
   },
-  {
-    key: 'accounts',
-    label: 'Accounts',
-    description:
-      'Invoices, payments, outstanding balances and financial reporting.',
-    icon: Calculator,
-    iconBg: 'bg-rose-100',
-    iconColor: 'text-rose-700',
-    to: '/accounts',
-    accent: 'ring-rose-200 hover:ring-rose-300',
-  },
 ]
 
 export default function ModuleSelectPage() {
@@ -55,7 +44,7 @@ export default function ModuleSelectPage() {
       </div>
 
       {/* Modules */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl w-full">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl w-full">
         {modules.map((m) => {
           const Icon = m.icon
           return (

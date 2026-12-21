@@ -642,12 +642,6 @@ export default function App() {
           element={<PlaceholderPage module="Inventory" />}
         />
 
-        {/* Accounts module (placeholder) */}
-        <Route
-          path="/accounts"
-          element={<PlaceholderPage module="Accounts" />}
-        />
-
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -18,10 +18,6 @@ export default defineConfig({
       allow: [path.resolve(__dirname, '../..')],
     },
     proxy: {
-      '/api/accounts': {
-        target: 'http://127.0.0.1:5002',
-        changeOrigin: true,
-      },
       '/uploads/products': {
         target: 'http://127.0.0.1:5000',
         changeOrigin: true,
