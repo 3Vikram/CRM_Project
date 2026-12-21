@@ -13,6 +13,7 @@ import OutwardDashboardPage from '@/pages/OutwardDashboardPage'
 import ProductsPage from '@/pages/ProductsPage'
 import OutStockPage from '@/pages/inventory/OutStockPage'
 import DCTrackingPage from '@/pages/DCTrackingPage'
+import BulkDeliveryChallanPage from '@/pages/BulkDeliveryChallanPage'
 import ReturnedChallanPage from '@/pages/ReturnedChallanPage'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import OutwardEntry from '@/pages/OutwardEntry'
@@ -362,6 +363,14 @@ function InventoryRoutes() {
           element={
             <InventoryLayout>
               <DCTrackingPage />
+            </InventoryLayout>
+          }
+        />
+        <Route
+          path="/inventory/dc-register/bulk"
+          element={
+            <InventoryLayout>
+              <BulkDeliveryChallanPage />
             </InventoryLayout>
           }
         />

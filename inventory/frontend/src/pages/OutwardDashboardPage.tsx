@@ -141,6 +141,16 @@ export default function OutwardDashboardPage() {
     setDetailsOpen(true)
   }
 
+  const navigateToBulkDeliveryChallans = () => {
+    if (!selectedAssets.length) {
+      setError('Select one or more In Stock assets before creating Delivery Challans.')
+      return
+    }
+    navigate('/inventory/dc-register/bulk', {
+      state: { assetIds: selectedAssets.map((asset) => asset.id) },
+    })
+  }
+
   const closeDialogs = () => {
     setDetailsOpen(false)
     setMovementType(null)
@@ -221,7 +231,8 @@ export default function OutwardDashboardPage() {
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 3, justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' } }}>
         <Box><Typography variant="h4" sx={{ fontWeight: 700, color: '#06283D' }}>OUTWARD DASHBOARD</Typography><Typography color="text.secondary">Select available In Stock assets to move outward.</Typography></Box>
         <Stack direction="row" spacing={1.5}>
-          <Button variant="contained" onClick={openDetails}>Move Outward</Button>
+          <Button variant="contained" onClick={navigateToBulkDeliveryChallans} disabled={!selectedAssets.length}>Move Outward</Button>
+          <Button variant="outlined" onClick={openDetails}>Manual Outward</Button>
           <Button variant="outlined" onClick={() => navigate('/inventory/in-stock')}>Back to In Stock</Button>
         </Stack>
       </Stack>
@@ -242,7 +253,7 @@ export default function OutwardDashboardPage() {
           <DataGrid rows={gridRows} columns={columns} loading={loading} checkboxSelection rowSelectionModel={selection} onRowSelectionModelChange={setSelection} pageSizeOptions={[10, 25, 50]} paginationModel={{ page: 0, pageSize }} onPaginationModelChange={(model) => { setPageSize(model.pageSize) }} disableRowSelectionOnClick />
         </Box>
       </Paper>
-      {selectedAssets.length > 0 && <Paper sx={{ position: 'fixed', bottom: 20, left: { xs: 16, md: 280 }, right: 16, zIndex: 10, p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, border: '1px solid #B9C9D6' }}><Typography sx={{ fontWeight: 700 }}>{selectedAssets.length} Assets Selected</Typography><Button variant="contained" onClick={() => { openDetails(); setDetailsOpen(true) }}>Move Outward</Button></Paper>}
+      {selectedAssets.length > 0 && <Paper sx={{ position: 'fixed', bottom: 20, left: { xs: 16, md: 280 }, right: 16, zIndex: 10, p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, border: '1px solid #B9C9D6' }}><Typography sx={{ fontWeight: 700 }}>{selectedAssets.length} Assets Selected</Typography><Button variant="contained" onClick={navigateToBulkDeliveryChallans}>Move Outward</Button></Paper>}
       <Dialog open={detailsOpen && !movementType} onClose={closeDialogs} maxWidth="xs" fullWidth><DialogTitle>MOVE SELECTED ASSETS</DialogTitle><DialogContent><Typography sx={{ mb: 2 }}>Selected Assets: {selectedAssets.length}</Typography><Stack direction="row" spacing={2}><Button fullWidth variant="contained" onClick={() => chooseMovement('Rent')}>RENT</Button><Button fullWidth variant="contained" onClick={() => chooseMovement('Sell')}>SELL</Button></Stack></DialogContent><DialogActions><Button onClick={closeDialogs}>Cancel</Button></DialogActions></Dialog>
       <Dialog open={detailsOpen && Boolean(movementType)} onClose={closeDialogs} maxWidth="md" fullWidth>
         <DialogTitle>{movementType === 'Rent' ? 'RENT OUT DETAILS' : 'SELL OUT DETAILS'}</DialogTitle>

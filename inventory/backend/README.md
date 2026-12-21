@@ -106,4 +106,6 @@ Returns today's activity summary:
 
 The frontend connects to this backend via `VITE_API_URL` environment variable (default: http://localhost:5000).
 
+Delivery Challan OPF-product validation reads the selected OPF from Sales before saving. The backend uses `SALES_API_URL` for this request (default: `http://127.0.0.1:5001/api`); set it to the Sales API base URL when Sales runs elsewhere.
+
 See the frontend `.env` file to configure the API endpoint.

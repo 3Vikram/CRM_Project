@@ -35,6 +35,7 @@ export interface Asset {
   supplierId?: string
   supplierName?: string
   customerId?: string
+  currentOPFNo?: string
   invoiceNumber?: string
   customerName?: string
   documentNumber?: string

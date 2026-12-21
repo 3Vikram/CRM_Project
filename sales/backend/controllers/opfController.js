@@ -187,6 +187,7 @@ exports.getOPFs = async (req, res) => {
 exports.getInventoryOPFOptions = async (req, res) => {
   try {
     const fields = '_id opfNo quotationNumber quotationId transactionType customerId customerName contactPerson customerPONumber customerPODate customerPONo product description quantity unitPrice tax partNo';
+    const detailsFields = `${fields} products`;
 
     const resolveType = (opf, lead) => {
       if (['Rent', 'Sold'].includes(opf.transactionType)) {
@@ -206,7 +207,7 @@ exports.getInventoryOPFOptions = async (req, res) => {
     };
 
     if (req.params.id) {
-      const opf = await OPF.findById(req.params.id).select(fields).lean();
+      const opf = await OPF.findById(req.params.id).select(detailsFields).lean();
 
       if (!opf) {
         return res.status(404).json({ success: false, message: 'OPF not found.' });
@@ -234,10 +235,21 @@ exports.getInventoryOPFOptions = async (req, res) => {
     const query = {
       opfNo: { $exists: true, $ne: '' },
     };
+    if (req.query.opfNo) {
+      query.opfNo = new RegExp(`^${escapeRegex(req.query.opfNo)}$`, 'i');
+    }
+    if (req.query.product) {
+      const productPattern = new RegExp(`^${escapeRegex(req.query.product)}$`, 'i');
+      query.$or = [
+        { product: productPattern },
+        { 'products.product': productPattern },
+      ];
+    }
+    const listFields = req.query.opfNo || req.query.product ? detailsFields : fields;
 
     const [opfRecords, total] = await Promise.all([
       OPF.find(query)
-        .select(fields)
+        .select(listFields)
         .sort({ createdDate: -1, _id: -1 })
         .skip(skip)
         .limit(limit)

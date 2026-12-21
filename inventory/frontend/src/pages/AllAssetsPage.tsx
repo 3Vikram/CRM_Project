@@ -33,7 +33,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import { DataGrid, GridFooterContainer, GridPagination, type GridColDef, type GridRenderCellParams } from '@mui/x-data-grid'
+import { DataGrid, GridFooterContainer, GridPagination, type GridColDef, type GridRenderCellParams, type GridRowSelectionModel } from '@mui/x-data-grid'
 import { Add, Delete, Download, Edit, KeyboardReturn, Visibility, WarningAmber } from '@mui/icons-material'
 import { formatCurrency } from '@/lib/utils'
 import { getInventorySessionToken } from '@/lib/inventoryAuth'
@@ -163,6 +163,7 @@ export default function AllAssetsPage({ initialStatus = 'all' }: { initialStatus
   const [inwardTypeFilter, setInwardTypeFilter] = useState('all')
   const [pageSize, setPageSize] = useState(10)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 })
+  const [bulkSelection, setBulkSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
 
   const mapDisplayToInternal = (s: string) => {
     if (!s) return 'all'
@@ -216,6 +217,10 @@ export default function AllAssetsPage({ initialStatus = 'all' }: { initialStatus
   const { options } = useFilterOptions()
   const allAssets = useMemo(() => Array.isArray(assets) ? assets : [], [assets])
 
+  useEffect(() => {
+    if (!isInStockPage) setBulkSelection({ type: 'include', ids: new Set() })
+  }, [isInStockPage])
+
   const filteredAssets = useMemo(() => {
     if (isAllAssetsPage) return allAssets
 
@@ -231,6 +236,11 @@ export default function AllAssetsPage({ initialStatus = 'all' }: { initialStatus
 
     return allAssets.filter((asset) => String(asset.status || '').toLowerCase() === targetStatus)
   }, [allAssets, initialStatus, isAllAssetsPage, isInStockPage, isRentOutPage, isReturnedPage])
+
+  const selectedInStockAssets = useMemo(
+    () => filteredAssets.filter((asset) => bulkSelection.ids.has(asset.id) && normalizeStatus(asset.status) === 'available'),
+    [bulkSelection, filteredAssets]
+  )
 
   const refreshAssets = () => setRefreshKey((value) => value + 1)
 
@@ -1107,19 +1117,49 @@ export default function AllAssetsPage({ initialStatus = 'all' }: { initialStatus
             >
               Add Asset
             </Button>
-            <Button
-              variant="outlined"
-              onClick={() => navigate('/inventory/outward')}
-              sx={{ borderColor: '#0B1F33', color: '#0B1F33', '&:hover': { borderColor: '#142c45', backgroundColor: '#F3F7FA' }, textTransform: 'none' }}
-            >
-              Outward
-            </Button>
+            {!isInStockPage && (
+              <Button
+                variant="outlined"
+                onClick={() => navigate('/inventory/outward')}
+                sx={{ borderColor: '#0B1F33', color: '#0B1F33', '&:hover': { borderColor: '#142c45', backgroundColor: '#F3F7FA' }, textTransform: 'none' }}
+              >
+                Outward
+              </Button>
+            )}
           </Stack>
         )}
         <Button variant="contained" startIcon={<Download />} onClick={() => void handleDownloadReport()} sx={{ bgcolor: '#0B1F33', '&:hover': { bgcolor: '#142c45' }, textTransform: 'none', minWidth: 170 }}>
           Download Report
         </Button>
       </Box>
+      {isInStockPage && selectedInStockAssets.length > 0 && (
+        <Paper
+          elevation={0}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 2,
+            p: 2,
+            border: '1px solid #B9C9D6',
+            borderRadius: 3,
+            backgroundColor: '#FFFFFF',
+          }}
+        >
+          <Typography sx={{ fontWeight: 700, color: '#06283D' }}>
+            {selectedInStockAssets.length} assets selected
+          </Typography>
+          <Button
+            variant="contained"
+            onClick={() => navigate('/inventory/dc-register/bulk', {
+              state: { assetIds: selectedInStockAssets.map((asset) => asset.id) },
+            })}
+            sx={{ bgcolor: '#0B1F33', '&:hover': { bgcolor: '#142c45' }, textTransform: 'none' }}
+          >
+            Move Outward
+          </Button>
+        </Paper>
+      )}
       <input ref={fileInputRef} type="file" accept="application/pdf" onChange={handleDocumentInputChange} style={{ display: 'none' }} />
 
       <Paper elevation={0} sx={{ width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', border: '1px solid #DDE4EA', borderRadius: 4, backgroundColor: '#FFFFFF', boxShadow: '0 12px 30px rgba(6, 40, 61, 0.06)', p: { xs: 1.5, sm: 2, md: 2.5 } }}>
@@ -1444,6 +1484,12 @@ export default function AllAssetsPage({ initialStatus = 'all' }: { initialStatus
                     setPaginationModel(model)
                     setPageSize(model.pageSize)
                   }}
+                  checkboxSelection={isInStockPage}
+                  rowSelectionModel={bulkSelection}
+                  onRowSelectionModelChange={(selection) => {
+                    if (isInStockPage) setBulkSelection(selection)
+                  }}
+                  isRowSelectable={(params) => isInStockPage && normalizeStatus(params.row.asset?.status) === 'available'}
                   disableRowSelectionOnClick
                   sortingMode="client"
                   rowHeight={70}

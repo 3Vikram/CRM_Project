@@ -9,6 +9,7 @@ import { AssetMovement } from '../models/AssetMovement.js';
 import { DeliveryChallan } from '../models/DeliveryChallan.js';
 import { DeliveryChallanSequence } from '../models/DeliveryChallanSequence.js';
 import { inventoryCreatorFields, resolveInventoryCreatorNames } from './inventoryAuth.js';
+import { validateDeliveryChallanOpfProducts } from '../services/opfProductValidation.js';
 
 const router = express.Router();
 
@@ -179,6 +180,23 @@ const validateChallanFields = (fields) => {
   }
 };
 
+const normalizeIdentity = (value) => String(value || '').trim().toLowerCase();
+
+const restoreAssetSnapshots = async (snapshots, assetIds, challanId) => {
+  for (const assetId of assetIds) {
+    const snapshot = snapshots.get(String(assetId));
+    if (!snapshot) continue;
+    const { _id, __v, ...assetFields } = snapshot;
+    const result = await Asset.updateOne(
+      { _id, currentDCId: challanId },
+      { $set: assetFields }
+    );
+    if (result.matchedCount !== 1) {
+      throw new Error(`Unable to restore asset ${assetId} after Delivery Challan dispatch failed.`);
+    }
+  }
+};
+
 const dispatchChallan = async (challan) => {
   const linkedItems = challan.items.filter((item) => item.assetId);
   if (!linkedItems.length) return challan;
@@ -194,11 +212,26 @@ const dispatchChallan = async (challan) => {
     throw new Error('An asset can only appear once on a Delivery Challan.');
   }
 
+  const assetSnapshots = new Map();
   const newlyClaimed = [];
   try {
     for (const item of linkedItems) {
-      const currentAsset = await Asset.findById(item.assetId).select('status currentDCId availableQuantity quantity').lean();
+      const currentAsset = await Asset.findById(item.assetId).lean();
       if (!currentAsset) throw new Error('A linked asset no longer exists.');
+      assetSnapshots.set(String(item.assetId), currentAsset);
+      const assetProductName = currentAsset.productName || currentAsset.name || '';
+      const assetSerialNumber = currentAsset.productSerialNumber || currentAsset.serialNumber || '';
+      if (normalizeIdentity(item.productName) !== normalizeIdentity(assetProductName)
+        || normalizeIdentity(item.productModel) !== normalizeIdentity(currentAsset.productModel)
+        || normalizeIdentity(item.serialNumber) !== normalizeIdentity(assetSerialNumber)) {
+        throw new Error('A selected asset does not match its Delivery Challan product, model, or serial number.');
+      }
+      if (currentAsset.currentOPFNo
+        && normalizeIdentity(currentAsset.currentOPFNo) !== normalizeIdentity(challan.opfNo)) {
+        const conflict = new Error('A selected asset is associated with a different OPF.');
+        conflict.statusCode = 409;
+        throw conflict;
+      }
       const currentDCId = String(currentAsset.currentDCId || '');
       const currentStatus = normalizeAssetStatus(currentAsset.status);
       const isRetryForThisChallan = currentDCId === String(challan._id)
@@ -243,13 +276,7 @@ const dispatchChallan = async (challan) => {
       newlyClaimed.push(claimedAsset._id);
     }
   } catch (error) {
-    await Asset.updateMany(
-      { _id: { $in: newlyClaimed }, status: 'dispatching', currentDCId: challan._id },
-      {
-        $set: { status: 'available' },
-        $unset: { currentDCId: '', currentDCNumber: '', currentOPFNo: '' },
-      }
-    );
+    await restoreAssetSnapshots(assetSnapshots, newlyClaimed, challan._id);
     throw error;
   }
 
@@ -260,81 +287,97 @@ const dispatchChallan = async (challan) => {
   };
   const movementType = challan.transactionType === 'Rent' ? 'RENT_OUT' : 'SOLD_OUT';
   const targetStatus = challan.transactionType === 'Rent' ? 'rented' : 'sold';
+  const createdMovementIds = [];
 
-  for (const item of linkedItems) {
-    const existingMovement = await AssetMovement.findOne({
-      deliveryChallanId: challan._id,
-      assetId: item.assetId,
-      type: { $in: ['RENT_OUT', 'SOLD_OUT'] },
-    }).select('_id').lean();
-    if (!existingMovement) {
-      try {
-        await AssetMovement.create({
-          assetId: item.assetId,
-          assetName: item.productName,
-          type: movementType,
-          outwardType: challan.transactionType === 'Rent' ? 'Rent' : 'Sell',
-          quantity: item.quantity,
-          serialNumber: item.serialNumber,
-          productSerialNumber: item.serialNumber,
-          productModel: item.productModel,
-          productName: item.productName,
-          productDescription: item.description,
-          price: item.unitPrice,
-          customerName: challan.customerName,
-          customerId: challan.customerId,
-          documentNumber: challan.challanNumber,
-          dcNumber: challan.challanNumber,
-          deliveryChallanId: challan._id,
-          opfNo: challan.opfNo,
-          transactionType: challan.transactionType,
-          fromStatus: 'available',
-          toStatus: targetStatus,
-          movementDate: challan.dcDate,
-          rentStartDate: challan.transactionType === 'Rent' ? challan.dcDate.toISOString().slice(0, 10) : '',
-          customerSnapshot,
-          performedBy: challan.createdBy || 'System',
-          performedById: challan.createdById || '',
-          reference: challan.opfNo,
-          remarks: challan.deliveryNote || '',
-        });
-      } catch (error) {
-        if (error?.code !== 11000) throw error;
+  try {
+    for (const item of linkedItems) {
+      const existingMovement = await AssetMovement.findOne({
+        deliveryChallanId: challan._id,
+        assetId: item.assetId,
+        type: { $in: ['RENT_OUT', 'SOLD_OUT'] },
+      }).select('_id').lean();
+      if (!existingMovement) {
+        try {
+          const movement = await AssetMovement.create({
+            assetId: item.assetId,
+            assetName: item.productName,
+            type: movementType,
+            outwardType: challan.transactionType === 'Rent' ? 'Rent' : 'Sell',
+            quantity: item.quantity,
+            serialNumber: item.serialNumber,
+            productSerialNumber: item.serialNumber,
+            productModel: item.productModel,
+            productName: item.productName,
+            productDescription: item.description,
+            price: item.unitPrice,
+            customerName: challan.customerName,
+            customerId: challan.customerId,
+            documentNumber: challan.challanNumber,
+            dcNumber: challan.challanNumber,
+            deliveryChallanId: challan._id,
+            opfNo: challan.opfNo,
+            transactionType: challan.transactionType,
+            fromStatus: 'available',
+            toStatus: targetStatus,
+            movementDate: challan.dcDate,
+            rentStartDate: challan.transactionType === 'Rent' ? challan.dcDate.toISOString().slice(0, 10) : '',
+            customerSnapshot,
+            performedBy: challan.createdBy || 'System',
+            performedById: challan.createdById || '',
+            reference: challan.opfNo,
+            remarks: challan.deliveryNote || '',
+          });
+          createdMovementIds.push(movement._id);
+        } catch (error) {
+          if (error?.code !== 11000) throw error;
+        }
+      }
+
+      const asset = await Asset.findById(item.assetId);
+      if (!asset || String(asset.currentDCId || '') !== String(challan._id)) {
+        throw new Error('The claimed asset could not be reconciled with its Delivery Challan.');
+      }
+      if (String(asset.status).toLowerCase() === 'dispatching') {
+        const currentQuantity = Number(asset.quantity || 0);
+        const currentAvailableQuantity = Number(asset.availableQuantity ?? currentQuantity);
+        asset.status = targetStatus;
+        asset.customerName = challan.customerName;
+        asset.customerId = challan.customerId;
+        asset.documentNumber = challan.challanNumber;
+        asset.currentOPFNo = challan.opfNo;
+        asset.currentDCNumber = challan.challanNumber;
+        if (challan.transactionType === 'Rent') {
+          asset.availableQuantity = Math.max(0, currentAvailableQuantity - item.quantity);
+          asset.rentStartDate = challan.dcDate.toISOString().slice(0, 10);
+          asset.rentEndDate = '';
+        } else {
+          asset.quantity = Math.max(0, currentQuantity - item.quantity);
+          asset.availableQuantity = Math.max(0, currentAvailableQuantity - item.quantity);
+        }
+        await asset.save();
+      } else if (String(asset.status).toLowerCase() !== targetStatus) {
+        throw new Error('The linked asset is in an unexpected state and was not finalized.');
       }
     }
 
-    const asset = await Asset.findById(item.assetId);
-    if (!asset || String(asset.currentDCId || '') !== String(challan._id)) {
-      throw new Error('The claimed asset could not be reconciled with its Delivery Challan.');
-    }
-    if (String(asset.status).toLowerCase() === 'dispatching') {
-      const currentQuantity = Number(asset.quantity || 0);
-      const currentAvailableQuantity = Number(asset.availableQuantity ?? currentQuantity);
-      asset.status = targetStatus;
-      asset.customerName = challan.customerName;
-      asset.customerId = challan.customerId;
-      asset.documentNumber = challan.challanNumber;
-      asset.currentOPFNo = challan.opfNo;
-      asset.currentDCNumber = challan.challanNumber;
-      if (challan.transactionType === 'Rent') {
-        asset.availableQuantity = Math.max(0, currentAvailableQuantity - item.quantity);
-        asset.rentStartDate = challan.dcDate.toISOString().slice(0, 10);
-        asset.rentEndDate = '';
-      } else {
-        asset.quantity = Math.max(0, currentQuantity - item.quantity);
-        asset.availableQuantity = Math.max(0, currentAvailableQuantity - item.quantity);
+    challan.deliveryStatus = 'Dispatched';
+    challan.status = 'Close';
+    challan.dispatchError = '';
+    await challan.save();
+    return challan;
+  } catch (error) {
+    try {
+      if (createdMovementIds.length) {
+        await AssetMovement.deleteMany({ _id: { $in: createdMovementIds } });
       }
-      await asset.save();
-    } else if (String(asset.status).toLowerCase() !== targetStatus) {
-      throw new Error('The linked asset is in an unexpected state and was not finalized.');
+      await restoreAssetSnapshots(assetSnapshots, assetIds, challan._id);
+    } catch (rollbackError) {
+      console.error('Unable to fully roll back Delivery Challan dispatch:', rollbackError);
+      error.statusCode = 500;
+      error.message = `${error.message || 'Dispatch failed.'} Asset rollback also failed: ${rollbackError.message}`;
     }
+    throw error;
   }
-
-  challan.deliveryStatus = 'Dispatched';
-  challan.status = 'Close';
-  challan.dispatchError = '';
-  await challan.save();
-  return challan;
 };
 
 router.get('/customers', async (req, res) => {
@@ -493,6 +536,11 @@ router.post('/', async (req, res) => {
     const fields = normalizeChallanFields(req.body || {});
     validateChallanFields(fields);
     const validatedItems = normalizeItems(req.body?.items);
+    await validateDeliveryChallanOpfProducts({
+      fields,
+      items: validatedItems,
+      authorization: req.get?.('authorization') || req.headers?.authorization || '',
+    });
     const requestId = String(req.body?.requestId || '').trim();
     const linkedItems = validatedItems.filter((item) => item.assetId);
     if (linkedItems.length && !requestId) {
@@ -548,7 +596,7 @@ router.post('/', async (req, res) => {
     });
   } catch (error) {
     console.error('Error creating delivery challan:', error);
-    res.status(400).json({
+    res.status(error.statusCode || 400).json({
       error: error.message || 'Failed to create delivery challan',
     });
   }
@@ -562,6 +610,11 @@ router.put('/:id', async (req, res) => {
     const fields = normalizeChallanFields(req.body || {});
     validateChallanFields(fields);
     const items = normalizeItems(req.body?.items);
+    await validateDeliveryChallanOpfProducts({
+      fields,
+      items,
+      authorization: req.get?.('authorization') || req.headers?.authorization || '',
+    });
     const challan = await DeliveryChallan.findById(req.params.id);
     if (!challan) return res.status(404).json({ error: 'Delivery challan not found' });
     if (challan.pdfUrl) {
@@ -580,7 +633,7 @@ router.put('/:id', async (req, res) => {
     }));
   } catch (error) {
     console.error('Error updating delivery challan:', error);
-    return res.status(400).json({
+    return     res.status(error.statusCode || 400).json({
       error: error.message || 'Failed to update delivery challan',
     });
   }
