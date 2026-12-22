@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { clearInventorySession, installInventoryApiAuthorization } from '@/lib/inventoryAuth'
 import { InventoryLayout } from '@/components/inventory-layout'
 import ModuleSelectPage from '@/pages/ModuleSelectPage'
+import AccountsIntegrationPage from '@/pages/AccountsIntegrationPage'
 import InventoryOverviewPage from '@/pages/InventoryOverviewPage'
 import InventoryLoginPage from '@/pages/InventoryLoginPage'
 import AllAssetsPage from '@/pages/AllAssetsPage'
@@ -291,6 +292,8 @@ function InventoryRoutes() {
       <Routes>
         {/* Landing: choose a module */}
         <Route path="/" element={<ModuleSelectPage />} />
+        {/* Accounts application integration point */}
+        <Route path="/accounts/*" element={<AccountsIntegrationPage />} />
         {/* Inventory module — standalone module */}
         <Route path="/inventory/login" element={<InventoryLoginPage />} />
         <Route
