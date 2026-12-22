@@ -1,0 +1,146 @@
+.bulk-outward-page {
+  min-width: 0;
+  width: 100%;
+}
+
+.bulk-outward-page > *,
+.bulk-outward-groups {
+  min-width: 0;
+}
+
+.bulk-outward-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.bulk-outward-table {
+  width: 100%;
+  min-width: 1460px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+}
+
+.bulk-outward-table th,
+.bulk-outward-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #DDE4EA;
+  vertical-align: top;
+}
+
+.bulk-outward-table th {
+  background-color: #0B1F33;
+  color: #FFFFFF;
+  font-size: 12px;
+  line-height: 1.35;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.bulk-outward-table th:nth-child(1) { width: 12%; }
+.bulk-outward-table th:nth-child(2) { width: 18%; }
+.bulk-outward-table th:nth-child(3) { width: 10%; }
+.bulk-outward-table th:nth-child(4) { width: 11%; }
+.bulk-outward-table th:nth-child(5) { width: 5%; }
+.bulk-outward-table th:nth-child(6) { width: 10%; }
+.bulk-outward-table th:nth-child(7) { width: 8%; }
+.bulk-outward-table th:nth-child(8) { width: 11%; }
+.bulk-outward-table th:nth-child(9) { width: 15%; }
+
+.bulk-outward-table td {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.bulk-outward-table td:first-child {
+  color: #06283D;
+  font-weight: 600;
+}
+
+.bulk-outward-table td:nth-child(4),
+.bulk-outward-table td:nth-child(5),
+.bulk-outward-table td:nth-child(8) {
+  white-space: nowrap;
+}
+
+.bulk-outward-table td:nth-child(5),
+.bulk-outward-table td:nth-child(8) {
+  text-align: right;
+}
+
+.bulk-outward-table td:nth-child(8) {
+  font-weight: 600;
+}
+
+.bulk-outward-table td:nth-child(6) .MuiFormControl-root,
+.bulk-outward-table td:nth-child(7) .MuiFormControl-root,
+.bulk-outward-table td:nth-child(9) .MuiFormControl-root {
+  width: 100%;
+  min-width: 0;
+}
+
+.bulk-outward-table td:nth-child(6) .MuiInputBase-root,
+.bulk-outward-table td:nth-child(7) .MuiInputBase-root {
+  width: 100%;
+}
+
+.bulk-outward-table td:nth-child(6) input[type="number"],
+.bulk-outward-table td:nth-child(7) input[type="number"] {
+  text-align: right;
+}
+
+.bulk-outward-table .MuiFormHelperText-root {
+  margin-left: 2px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.bulk-outward-table .MuiSelect-select,
+.bulk-outward-table .MuiMenuItem-root {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.bulk-outward-groups > .MuiStack-root {
+  width: 100%;
+}
+
+.bulk-outward-groups > .MuiStack-root > .MuiPaper-root {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bulk-outward-groups .MuiChip-root {
+  flex: 0 0 auto;
+}
+
+.bulk-outward-actions {
+  align-items: center;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .bulk-outward-table-scroll {
+    padding: 12px !important;
+  }
+
+  .bulk-outward-table th,
+  .bulk-outward-table td {
+    padding: 10px 12px;
+  }
+
+  .bulk-outward-groups > .MuiStack-root > .MuiPaper-root {
+    padding: 16px;
+  }
+
+  .bulk-outward-actions {
+    align-items: stretch;
+  }
+
+  .bulk-outward-actions .MuiButton-root {
+    flex: 1 1 100%;
+  }
+}

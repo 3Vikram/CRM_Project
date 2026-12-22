@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Alert, Box, Button, Chip, CircularProgress, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
 import { ArrowBack, Description } from '@mui/icons-material'
 import { getAssetById, triggerInventoryRefresh, type Asset } from '@/hooks/useAssets'
+import './BulkDeliveryChallanPage.css'
 
 type OpfProduct = {
   product?: string
@@ -469,7 +470,7 @@ export default function BulkDeliveryChallanPage() {
     new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, backgroundColor: '#F4F6F8', minHeight: '100%', p: { xs: 2, md: 3 } }}>
+    <Box className="bulk-outward-page" sx={{ display: 'flex', flexDirection: 'column', gap: 3, backgroundColor: '#F4F6F8', minHeight: '100%', p: { xs: 2, md: 3 } }}>
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, gap: 2, justifyContent: 'space-between' }}>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 700, color: '#06283D' }}>BULK DELIVERY CHALLAN</Typography>
@@ -490,12 +491,12 @@ export default function BulkDeliveryChallanPage() {
 
           <Paper variant="outlined" sx={{ borderColor: '#DDE4EA', borderRadius: 2, overflow: 'hidden' }}>
             <Typography variant="h6" sx={{ px: 2.5, pt: 2, fontWeight: 700, color: '#06283D' }}>Product Details</Typography>
-            <Box sx={{ overflowX: 'auto', p: 2 }}>
-              <table style={{ width: '100%', minWidth: 1420, borderCollapse: 'collapse', textAlign: 'left' }}>
+            <Box className="bulk-outward-table-scroll" sx={{ overflowX: 'auto', p: 2 }}>
+              <table className="bulk-outward-table">
                 <thead>
-                  <tr style={{ backgroundColor: '#0B1F33', color: '#fff' }}>
+                  <tr>
                     {['Product', 'Description', 'Product Model', 'Serial Number', 'Quantity', 'Unit Price', 'Tax', 'Amount', 'OPF Number'].map((heading) => (
-                      <th key={heading} style={{ padding: '12px 10px', whiteSpace: 'nowrap', fontSize: 12, textTransform: 'uppercase' }}>{heading}</th>
+                      <th key={heading}>{heading}</th>
                     ))}
                   </tr>
                 </thead>
@@ -513,13 +514,13 @@ export default function BulkDeliveryChallanPage() {
                     const validTax = pricing.tax.trim() !== '' && Number.isFinite(taxValue) && taxValue >= 0
                     const serialNumber = asset.productSerialNumber || asset.serialNumber || asset.assetId
                     return (
-                      <tr key={asset.id} style={{ borderBottom: '1px solid #DDE4EA' }}>
-                        <td style={{ padding: '10px', fontWeight: 600, color: '#06283D' }}>{asset.productName || asset.name}</td>
-                        <td style={{ padding: '10px', maxWidth: 260 }}>{asset.productDescription || asset.description || '—'}</td>
-                        <td style={{ padding: '10px' }}>{asset.productModel || '—'}</td>
-                        <td style={{ padding: '10px', whiteSpace: 'nowrap' }}>{serialNumber || '—'}</td>
-                        <td style={{ padding: '10px', textAlign: 'right' }}>{quantity}</td>
-                        <td style={{ padding: '10px', minWidth: 150 }}>
+                      <tr key={asset.id}>
+                        <td>{asset.productName || asset.name}</td>
+                        <td>{asset.productDescription || asset.description || '—'}</td>
+                        <td>{asset.productModel || '—'}</td>
+                        <td>{serialNumber || '—'}</td>
+                        <td>{quantity}</td>
+                        <td>
                           <TextField
                             size="small"
                             type="number"
@@ -531,7 +532,7 @@ export default function BulkDeliveryChallanPage() {
                             helperText={!validUnitPrice ? 'Enter price' : undefined}
                           />
                         </td>
-                        <td style={{ padding: '10px', minWidth: 120 }}>
+                        <td>
                           <TextField
                             size="small"
                             type="number"
@@ -543,10 +544,10 @@ export default function BulkDeliveryChallanPage() {
                             helperText={!validTax ? 'Enter tax' : undefined}
                           />
                         </td>
-                        <td style={{ padding: '10px', whiteSpace: 'nowrap', textAlign: 'right', fontWeight: 600 }}>
+                        <td>
                           {validUnitPrice ? `INR ${formatMoney(amount)}` : '—'}
                         </td>
-                        <td style={{ padding: '10px', minWidth: 270 }}>
+                        <td>
                           {eligibleCandidates.length > 0 ? (
                             <TextField
                               select
@@ -586,7 +587,7 @@ export default function BulkDeliveryChallanPage() {
             </Alert>
           )}
 
-          <Box>
+          <Box className="bulk-outward-groups">
             <Typography variant="h6" sx={{ mb: 1.5, fontWeight: 700, color: '#06283D' }}>Delivery Challan Groups</Typography>
             {groups.length === 0 ? (
               <Alert severity="info">Select a valid OPF for each asset to preview the grouped Delivery Challans.</Alert>
@@ -651,7 +652,7 @@ export default function BulkDeliveryChallanPage() {
             </Stack>
           )}
 
-          <Box sx={{ display: 'flex', flexDirection: 'row', gap: 1.5, justifyContent: 'flex-end' }}>
+          <Box className="bulk-outward-actions" sx={{ display: 'flex', flexDirection: 'row', gap: 1.5, justifyContent: 'flex-end' }}>
             <Button variant="outlined" onClick={() => navigate('/inventory/in-stock')}>Cancel</Button>
             <Button
               variant="contained"
