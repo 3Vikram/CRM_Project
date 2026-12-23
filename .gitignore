@@ -19,3 +19,6 @@ build.log
 full_tsc_output.txt
 backend/uploads/
 .vite/
+# Ignore Inventory environment example files
+inventory/backend/.env.example
+inventory/frontend/.env.example
