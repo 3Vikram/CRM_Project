@@ -106,13 +106,12 @@ const CustomerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-CustomerSchema.pre('validate', function syncPrimaryContact(next) {
+CustomerSchema.pre('validate', function syncPrimaryContact() {
   if (this.contacts && this.contacts.length > 0) {
     this.customerName = this.contacts[0].name;
     this.email = this.contacts[0].email;
     this.phone = this.contacts[0].phone;
   }
-  next();
 });
 
 CustomerSchema.index({ companyName: 1, customerName: 1, email: 1, phone: 1, status: 1, createdAt: -1 });
