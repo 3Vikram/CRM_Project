@@ -3,7 +3,7 @@
 ## First-time setup
 
 1. Clone the repository on the Ubuntu server and enter the project root.
-2. Create `inventory/backend/.env` and `sales/backend/.env` with the required production secrets. Do not commit these files.
+2. Create `inventory/backend/.env`, `sales/backend/.env` and `accounts/backend/.env` with the required production secrets. Do not commit these files. Accounts needs a MongoDB replica set (see `accounts/README.md`); run `npm run seed` in `accounts/backend` once before first use.
 3. Run `bash deploy/setup-ubuntu.sh` as a regular user with sudo access.
 
 The setup installs required services and dependencies, builds and publishes the frontend, configures nginx, and starts the backends with PM2.
