@@ -1,0 +1,154 @@
+/* Accounts module styles. Everything is scoped to .accounts-root so Inventory/Sales are untouched. */
+.accounts-root {
+  --chart-1: oklch(0.58 0.1 200);
+  --chart-2: oklch(0.75 0.15 75);
+  --chart-3: oklch(0.55 0.13 275);
+  --chart-4: oklch(0.65 0.18 20);
+  --chart-5: oklch(0.6 0.02 90);
+  --paper: #f7f5f0;
+  --paper-2: #f0eee7;
+  --line: #e7e2d8;
+  --ink: #111827;
+  min-height: 100vh;
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The app-wide sheet inflates text-xs/sm/base; Accounts was designed for the normal Tailwind scale. */
+.accounts-root .text-xs { font-size: 0.75rem !important; }
+.accounts-root .text-sm { font-size: 0.875rem !important; }
+.accounts-root .text-base { font-size: 1rem !important; }
+.accounts-root .text-lg { font-size: 1.125rem !important; }
+.accounts-root .text-xl { font-size: 1.25rem !important; }
+.accounts-root .text-2xl { font-size: 1.5rem !important; }
+.accounts-root table:not(.invoice-line-table) td { font-size: 0.875rem !important; }
+.accounts-root nav a, .accounts-root aside a { font-size: 0.9375rem !important; }
+.accounts-root h1 { letter-spacing: -0.01em; }
+
+/* Form fields (the Sale Invoice panel uses .form-input, which only the Sales module defined) */
+.accounts-root .form-input {
+  width: 100%; min-height: 2.5rem; padding: 0.5rem 0.75rem;
+  background: #fff; border: 1px solid #d9d4c9; border-radius: 0.625rem;
+  font-size: 0.9375rem; color: var(--ink); transition: border-color .15s, box-shadow .15s;
+}
+.accounts-root .form-input:hover { border-color: #bfb8a9; }
+.accounts-root .form-input:focus { outline: none; border-color: #111827; box-shadow: 0 0 0 3px rgb(17 24 39 / .1); }
+.accounts-root .form-input::placeholder { color: #9ca3af; }
+
+/* Shared register table */
+.acc-table th { padding: 0.65rem 0.7rem; white-space: nowrap; font-size: 0.6875rem; letter-spacing: 0.06em; }
+.acc-table td { padding: 0.7rem 0.7rem; vertical-align: middle; }
+.acc-table tbody tr { transition: background-color .12s; }
+.acc-table tbody tr:hover { background: #faf8f4; }
+.acc-table thead th { position: sticky; top: 0; z-index: 1; background: #f6f3ed; box-shadow: 0 1px 0 #e7e2d8; }
+.acc-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.acc-table th.text-right { text-align: right; }
+.acc-table .nowrap { white-space: nowrap; }
+.acc-table .acts { white-space: nowrap; text-align: right; }
+/* Wide registers scroll sideways inside their card; keep the row actions pinned to the right edge so they stay reachable. */
+.acc-table td.acts { position: sticky; right: 0; background: #fff; box-shadow: -1px 0 0 #efece5; }
+.acc-table tbody tr:hover td.acts { background: #faf8f4; }
+.acc-table:has(td.acts) thead th:last-child { position: sticky; right: 0; z-index: 2; }
+.acc-table .acts button {
+  height: 2rem; padding: 0 0.7rem; margin-left: 0.35rem; font-size: 0.8125rem; border-radius: 0.5rem;
+}
+
+/* Page entrance */
+@keyframes acc-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.accounts-root main > * { animation: acc-fade .28s ease-out backwards; } /* no fill-forwards: it would trap modals in a stacking context under the top bar */
+@media (prefers-reduced-motion: reduce) { .accounts-root main > * { animation: none; } }
+
+/* Sale invoice sheet + print stylesheet (restored from git history: lost when Accounts moved into this app) */
+/* Tally-style sale-invoice sheet. The invoice deliberately uses compact
+ * document typography and hard table rules instead of the application's card
+ * styling so the printed PDF matches the supplied tax-invoice reference. */
+.invoice-sheet {
+  padding: 22px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 10px;
+  line-height: 1.18;
+  color: #000;
+}
+.invoice-header { position: relative; border-bottom: 2px solid #111; padding: 4px 14px 0; }
+.invoice-kind { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font-size: 8px; font-weight: 700; }
+.invoice-seller-name { font-size: 17px; font-weight: 700; margin-top: 23px; }
+.invoice-address { font-style: normal; margin-top: 3px; max-width: 70%; }
+.invoice-seller-detail { font-size: 9px; line-height: 1.25; }
+.invoice-contact { position: static; margin: 5px -14px 0; border-top: 1px solid #111; text-align: center; padding: 2px 14px; }
+.invoice-einvoice { margin-top: 8px; width: 180px; border: 1px solid #111; padding: 4px; font-size: 8px; }
+.invoice-party-row { display: grid; grid-template-columns: minmax(0, 1fr) 245px; border-bottom: 1px solid #111; min-height: 112px; }
+.invoice-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 6px; }
+.invoice-party-block { min-width: 0; }
+.invoice-party-title { font-size: 9px; font-weight: 700; }
+.invoice-party-name { margin-top: 2px; font-weight: 700; }
+.invoice-party-address { white-space: pre-line; }
+.invoice-party-detail { font-size: 9px; }
+.invoice-meta { border-left: 1px solid #111; padding: 8px 6px; font-size: 9px !important; }
+.invoice-meta > div { border-color: #111 !important; padding: 2px 0 !important; }
+.invoice-meta span:first-child { width: 120px !important; color: #000 !important; }
+.invoice-line-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, Helvetica, sans-serif; font-size: 10px; }
+.invoice-line-table th, .invoice-line-table td { border: 1px solid #111; padding: 2px 4px; vertical-align: top; color: #000; }
+.invoice-line-table th { background: #f9e8d8; text-align: center; font-size: 10px; line-height: 1.02; font-weight: 400; }
+.invoice-line-table .col-sl { width: 28px; }.invoice-line-table .col-hsn { width: 72px; }.invoice-line-table .col-qty { width: 78px; }.invoice-line-table .col-rate { width: 78px; }.invoice-line-table .col-per { width: 48px; }.invoice-line-table .col-amount { width: 96px; }
+.invoice-sl { text-align: right; }.invoice-description { line-height: 1.27; padding-left: 5px !important; overflow-wrap: anywhere; }.invoice-description strong { display: block; font-size: 11px; }.invoice-hsn { text-align: center; }.invoice-qty, .invoice-rate, .invoice-per, .invoice-amount { text-align: right; }.invoice-qty, .invoice-amount { font-weight: 700; }.invoice-per { text-align: center; }.invoice-empty { padding: 16px; text-align: center; }
+.invoice-sheet .preview-summary-block { font-size: 10px; }.invoice-sheet .preview-summary-block * { border-radius: 0 !important; }
+.invoice-computer-note { margin-top: 5px; text-align: center; font-size: 8px; color: #222; }
+
+/* ----------------------------------------------------------------
+ * ISSUE-09 — print stylesheet. The controls panel, sidebar, action bar,
+ * warnings and any chrome are hidden; only the live preview prints.
+ * A4 portrait, header row of the line-items table repeats on every page,
+ * the summary footer block stays together on the final page.
+ * ------------------------------------------------------------ */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 7mm 7mm;
+    /* Browser-supporting page counter; Chrome ignores this margin-box
+       and adds its own via the print dialog. */
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-size: 9pt;
+      color: #6b7280;
+    }
+  }
+  html, body { background: #fff !important; }
+  body * { visibility: hidden; }
+
+  /* Reveal only the preview root and its descendants. */
+  .preview-root, .preview-root * { visibility: visible; }
+  .preview-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    font-size: 10pt;
+    color: #111827 !important;
+  }
+  .invoice-sheet { padding: 0 !important; font-size: 9pt; }
+
+  /* Hide the whole controls pane / action bar / warnings / dropzone. */
+  .controls-panel,
+  .preview-pane > .no-print,
+  [data-no-print] { display: none !important; }
+
+  /* Line rows avoid mid-row splits. */
+  .preview-root table tbody tr { break-inside: avoid; page-break-inside: avoid; }
+  .preview-root table thead { display: table-header-group; }
+
+  /* Summary footer block stays together on the final page. */
+  .preview-summary-block { break-inside: avoid; page-break-inside: avoid; }
+}
+
+@media print {
+  [data-no-print] { display: none !important; }
+  .accounts-sidebar, .accounts-topbar { display: none !important; }
+  .accounts-main { margin-left: 0 !important; }
+  .preview-pane { position: static !important; max-height: none !important; overflow: visible !important; }
+}

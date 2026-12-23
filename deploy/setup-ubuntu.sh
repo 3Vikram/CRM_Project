@@ -11,14 +11,14 @@ fi
 
 echo "Checking backend environment files..."
 missing_env=0
-for env_file in inventory/backend/.env sales/backend/.env; do
+for env_file in inventory/backend/.env sales/backend/.env accounts/backend/.env; do
   if [[ ! -f "$env_file" ]]; then
     echo "Missing required file: $env_file" >&2
     missing_env=1
   fi
 done
 if [[ "$missing_env" -ne 0 ]]; then
-  echo "Create both backend .env files before continuing." >&2
+  echo "Create the backend .env files before continuing." >&2
   exit 1
 fi
 
@@ -57,6 +57,7 @@ install_dependencies() {
 
 install_dependencies inventory/backend
 install_dependencies sales/backend
+install_dependencies accounts/backend
 install_dependencies inventory/frontend
 
 echo "Building the frontend..."

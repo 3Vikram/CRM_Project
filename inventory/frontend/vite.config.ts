@@ -1,4 +1,5 @@
 
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
@@ -8,8 +9,12 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
+      '@accounts-shared': path.resolve(__dirname, '../../accounts/backend/src/shared/index.ts'),
     },
+    // the shared schemas live outside this root; make them use this app's zod
+    dedupe: ['zod'],
   },
+  test: { environment: 'node', include: ['src/accounts/**/*.test.ts'] },
   server: {
     host: '0.0.0.0',
     port: 3000,
@@ -18,6 +23,10 @@ export default defineConfig({
       allow: [path.resolve(__dirname, '../..')],
     },
     proxy: {
+      '/api/accounts': {
+        target: 'http://127.0.0.1:5002',
+        changeOrigin: true,
+      },
       '/uploads/products': {
         target: 'http://127.0.0.1:5000',
         changeOrigin: true,

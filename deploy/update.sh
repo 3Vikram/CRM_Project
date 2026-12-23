@@ -19,6 +19,7 @@ install_dependencies() {
 
 install_dependencies inventory/backend
 install_dependencies sales/backend
+install_dependencies accounts/backend
 install_dependencies inventory/frontend
 
 echo "Building the frontend..."
