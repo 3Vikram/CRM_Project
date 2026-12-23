@@ -26,6 +26,7 @@ import {
 import { useAccounting } from './accounting-context'
 import { useCompanies } from '@/accounts/lib/queries/accounting'
 import { useAuth } from '@/accounts/lib/auth'
+import synovLogo from '@/sales/assets.png'
 
 // The one nav definition: the sidebar renders it and the top-bar search matches it. Add pages here.
 export const sections: { title: string; items: { href: string; label: string; icon: React.ComponentType<{ className?: string }>; exact?: boolean }[] }[] = [
@@ -76,13 +77,14 @@ export function AccountsSidebar({ open = false, onClose }: { open?: boolean; onC
     {open && <div className="accounts-sidebar fixed inset-0 z-40 bg-gray-950/40 lg:hidden" onClick={onClose} aria-hidden="true" />}
     <div className={`accounts-sidebar fixed left-0 top-0 z-50 flex h-screen w-56 flex-col border-r border-[#E7E3DA] bg-[#F0EEE7] transition-transform lg:translate-x-0 ${open ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}>
       {/* Logo Section */}
-      <div className="p-6 border-b border-[#E7E3DA]">
+      <div className="px-4 py-6 border-b border-[#E7E3DA]">
         <Link to="/" className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-gray-800 rounded-full flex items-center justify-center">
-            <span className="text-white font-bold text-sm">3V</span>
+          {/* Crops the logo to its shield; brightness + multiply hide the image's off-white background. */}
+          <div className="h-[30px] w-10 shrink-0 overflow-hidden mix-blend-multiply">
+            <img src={synovLogo} alt="" className="-ml-3.5 -mt-0.5 w-[66px] max-w-none brightness-105" />
           </div>
           <div>
-            <div className="font-serif font-bold text-gray-900">3Vikram</div>
+            <div className="font-serif font-bold text-gray-900">SYNOV</div>
             <div className="whitespace-nowrap text-[11px] uppercase tracking-wider text-gray-500">Accounts · Finance</div>
           </div>
         </Link>
