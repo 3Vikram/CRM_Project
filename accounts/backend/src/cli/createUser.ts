@@ -3,6 +3,7 @@
 // Prompts for the password on stdin (not an argument, so it doesn't end up in shell history).
 import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
+import dns from 'node:dns'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
@@ -11,6 +12,9 @@ import { initModels } from '../models.js'
 import { hashPassword } from '../auth/password.js'
 import { createUser, findUserByEmail } from '../auth/users.js'
 import { accountingRoles, type AccountingRole } from '../auth/token.js'
+
+// Some Windows machines give Node a DNS server that refuses Atlas's SRV lookup; Sales and Inventory do the same.
+dns.setServers(['8.8.8.8', '1.1.1.1'])
 
 function parseArgs(argv: string[]) {
   const args: Record<string, string> = {}

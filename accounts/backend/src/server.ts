@@ -1,8 +1,12 @@
+import dns from 'node:dns'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import mongoose from 'mongoose'
 import type { Server } from 'node:http'
+
+// Some Windows machines give Node a DNS server that refuses Atlas's SRV lookup; Sales and Inventory do the same.
+dns.setServers(['8.8.8.8', '1.1.1.1'])
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env') })
 
