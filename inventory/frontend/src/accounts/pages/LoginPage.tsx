@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
+import { Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '@/accounts/lib/auth'
 
 const input = 'h-11 w-full rounded-xl border border-[#DCD7CD] bg-white px-3.5 text-sm shadow-sm outline-none transition hover:border-[#C9C2B5] focus:border-gray-900 focus:ring-2 focus:ring-gray-900/10'
@@ -13,6 +14,7 @@ export default function LoginPage() {
   const location = useLocation() as { state?: { from?: string } }
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -44,7 +46,17 @@ export default function LoginPage() {
         </div>
         <div>
           <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-500">Password</label>
-          <input className={input} type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <div className="relative">
+            <input className={`${input} pr-11`} type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <button
+              type="button"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute inset-y-0 right-0 flex items-center rounded-xl px-3 text-gray-500 hover:text-gray-900"
+            >
+              {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+            </button>
+          </div>
         </div>
         <button className={button} type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
