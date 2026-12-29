@@ -22,6 +22,7 @@ type OPFProductForm = {
   supplierContactPerson: string
   product: string
   description: string
+  partNo: string
   quantity: string
   unitPrice: string
   vendorPrice: string
@@ -41,6 +42,7 @@ const createEmptyProduct = (): OPFProductForm => ({
   supplierContactPerson: '',
   product: '',
   description: '',
+  partNo: '',
   quantity: '',
   unitPrice: '',
   vendorPrice: '',
@@ -54,6 +56,7 @@ const toProductForm = (source: OPFProductSource = {}): OPFProductForm => ({
   supplierContactPerson: source.supplierContactPerson || '',
   product: source.product || source.productName || '',
   description: source.description || source.productDescription || '',
+  partNo: source.partNo || '',
   quantity: source.quantity === undefined ? '' : String(source.quantity),
   unitPrice: source.unitPrice === undefined ? '' : String(source.unitPrice),
   vendorPrice: source.vendorPrice === undefined

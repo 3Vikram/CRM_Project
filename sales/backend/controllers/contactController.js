@@ -197,16 +197,14 @@ const buildEmployeeGroups = async () => {
   ]);
 
   const groups = new Map();
-  const ownersById = new Map();
-  const ownersByEmail = new Map();
   const addOwner = ({ employeeId = '', employeeEmail = '', employeeName = '' }, preferEmployee = false) => {
     const id = String(employeeId || '').trim();
     const email = String(employeeEmail || '').trim().toLowerCase();
     if (!id && !email) return null;
 
-    let owner = ownersById.get(id) || (email ? ownersByEmail.get(email) : null);
+    const key = id ? `id:${id}` : `email:${email}`;
+    let owner = groups.get(key);
     if (!owner) {
-      const key = email ? `email:${email}` : `id:${id}`;
       owner = {
         employeeId: id,
         employeeEmail: email,
@@ -216,8 +214,6 @@ const buildEmployeeGroups = async () => {
       };
       groups.set(key, owner);
     }
-    if (id) ownersById.set(id, owner);
-    if (email) ownersByEmail.set(email, owner);
     if (preferEmployee) {
       owner.employeeId = id || owner.employeeId;
       owner.employeeEmail = email || owner.employeeEmail;
@@ -265,7 +261,7 @@ const buildEmployeeGroups = async () => {
       ...owner,
       batches: owner.batches.sort((left, right) => left.batchNumber - right.batchNumber),
     }))
-    .sort((left, right) => left.employeeName.localeCompare(right.employeeName));
+    .sort((left, right) => left.employeeName.localeCompare(right.employeeName) || left.employeeId.localeCompare(right.employeeId));
 };
 
 exports.getEmployeeBatchGroups = async (req, res) => {

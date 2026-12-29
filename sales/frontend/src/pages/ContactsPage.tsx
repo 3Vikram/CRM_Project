@@ -10,6 +10,7 @@ import { fetchLeads, type LeadRecord } from '@/lib/leadApi'
 import { fetchCalendarEvents, type CalendarApiEvent } from '@/lib/calendarApi'
 import { PermissionGate } from '@/components/PermissionGate'
 import { ActionMenu } from '@/components/ActionMenu'
+import BatchSelect, { type BatchSelection } from '@/components/BatchSelect'
 
 const PAGE_SIZE = 20
 const CONTACTS_FETCH_PAGE_SIZE = 100
@@ -54,8 +55,7 @@ export default function ContactsPage() {
   const [relationshipDataError, setRelationshipDataError] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [employeeGroups, setEmployeeGroups] = useState<EmployeeBatchGroup[]>([])
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState('')
-  const [batchId, setBatchId] = useState('')
+  const [selectedBatch, setSelectedBatch] = useState<BatchSelection | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [isLoading, setIsLoading] = useState(false)
@@ -68,8 +68,8 @@ export default function ContactsPage() {
     setIsLoading(true)
     try {
       const contacts = await fetchAllContacts({
-        employeeId: selectedEmployeeId || undefined,
-        batchId: batchId || undefined,
+        employeeId: selectedBatch?.ownerId,
+        batchId: selectedBatch?.batchId,
       })
       setAllContacts(contacts)
       setLoadError(null)
@@ -79,7 +79,7 @@ export default function ContactsPage() {
     } finally {
       setIsLoading(false)
     }
-  }, [batchId, selectedEmployeeId])
+  }, [selectedBatch])
 
   useEffect(() => {
     let active = true
@@ -249,21 +249,15 @@ export default function ContactsPage() {
           <PageTitle>Contacts</PageTitle>
         </div>
         <div className="flex flex-wrap items-center gap-3 xl:justify-end">
-          <select value={batchId ? `${selectedEmployeeId}:${batchId}` : ''} onChange={(event) => {
-            const [nextEmployeeId = '', nextBatchId = ''] = event.target.value.split(':')
-            setSelectedEmployeeId(nextEmployeeId)
-            setBatchId(nextBatchId)
-            setPage(1)
-          }} className="contacts-control min-w-40 rounded-lg border border-[#E1E4EA] bg-white px-3 py-2.5">
-            <option value="">All Batches</option>
-            {employeeGroups.map((group) => (
-              <optgroup key={group.employeeId} label={group.employeeName}>
-                {group.batches.filter((batch) => batch._id && batch.employeeId).map((batch) => (
-                  <option key={batch._id} value={`${batch.employeeId}:${batch._id}`}>{batch.name} ({batch.customerCount})</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+          <BatchSelect
+            groups={employeeGroups}
+            value={selectedBatch}
+            onChange={(selection) => {
+              setSelectedBatch(selection)
+              setPage(1)
+            }}
+            className="contacts-control min-w-40 w-auto"
+          />
           <PermissionGate moduleName="contacts" action="create">
             <button onClick={() => navigate('/sales/contacts/new')} className="flex items-center gap-2 rounded-lg bg-[#172640] px-4 py-2.5 text-[18px] font-medium text-white transition hover:bg-[#233958]">
               <Plus className="h-4 w-4" />

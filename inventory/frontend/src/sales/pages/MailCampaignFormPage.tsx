@@ -7,6 +7,8 @@ import { TiptapEditor } from '@/sales/components/TiptapEditor'
 import { createCampaign, fetchRecipientData, getCampaignById, sendCampaign, updateCampaign } from '@/sales/lib/mailCampaignApi'
 import { fetchCompanyProfiles, type CompanyProfileRecord } from '@/sales/lib/companyProfileApi'
 import { getStoredAuth } from '@/sales/lib/auth'
+import BatchSelect, { type BatchSelection } from '@/sales/components/BatchSelect'
+import type { EmployeeBatchGroup } from '@/sales/lib/contactApi'
 
 const alignmentOptions = ['Image Before Text', 'Image After Text']
 
@@ -27,12 +29,16 @@ export default function MailCampaignFormPage() {
   const [batchNumber, setBatchNumber] = useState<number | ''>('')
   const [employeeId, setEmployeeId] = useState('')
   const [employeeName, setEmployeeName] = useState('')
-  const [employeeGroups, setEmployeeGroups] = useState<Array<{ employeeId: string; employeeEmail?: string; employeeName: string; customerCount: number; batches: Array<{ _id?: string; batchNumber: number; name: string; customerCount: number; count: number }> }>>([])
+  const [employeeGroups, setEmployeeGroups] = useState<EmployeeBatchGroup[]>([])
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const imageInputRef = useRef<HTMLInputElement | null>(null)
   const [error, setError] = useState('')
   const [warning, setWarning] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const selectedBatch: BatchSelection | null = batchId && employeeId ? { ownerId: employeeId, batchId } : null
+  const selectedBatchCount = employeeGroups
+    .find((group) => group.employeeId === selectedBatch?.ownerId)
+    ?.batches.find((batch) => batch._id === selectedBatch?.batchId)?.customerCount
 
   const resolveImageUrl = (filePath?: string) => {
     if (!filePath) return ''
@@ -81,7 +87,7 @@ const base = (import.meta.env.VITE_API_URL || '').replace(/\/api$/, '')
 
   useEffect(() => {
     void fetchRecipientData(['Contacts']).then((response) => {
-      const availableGroups: typeof employeeGroups = Array.isArray(response?.data?.employeeGroups) ? response.data.employeeGroups : []
+      const availableGroups: EmployeeBatchGroup[] = Array.isArray(response?.data?.employeeGroups) ? response.data.employeeGroups : []
       setEmployeeGroups(availableGroups)
       const session = getStoredAuth()
       if (session?.user.role === 'employee') {
@@ -176,8 +182,8 @@ const base = (import.meta.env.VITE_API_URL || '').replace(/\/api$/, '')
   return (
     <div className="space-y-6">
       <button type="button" onClick={() => navigate('/sales/mail-campaign')} className="inline-flex items-center gap-2 text-sm font-semibold text-[#111827]"><ArrowLeft className="h-4 w-4" /> Back to Mail Campaigns</button>
+      <h1 className="crm-page-heading">{id ? 'Edit Campaign' : 'Create Campaign'}</h1>
       <div className="rounded-xl border border-[#EFECE5] bg-white p-8 shadow-sm">
-        <h1 className="crm-page-heading">{id ? 'Edit Campaign' : 'Create Campaign'}</h1>
         {error ? <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
         {warning ? <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{warning}</div> : null}
         <form onSubmit={(event) => void saveCampaign(event, 'Sent')} className="space-y-8">
@@ -196,25 +202,33 @@ const base = (import.meta.env.VITE_API_URL || '').replace(/\/api$/, '')
                 {alignmentOptions.map((option) => <option key={option} value={option}>{option}</option>)}
               </select>
             </label>
-            <label className="block">
+            <div className="block">
               <span className="mb-2 block text-sm font-semibold text-gray-700">Employee / Batch</span>
-              <select value={batchId} onChange={(event) => {
-                const selectedGroup = employeeGroups.find((group) => group.batches.some((batch) => batch._id === event.target.value))
-                const selectedBatch = selectedGroup?.batches.find((batch) => batch._id === event.target.value)
-                setBatchId(event.target.value)
-                setEmployeeId(selectedGroup?.employeeId || '')
-                setEmployeeName(selectedGroup?.employeeName || '')
-                setBatchNumber(selectedBatch?.batchNumber || '')
-                setBatchName(selectedBatch?.name || '')
-              }} className="w-full rounded-lg border border-[#EFECE5] bg-[#FAF8F2] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#CEC9BD] disabled:opacity-70">
-                <option value="">Select employee / batch</option>
-                {employeeGroups.map((group) => (
-                  <optgroup key={group.employeeId} label={`${group.employeeName} (${group.customerCount})`}>
-                    {group.batches.map((batch) => <option key={batch._id || `${group.employeeId}:${batch.batchNumber}`} value={batch._id || ''}>{batch.name} ({batch.customerCount} contacts)</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+              <BatchSelect
+                groups={employeeGroups}
+                value={selectedBatch}
+                placeholder="Select employee / batch"
+                className="w-full border-[#EFECE5] bg-[#FAF8F2] px-4 py-3 focus:ring-2 focus:ring-[#CEC9BD]"
+                onChange={(selection) => {
+                  if (!selection) {
+                    setBatchId('')
+                    setBatchName('')
+                    setBatchNumber('')
+                    setEmployeeId('')
+                    setEmployeeName('')
+                    return
+                  }
+                  const selectedGroup = employeeGroups.find((group) => group.employeeId === selection.ownerId)
+                  const selected = selectedGroup?.batches.find((batch) => batch._id === selection.batchId)
+                  setBatchId(selection.batchId)
+                  setEmployeeId(selection.ownerId)
+                  setEmployeeName(selectedGroup?.employeeName || '')
+                  setBatchNumber(selected?.batchNumber || '')
+                  setBatchName(selected?.name || '')
+                }}
+              />
+              {selectedBatch && selectedBatchCount !== undefined ? <p className="mt-1 text-xs text-gray-500">{selectedBatchCount} recipient{selectedBatchCount === 1 ? '' : 's'} selected</p> : null}
+            </div>
           </div>
 
           <div>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Minus, Plus, RefreshCcw } from 'lucide-react'
 import { Toast } from '@/sales/components/toast'
+import { CenterToast } from '@/sales/components/CenterToast'
 import { fetchLeadById, updateLead, type LeadRecord } from '@/sales/lib/leadApi'
 import { fetchCustomers, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { clearApiCache } from '@/sales/lib/apiCache'
@@ -148,6 +149,7 @@ export default function QuotationEditPage() {
   const [form, setForm] = useState(initialForm)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [toast, setToast] = useState<string | null>(null)
+  const [successDestination, setSuccessDestination] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [returnType, setReturnType] = useState<'rent' | 'sold'>('rent')
@@ -529,7 +531,7 @@ export default function QuotationEditPage() {
       clearApiCache()
 
       const updatedId = updatedQuotation?.data?._id || id
-      navigate(`/sales/quotations/view/${updatedId}`)
+      setSuccessDestination(`/sales/quotations/view/${updatedId}`)
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to update quotation'
       setToast(errorMessage)
@@ -919,6 +921,16 @@ export default function QuotationEditPage() {
       </form>
 
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
+      {successDestination && (
+        <CenterToast
+          message="Quotation updated successfully"
+          onClose={() => {
+            const destination = successDestination
+            setSuccessDestination(null)
+            navigate(destination)
+          }}
+        />
+      )}
     </div>
   )
 }

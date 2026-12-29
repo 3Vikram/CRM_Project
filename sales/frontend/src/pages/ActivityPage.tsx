@@ -380,8 +380,8 @@ export default function ActivityPage() {
       </div>
 
       {selectedActivity && (
-        <div className="fixed inset-0 z-40 bg-black/30" onClick={() => setSelectedActivity(null)}>
-          <div className="fixed right-0 top-[calc(4rem+20px)] z-50 h-[calc(100vh-4rem-20px)] w-full max-w-[520px] overflow-y-auto border-l border-[#EFECE5] bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-40 bg-black/30 cursor-pointer" onClick={() => setSelectedActivity(null)}>
+          <div className="fixed right-0 top-[calc(4rem+20px)] z-50 h-[calc(100vh-4rem-20px)] w-full max-w-[520px] overflow-y-auto border-l border-[#EFECE5] bg-white shadow-2xl cursor-default" onClick={(event) => event.stopPropagation()}>
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#EFECE5] bg-white px-4 py-3">
               <button type="button" onClick={() => setSelectedActivity(null)} className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-medium text-gray-700 transition hover:bg-[#F2EFE8]">
                 <ArrowLeft className="h-4 w-4" /> Back
@@ -437,8 +437,8 @@ export default function ActivityPage() {
       )}
 
       {activityPendingDeletion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={() => !deleting && setActivityPendingDeletion(null)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="delete-activity-title" className="w-full max-w-md rounded-lg bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className={`fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 ${deleting ? '' : 'cursor-pointer'}`} aria-disabled={deleting || undefined} onClick={() => !deleting && setActivityPendingDeletion(null)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="delete-activity-title" className="w-full max-w-md rounded-lg bg-white shadow-2xl cursor-default" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-[#EFECE5] px-5 py-4">
               <h2 id="delete-activity-title" className="text-lg font-bold text-gray-900">Delete activity</h2>
               <button type="button" onClick={() => setActivityPendingDeletion(null)} disabled={deleting} className="rounded-lg p-2 text-gray-500 hover:bg-[#F2EFE8] hover:text-gray-800 disabled:opacity-50" aria-label="Close delete confirmation">

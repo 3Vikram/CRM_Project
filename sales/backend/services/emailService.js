@@ -6,11 +6,17 @@ const logger = require('../utils/logger');
 const getSmtpConfig = () => {
   const user = process.env.EMAIL_USER || process.env.SMTP_USER || '';
   const pass = process.env.EMAIL_PASS || process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '';
+  const port = Number(process.env.SMTP_PORT || 465);
+  const secure = port === 465
+    ? true
+    : port === 587
+      ? false
+      : String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true';
 
   return {
     host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: Number(process.env.SMTP_PORT || 465),
-    secure: String(process.env.SMTP_SECURE || 'true').toLowerCase() === 'true',
+    port,
+    secure,
     auth: {
       user,
       pass,
@@ -24,9 +30,12 @@ const getSmtpConfig = () => {
   };
 };
 
-const redactSmtpErrorValue = (value, password, seen = new WeakSet()) => {
+const redactSmtpErrorValue = (value, secrets, seen = new WeakSet()) => {
   if (typeof value === 'string') {
-    return password ? value.split(password).join('[REDACTED]') : value;
+    return secrets.filter(Boolean).reduce(
+      (redacted, secret) => redacted.split(secret).join('[REDACTED]'),
+      value,
+    );
   }
   if (!value || typeof value !== 'object') return value;
   if (Buffer.isBuffer(value)) return '[binary data]';
@@ -34,22 +43,22 @@ const redactSmtpErrorValue = (value, password, seen = new WeakSet()) => {
   seen.add(value);
 
   if (Array.isArray(value)) {
-    return value.map((item) => redactSmtpErrorValue(item, password, seen));
+    return value.map((item) => redactSmtpErrorValue(item, secrets, seen));
   }
 
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [
     key,
     /pass|secret|authorization/i.test(key)
       ? '[REDACTED]'
-      : redactSmtpErrorValue(item, password, seen),
+      : redactSmtpErrorValue(item, secrets, seen),
   ]));
 };
 
-const getSmtpErrorDetails = (error, password) => {
+const getSmtpErrorDetails = (error, ...secrets) => {
   const details = {};
-  for (const field of ['code', 'command', 'responseCode', 'response', 'message']) {
+  for (const field of ['name', 'code', 'command', 'responseCode', 'response', 'message', 'stack']) {
     if (error?.[field] !== undefined && error[field] !== null) {
-      details[field] = redactSmtpErrorValue(error[field], password);
+      details[field] = redactSmtpErrorValue(error[field], secrets);
     }
   }
   return details;
@@ -61,7 +70,44 @@ const getSmtpConnectionDetails = ({ host, port, secure }) => ({
   smtpSecure: secure,
 });
 
+const getMailFailureMessage = (error) => {
+  const code = String(error?.code || '').toUpperCase();
+  const responseCode = Number(error?.responseCode || String(error?.response || '').match(/^\s*(\d{3})/)?.[1]);
+  const details = `${error?.message || ''} ${error?.response || ''}`.toLowerCase();
+
+  if (/credentials are not configured|smtp credentials|authentication failed|auth.*failed|login.*failed/i.test(details)
+    || code === 'EAUTH'
+    || responseCode === 535) {
+    return 'Email server authentication failed. Check the configured SMTP username and password.';
+  }
+  if (['ECONNECTION', 'ECONNREFUSED', 'ETIMEDOUT', 'ESOCKET', 'EHOSTUNREACH', 'ENOTFOUND'].includes(code)
+    || /connection (?:refused|timed out|timeout)|socket timed out|network is unreachable/i.test(details)) {
+    return 'Unable to connect to the email server. Check the SMTP host, port, and TLS settings.';
+  }
+  if (responseCode === 552 || /too large|size limit|message size|attachment.{0,30}size|image.{0,30}size|maximum.{0,30}size|\b552\b/i.test(details)) {
+    return 'An email attachment or image exceeds the mail server size limit. Reduce the file size and try again.';
+  }
+  if (code === 'EENVELOPE'
+    || /invalid (?:recipient|email|address)|recipient.{0,30}(?:invalid|rejected|unavailable)|mailbox unavailable|user unknown|no such user|550 5\.1\./i.test(details)) {
+    return 'One or more recipient email addresses were rejected. Review the recipient list and delivery report.';
+  }
+
+  return 'Unable to complete email delivery due to an unexpected server error.';
+};
+
 const createTransporter = () => nodemailer.createTransport(getSmtpConfig());
+
+const logCampaignSmtpError = (event, label, error, config, metadata = {}) => {
+  const errorDetails = getSmtpErrorDetails(error, config.auth.pass, config.auth.user);
+  const details = {
+    ...metadata,
+    ...getSmtpConnectionDetails(config),
+    ...errorDetails,
+  };
+  console.error(label, details);
+  logger.error(event, details);
+  return errorDetails;
+};
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;',
@@ -73,10 +119,18 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character
 
 const normalizeRecipients = (recipients = []) => {
   if (!Array.isArray(recipients)) return [];
-  return [...new Set(recipients.map((item) => String(item).trim()).filter((value) => {
-    const email = String(value).trim();
-    return email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  }))];
+  const normalized = new Map();
+  const emailPattern = /^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?)+$/i;
+
+  recipients.forEach((item) => {
+    const email = String(item || '').trim();
+    const [localPart] = email.split('@');
+    if (!emailPattern.test(email) || localPart.startsWith('.') || localPart.endsWith('.') || localPart.includes('..')) return;
+    const key = email.toLowerCase();
+    if (!normalized.has(key)) normalized.set(key, email);
+  });
+
+  return [...normalized.values()];
 };
 
 const buildRenewalReminderEmail = ({ employeeName, opf, renewalDate, daysRemaining = 7 }) => {
@@ -163,17 +217,43 @@ const sendCampaignEmails = async ({
     };
   }
 
-  const transporter = createTransporter();
+  let transporter;
+  try {
+    transporter = createTransporter();
+  } catch (error) {
+    const errorDetails = logCampaignSmtpError(
+      'mail-campaign.email.smtp.create.failed',
+      '[mail-campaign] SMTP transport creation failed:',
+      error,
+      config,
+    );
+    return {
+      totalRecipients: recipients.length,
+      successfullySent: 0,
+      failed: recipients.length,
+      results: recipients.map((recipient) => ({
+        recipientEmail: recipient,
+        status: 'Failed',
+        messageId: '',
+        errorCode: errorDetails.code || '',
+        responseCode: errorDetails.responseCode,
+        command: errorDetails.command,
+        response: errorDetails.response || '',
+        errorMessage: getMailFailureMessage(error),
+      })),
+    };
+  }
 
   try {
     await transporter.verify();
     logger.info('mail-campaign.email.smtp.verified', getSmtpConnectionDetails(config));
   } catch (error) {
-    const errorDetails = getSmtpErrorDetails(error, config.auth.pass);
-    logger.error('mail-campaign.email.smtp.verify.failed', {
-      ...getSmtpConnectionDetails(config),
-      ...errorDetails,
-    });
+    const errorDetails = logCampaignSmtpError(
+      'mail-campaign.email.smtp.verify.failed',
+      '[mail-campaign] SMTP verification failed:',
+      error,
+      config,
+    );
 
     return {
       totalRecipients: recipients.length,
@@ -183,7 +263,11 @@ const sendCampaignEmails = async ({
         recipientEmail: recipient,
         status: 'Failed',
         messageId: '',
-        errorMessage: errorDetails.message || 'SMTP verification failed',
+        errorCode: errorDetails.code || '',
+        responseCode: errorDetails.responseCode,
+        command: errorDetails.command,
+        response: errorDetails.response || '',
+        errorMessage: getMailFailureMessage(error),
       })),
     };
   }
@@ -243,26 +327,31 @@ const sendCampaignEmails = async ({
         rejected,
         pending,
         response: info.response || '',
+        responseCode: Number(String(info.response || '').match(/^\s*(\d{3})/)?.[1]) || undefined,
         messageId: info.messageId || '',
         errorMessage: deliveryError,
         deliveryStatus: status === 'Sent' ? 'Accepted by SMTP; final delivery is not confirmed.' : deliveryError,
       });
     } catch (error) {
-      const errorDetails = getSmtpErrorDetails(error, config.auth.pass);
-      logger.error('mail-campaign.email.send.failed', {
-        recipient,
-        ...getSmtpConnectionDetails(config),
-        ...errorDetails,
-      });
+      const errorDetails = logCampaignSmtpError(
+        'mail-campaign.email.send.failed',
+        '[mail-campaign] SMTP send failed:',
+        error,
+        config,
+        { recipient },
+      );
       results.push({
         recipientEmail: recipient,
         status: 'Failed',
         accepted: [],
         rejected: [recipient],
         pending: [],
+        errorCode: errorDetails.code || '',
+        responseCode: errorDetails.responseCode,
+        command: errorDetails.command,
         response: errorDetails.response || '',
         messageId: '',
-        errorMessage: errorDetails.response || errorDetails.message || 'Unknown email sending error',
+        errorMessage: getMailFailureMessage(error),
       });
     }
   }
@@ -309,7 +398,7 @@ const sendRenewalReminder = async ({ recipient, employeeName, opf, renewalDate, 
     try {
       await transporter.verify();
     } catch (error) {
-      const errorDetails = getSmtpErrorDetails(error, config.auth.pass);
+      const errorDetails = getSmtpErrorDetails(error, config.auth.pass, config.auth.user);
       logger.error('renewal.reminder.email.smtp.verify.failed', {
         opfNo: opfNumber,
         ...getSmtpConnectionDetails(config),
@@ -332,7 +421,7 @@ const sendRenewalReminder = async ({ recipient, employeeName, opf, renewalDate, 
     logger.info('renewal.reminder.email.sent', { opfNo: opfNumber });
     return { success: true, messageId: info.messageId || '' };
   } catch (error) {
-    const errorDetails = getSmtpErrorDetails(error, config.auth.pass);
+    const errorDetails = getSmtpErrorDetails(error, config.auth.pass, config.auth.user);
     logger.error('renewal.reminder.email.send.failed', {
       opfNo: opfNumber,
       ...getSmtpConnectionDetails(config),
@@ -346,6 +435,7 @@ const sendQuotationEmail = async ({
   recipient,
   cc = '',
   subject,
+  message,
   quotationNumber,
   pdfBuffer,
   pdfFileName,
@@ -358,7 +448,6 @@ const sendQuotationEmail = async ({
   const smtpUser = config.auth.user;
 
   logger.info('quotation.email.send.start', {
-    smtpUser: smtpUser || 'undefined',
     recipient,
     quotationNumber,
   });
@@ -385,6 +474,17 @@ const sendQuotationEmail = async ({
     };
   }
 
+  if (toList.length + ccList.length > 10) {
+    const message = 'A maximum of 10 email recipients is allowed.';
+    logger.error('quotation.email.recipient.limit.exceeded', { recipientCount: toList.length + ccList.length });
+    return {
+      success: false,
+      message,
+      status: 'Failed',
+      errorMessage: message,
+    };
+  }
+
   if (!pdfBuffer || !pdfFileName) {
     const message = 'PDF buffer or filename is missing.';
     logger.error('quotation.email.pdf.missing', { message });
@@ -396,13 +496,20 @@ const sendQuotationEmail = async ({
     };
   }
 
+  const defaultMessage = `Dear Sir/Madam,\n\nPlease find attached the quotation.\n\nBest regards,\nSynov IT Services`;
+  const defaultHtml = `<p>Dear Sir/Madam,</p><p>Please find attached the quotation ${quotationNumber}.</p><p>Best regards,<br>Synov IT Services</p>`;
+  const emailMessage = message === undefined ? defaultMessage : String(message);
+  const emailHtml = message === undefined
+    ? defaultHtml
+    : `<p>${escapeHtml(emailMessage).replace(/\r?\n/g, '<br>')}</p>`;
+
   const transporter = createTransporter();
 
   try {
     await transporter.verify();
     logger.info('quotation.email.smtp.verified', getSmtpConnectionDetails(config));
   } catch (error) {
-    const errorDetails = getSmtpErrorDetails(error, config.auth.pass);
+    const errorDetails = getSmtpErrorDetails(error, config.auth.pass, config.auth.user);
     logger.error('quotation.email.smtp.verify.failed', {
       ...getSmtpConnectionDetails(config),
       ...errorDetails,
@@ -422,8 +529,8 @@ const sendQuotationEmail = async ({
       to: toList.join(', '),
       cc: ccList.length ? ccList.join(', ') : undefined,
       subject: subject || `Quotation ${quotationNumber}`,
-      text: `Dear Sir/Madam,\n\nPlease find attached the quotation.\n\nBest regards,\nSynov IT Services`,
-      html: `<p>Dear Sir/Madam,</p><p>Please find attached the quotation ${quotationNumber}.</p><p>Best regards,<br>Synov IT Services</p>`,
+      text: emailMessage,
+      html: emailHtml,
       attachments: [
         {
           filename: pdfFileName,
@@ -434,7 +541,27 @@ const sendQuotationEmail = async ({
     };
 
     const info = await transporter.sendMail(mailOptions);
-    
+    const accepted = Array.isArray(info.accepted) ? info.accepted.map((address) => String(address).toLowerCase()) : [];
+    const rejected = Array.isArray(info.rejected) ? info.rejected.map((address) => String(address).toLowerCase()) : [];
+    const unconfirmedRecipients = [...toList, ...ccList]
+      .filter((email) => !accepted.includes(email.toLowerCase()));
+    if (unconfirmedRecipients.length) {
+      const allRejected = unconfirmedRecipients.every((email) => rejected.includes(email.toLowerCase()));
+      const message = allRejected
+        ? 'The configured email service did not accept one or more recipients.'
+        : 'The email service did not confirm acceptance for every recipient. Check delivery before retrying.';
+      logger.error('quotation.email.send.not-accepted', {
+        recipientCount: unconfirmedRecipients.length,
+        quotationNumber,
+      });
+      return {
+        success: false,
+        message,
+        status: 'Failed',
+        errorMessage: message,
+      };
+    }
+
     logger.info('quotation.email.send.success', {
       recipient,
       quotationNumber,
@@ -448,7 +575,7 @@ const sendQuotationEmail = async ({
       messageId: info.messageId,
     };
   } catch (error) {
-    const errorDetails = getSmtpErrorDetails(error, config.auth.pass);
+    const errorDetails = getSmtpErrorDetails(error, config.auth.pass, config.auth.user);
     logger.error('quotation.email.send.failed', {
       recipient,
       quotationNumber,
@@ -501,7 +628,7 @@ const sendSalesPerformanceEmail = async ({
     transporter = createTransporter();
     await transporter.verify();
   } catch (error) {
-    const errorDetails = getSmtpErrorDetails(error, config.auth.pass);
+    const errorDetails = getSmtpErrorDetails(error, config.auth.pass, config.auth.user);
     logger.error('sales-performance.email.smtp.verify.failed', {
       recipient: email,
       ...getSmtpConnectionDetails(config),
@@ -531,7 +658,7 @@ const sendSalesPerformanceEmail = async ({
       }],
     });
   } catch (error) {
-    const errorDetails = getSmtpErrorDetails(error, config.auth.pass);
+    const errorDetails = getSmtpErrorDetails(error, config.auth.pass, config.auth.user);
     logger.error('sales-performance.email.send.failed', {
       recipient: email,
       ...getSmtpConnectionDetails(config),
@@ -592,6 +719,9 @@ const sendSupportEmail = async ({ to, replyTo, subject, text, html }) => {
 
 module.exports = {
   sendCampaignEmails,
+  normalizeRecipients,
+  getSmtpErrorDetails,
+  getMailFailureMessage,
   sendRenewalReminder,
   sendQuotationEmail,
   sendSalesPerformanceEmail,

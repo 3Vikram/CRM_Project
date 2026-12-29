@@ -567,3 +567,85 @@ exports.sendQuotationPdf = async (req, res) => {
     });
   }
 };
+
+exports.sendQuotationEmail = async (req, res) => {
+  let emailSent = false;
+  try {
+    const { id } = req.params;
+    const { to, cc = '', subject, message = '' } = req.body;
+    const toAddresses = String(to || '').split(/[,;\s]+/).map((email) => email.trim()).filter(Boolean);
+    const ccAddresses = String(cc || '').split(/[,;\s]+/).map((email) => email.trim()).filter(Boolean);
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!toAddresses.length || toAddresses.some((email) => !emailPattern.test(email))) {
+      return res.status(400).json({ success: false, message: 'Enter valid To email addresses.' });
+    }
+    if (ccAddresses.some((email) => !emailPattern.test(email))) {
+      return res.status(400).json({ success: false, message: 'Enter valid CC email addresses.' });
+    }
+    if (toAddresses.length + ccAddresses.length > 10) {
+      return res.status(400).json({ success: false, message: 'A maximum of 10 email recipients is allowed.' });
+    }
+    if (!req.file || req.file.mimetype !== 'application/pdf' || !req.file.buffer) {
+      return res.status(400).json({ success: false, message: 'A PDF attachment is required.' });
+    }
+    if (!req.file.buffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+      return res.status(400).json({ success: false, message: 'The uploaded attachment is not a valid PDF.' });
+    }
+    if (typeof subject !== 'string' || !subject.trim() || /[\r\n]/.test(subject)) {
+      return res.status(400).json({ success: false, message: 'Enter a valid email subject.' });
+    }
+
+    const lead = await Lead.findById(id);
+    if (!lead) {
+      return res.status(404).json({ success: false, message: 'Quotation not found.' });
+    }
+
+    const quotationRef = lead.quotationId || lead.leadId || lead._id;
+    const safeReference = String(quotationRef).replace(/[\\/:*?"<>|\s]+/g, '-');
+    const pdfFileName = `${safeReference}.pdf`;
+    const emailResult = await sendQuotationEmail({
+      recipient: toAddresses.join(','),
+      cc: ccAddresses.join(','),
+      subject: subject.trim(),
+      message: String(message),
+      quotationNumber: quotationRef,
+      pdfBuffer: req.file.buffer,
+      pdfFileName,
+    });
+
+    if (!emailResult.success) {
+      return res.status(502).json({
+        success: false,
+        message: emailResult.message || emailResult.errorMessage || 'Failed to send quotation email.',
+      });
+    }
+
+    emailSent = true;
+    const recipients = [
+      `To: ${toAddresses.join(', ')}`,
+      ...(ccAddresses.length ? [`CC: ${ccAddresses.join(', ')}`] : []),
+    ].join('; ');
+    lead.timeline = lead.timeline || [];
+    lead.timeline.unshift(buildTimeline('Quotation emailed', recipients, 'success'));
+    await lead.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Email sent successfully.',
+      data: {
+        quotationId: id,
+        recipient: toAddresses.join(', '),
+        fileName: pdfFileName,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: emailSent
+        ? 'The email was sent, but its activity could not be recorded on the quotation.'
+        : 'Failed to send quotation email.',
+      error: error.message,
+    });
+  }
+};

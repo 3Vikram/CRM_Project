@@ -11,7 +11,7 @@ const {
   resolveCreatorNames,
 } = require('../utils/accessScope');
 const { getEffectiveStatus, getTodayInKolkata } = require('../utils/activityStatus');
-const XLSX = require('xlsx');
+const { buildSalesAnalyticsWorkbook } = require('../utils/salesAnalyticsWorkbook');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REPORT_TIME_ZONE = 'Asia/Kolkata';
@@ -774,54 +774,7 @@ exports.getAnalytics = async (req, res) => {
 exports.exportAnalytics = async (req, res) => {
   try {
     const data = await getAnalyticsData(req);
-    const workbook = XLSX.utils.book_new();
-    const summary = [
-      [`${data.companyName} Sales Analytics Report`],
-      ['Reporting period', data.periodLabel],
-      ['Generated', new Date(data.generatedAt).toLocaleString('en-IN', { timeZone: REPORT_TIME_ZONE })],
-      [],
-      ['Metric', 'Value'],
-      ['Total Revenue', data.kpis.totalRevenue],
-      ['Total Deals', data.kpis.totalDeals],
-      ['Total Leads', data.kpis.totalLeads],
-      ['Converted Leads', data.kpis.convertedLeads],
-      ['Total Quotations', data.kpis.totalQuotations],
-      ['Conversion Rate (%)', data.kpis.conversionRate],
-      ['Pending Quotations', data.kpis.pendingQuotations],
-      ['Won Deals', data.kpis.wonDeals],
-      ['Lost Deals', data.kpis.lostDeals],
-      ['Orders / Won Deals', data.kpis.orders],
-      ['Total Margin', data.kpis.totalMargin],
-      ['Total Customers as of period end', data.kpis.customers],
-      ['Sales Activities', data.kpis.activities],
-      ['Funnel Opportunities', data.kpis.opportunities],
-      ['Pending Follow-ups', data.kpis.pendingFollowUps],
-    ];
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(summary), 'Summary');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.breakdown.revenue), 'Revenue Breakdown');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.breakdown.funnel), 'Sales Funnel');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.leadConversion), 'Lead Conversion');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.leadSources), 'Lead Sources');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.revenueTrend), 'Revenue Trend');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.revenueMarginByMonth), 'Revenue and Margin');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.productTrend.flatMap((row) => row.values.map((value) => ({ product: row.product, ...value })))), 'Product Trend');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.breakdown.customers), 'Customer Breakdown');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.breakdown.employees), 'Employee Breakdown');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.employeePerformance), 'Employee Performance');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.leadsAssignedByEmployee), 'Leads Assigned');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.leadsConvertedByEmployee), 'Leads Converted');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.completedActivitiesByEmployee), 'Activities Completed');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.breakdown.products), 'Product Breakdown');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.productQuotationCounts), 'Products in Quotations');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.customerAcquisition), 'Customer Acquisition');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.customerDistribution), 'Customer Distribution');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.quotationsByCustomer), 'Quotations by Customer');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.quotationStatus), 'Quotation Status');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.activityByType), 'Activity Types');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.activityByStatus), 'Activity Status');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.activityCompletion), 'Activity Completion');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data.charts.upcomingFollowUps), 'Upcoming Follow-ups');
-    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+    const buffer = await buildSalesAnalyticsWorkbook(data);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="sales-analytics.xlsx"');
     return res.status(200).send(buffer);

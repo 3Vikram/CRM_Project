@@ -81,6 +81,18 @@ export function Sidebar({
             {showLabels ? 'SYNOV' : <img src={synovLogo} alt="SYNOV company logo" className="h-12 w-12 object-contain" />}
           </Link>
         </div>
+        <Link
+          to="/"
+          onClick={onClose}
+          aria-label="Back to Modules"
+          title={!showLabels ? 'Back to Modules' : undefined}
+          className={`mx-2 flex h-9 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white ${showLabels ? 'justify-start' : 'md:justify-center'}`}
+        >
+          <span aria-hidden="true" className="shrink-0">←</span>
+          <span className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-[200ms] ${showLabels ? 'max-w-[140px] opacity-100' : 'max-w-0 opacity-0'}`}>
+            Back to Modules
+          </span>
+        </Link>
         <div
           aria-hidden={!showLabels}
           className={`flex w-full min-w-0 shrink-0 items-center overflow-hidden px-4 text-xs font-bold uppercase tracking-[0.18em] text-slate-400 transition-[height,opacity] duration-[200ms] ${

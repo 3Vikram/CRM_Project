@@ -1,6 +1,7 @@
 const express = require('express');
 const { requireLeadRecordPermission } = require('../middleware/authMiddleware');
 const upload = require('../middleware/upload');
+const quotationPdfUpload = require('../middleware/quotationPdfUpload');
 const { getLeadAnalytics } = require('../controllers/leadAnalyticsController');
 const router = express.Router();
 const {
@@ -16,6 +17,7 @@ const {
   convertToCustomer,
   scrapLead,
   sendQuotationPdf,
+  sendQuotationEmail,
 } = require('../controllers/leadController');
 
 router.get('/', requireLeadRecordPermission('view', 'list'), getLeads);
@@ -29,6 +31,7 @@ router.post('/move-funnel', requireLeadRecordPermission('create'), moveToFunnel)
 router.post('/generate-quotation', requireLeadRecordPermission('create', 'quotation'), generateQuotation);
 router.post('/convert-customer', requireLeadRecordPermission('create', 'lead'), convertToCustomer);
 router.post('/scrap', requireLeadRecordPermission('edit'), scrapLead);
+router.post('/:id/send-email', requireLeadRecordPermission('edit', 'quotation'), quotationPdfUpload, sendQuotationEmail);
 router.post('/:id/send-pdf', requireLeadRecordPermission('edit', 'quotation'), sendQuotationPdf);
 router.post('/mailcampaign/open-event', requireLeadRecordPermission('create'), handleMailOpenEvent);
 

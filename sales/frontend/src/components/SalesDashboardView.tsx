@@ -305,7 +305,7 @@ export default function SalesDashboardView({ fetchDashboardData }: {
           <Panel title="Follow-ups" subtitle="Activities, opportunities and renewals that need attention" action={
             <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
               {followUpFilters.map((filter) => (
-                <button key={filter.value} type="button" onClick={() => setFollowUpFilter(filter.value)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${followUpFilter === filter.value ? 'bg-white text-[#17233B] shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                <button key={filter.value} type="button" onClick={() => setFollowUpFilter(filter.value)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition hover:bg-slate-50 ${followUpFilter === filter.value ? 'bg-white text-[#17233B] shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
                   {filter.label} <span className="ml-1 text-slate-400">{followUpCounts?.[filter.value] || 0}</span>
                 </button>
               ))}
@@ -313,7 +313,7 @@ export default function SalesDashboardView({ fetchDashboardData }: {
           }>
             <div className="mb-4 flex flex-wrap items-center gap-2">
               {(['All', 'Activity', 'Funnel', 'Lead', 'Renewal'] as const).map((category) => (
-                <button key={category} type="button" onClick={() => setFollowUpCategory(category)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${followUpCategory === category ? 'border-[#253B61] bg-[#253B61] text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>{category}</button>
+                <button key={category} type="button" onClick={() => setFollowUpCategory(category)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:bg-slate-50 ${followUpCategory === category ? 'border-[#253B61] bg-[#253B61] text-white' : 'border-slate-200 text-slate-600'}`}>{category}</button>
               ))}
             </div>
             {filteredFollowUps.length ? (

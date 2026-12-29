@@ -233,9 +233,9 @@ export default function CompanyProfileFormPage() {
         </button>
       </div>
 
-      <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
-        <h1 className="crm-page-heading">{isEditing ? 'Edit Company Profile' : 'Add Company Profile'}</h1>
+      <h1 className="crm-page-heading">{isEditing ? 'Edit Company Profile' : 'Add Company Profile'}</h1>
 
+      <div className="rounded-lg border border-[#EFECE5] bg-white p-6 shadow-sm">
         <form onSubmit={handleSubmit} noValidate className="crm-form space-y-6">
           {submitError ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{submitError}</div> : null}
           {submitSuccess ? <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{submitSuccess}</div> : null}

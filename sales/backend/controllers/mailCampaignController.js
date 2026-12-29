@@ -14,7 +14,12 @@ const CompanyProfile = require('../models/CompanyProfile');
 const Lead = require('../models/Lead');
 const Supplier = require('../models/Supplier');
 const { buildEmployeeGroups } = require('./contactController');
-const { sendCampaignEmails } = require('../services/emailService');
+const {
+  sendCampaignEmails,
+  normalizeRecipients,
+  getSmtpErrorDetails,
+  getMailFailureMessage,
+} = require('../services/emailService');
 const logger = require('../utils/logger');
 
 let Employee = null;
@@ -1219,10 +1224,22 @@ exports.sendCampaign = async (req, res) => {
       await campaign.save();
     }
 
-    const normalizedRecipients = [...new Set(recipients.map((item) => String(item).trim()).filter(Boolean))];
+    const normalizedRecipients = normalizeRecipients(recipients);
 
     if (!normalizedRecipients.length) {
-      return res.status(400).json({ success: false, message: 'No recipients found for this campaign group.' });
+      const failedAt = new Date().toISOString();
+      if (targetGroup) {
+        targetGroup.status = 'Failed';
+        targetGroup.sentDate = failedAt;
+        targetGroup.deliveryResults = [];
+      } else {
+        campaign.status = 'Failed';
+        campaign.sentDate = failedAt;
+        campaign.recipientCount = 0;
+        campaign.deliveryResults = [];
+      }
+      await campaign.save();
+      return res.status(400).json({ success: false, message: 'No valid recipient email addresses found for this campaign.' });
     }
 
     const trackingBaseUrl = getTrackingBaseUrl(req);
@@ -1401,9 +1418,16 @@ exports.sendCampaign = async (req, res) => {
     });
 
     if (failedCount === report.totalRecipients) {
+      const firstFailure = report.results.find((item) => item.status === 'Failed');
       return res.status(502).json({
         success: false,
-        message: 'Campaign was saved, but email delivery failed. Check the mail server configuration and delivery report.',
+        message: getMailFailureMessage({
+          code: firstFailure?.errorCode,
+          responseCode: firstFailure?.responseCode,
+          command: firstFailure?.command,
+          response: firstFailure?.response,
+          message: firstFailure?.errorMessage,
+        }),
         data: {
           campaignId: campaign.campaignId,
           groupId: groupId || null,
@@ -1429,12 +1453,20 @@ exports.sendCampaign = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('[mail-campaign] sendCampaign failed:', error);
+    const errorDetails = getSmtpErrorDetails(
+      error,
+      process.env.EMAIL_PASS,
+      process.env.SMTP_PASS,
+      process.env.GMAIL_APP_PASSWORD,
+      process.env.EMAIL_USER,
+      process.env.SMTP_USER,
+    );
+    console.error('[mail-campaign] sendCampaign failed:', errorDetails);
     if (error?.name === 'CastError') {
       return res.status(400).json({ success: false, message: 'Campaign identifier is invalid.' });
     }
-    logger.error('mail-campaign.send.failed', { message: error?.message, stack: error?.stack });
-    res.status(500).json({ success: false, message: 'Unable to complete email delivery due to an unexpected server error.' });
+    logger.error('mail-campaign.send.failed', errorDetails);
+    res.status(500).json({ success: false, message: getMailFailureMessage(error) });
   }
 };
 

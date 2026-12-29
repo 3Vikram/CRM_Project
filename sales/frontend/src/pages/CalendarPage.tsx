@@ -798,13 +798,13 @@ export default function CalendarPage() {
 
       {(selectedEvent || dashboardDrawer) && (
         <div
-          className={`fixed inset-0 z-40 bg-black/30 transition-opacity duration-300 ${isDrawerClosing ? 'opacity-0' : 'opacity-100'}`}
+          className={`fixed inset-0 z-40 bg-black/30 transition-opacity duration-300 cursor-pointer ${isDrawerClosing ? 'opacity-0' : 'opacity-100'}`}
           onClick={closeDrawer}
         >
           <div
             className={`fixed right-0 top-[calc(4rem+20px)] z-50 h-[calc(100vh-4rem-20px)] w-full max-w-[480px] border-l border-[#EFECE5] bg-white shadow-2xl transition-transform duration-300 ease-out md:w-[70%] ${
               isDrawerClosing ? 'translate-x-full opacity-0' : 'translate-x-0 opacity-100'
-            }`}
+            } cursor-default`}
             onClick={(event) => event.stopPropagation()}
             aria-label="CRM details drawer"
           >
@@ -1075,8 +1075,8 @@ export default function CalendarPage() {
       )}
 
       {eventPendingDeletion && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4" onClick={() => !isEventActionLoading && setEventPendingDeletion(null)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="delete-event-title" className="w-full max-w-md rounded-lg bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className={`fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4 ${isEventActionLoading ? '' : 'cursor-pointer'}`} aria-disabled={isEventActionLoading || undefined} onClick={() => !isEventActionLoading && setEventPendingDeletion(null)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="delete-event-title" className="w-full max-w-md rounded-lg bg-white shadow-2xl cursor-default" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-[#EFECE5] px-5 py-4">
               <h2 id="delete-event-title" className="text-lg font-bold text-gray-900">Delete event</h2>
               <button type="button" onClick={() => setEventPendingDeletion(null)} disabled={isEventActionLoading} className="rounded-lg p-2 text-gray-500 hover:bg-[#F2EFE8] disabled:opacity-50" aria-label="Close delete event confirmation"><X className="h-4 w-4" /></button>

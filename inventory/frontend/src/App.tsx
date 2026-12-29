@@ -132,7 +132,7 @@ function SalesAccessDeniedPage() {
   return <div className="flex min-h-full items-center justify-center"><div className="rounded-lg border border-[#E7E3DA] bg-white px-8 py-10 text-center shadow-sm"><h1 className="text-2xl font-semibold text-[#1F1D1A]">Access denied</h1><p className="mt-2 text-sm text-[#6B6657]">You do not have permission to view this module.</p></div></div>
 }
 
-function SalesLayout({ children }: { children: React.ReactNode }) {
+function SalesLayout({ children, fullScreen = false }: { children: React.ReactNode; fullScreen?: boolean }) {
   const { pathname } = useLocation()
   const [sidebarExpanded, setSidebarExpanded] = useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
@@ -160,6 +160,14 @@ function SalesLayout({ children }: { children: React.ReactNode }) {
       permissionValue,
       allowed: canView,
     })
+  }
+
+  if (fullScreen) {
+    return (
+      <div className="sales-module-typography min-h-screen bg-white">
+        {canView ? children : <SalesAccessDeniedPage />}
+      </div>
+    )
   }
 
   return (
@@ -237,7 +245,7 @@ function SalesRoutes() {
     ['/sales/activities/edit/:id', page(<ActivityFormPage />)],
     ['/sales/funnels/analytics', page(<FunnelAnalyticsPage />)],
     ['/sales/funnels', page(<FunnelPage />)],
-    ['/sales/funnels/new', page(<FunnelFormPage />)],
+    ['/sales/funnels/new', page(<Navigate to="/sales/funnels" replace />)],
     ['/sales/funnels/edit/:id', page(<FunnelFormPage />)],
     ['/sales/company-profiles', page(<CompanyProfilesPage />)],
     ['/sales/company-profiles/new', page(<CompanyProfileFormPage />)],
@@ -245,7 +253,7 @@ function SalesRoutes() {
     ['/sales/quotations', page(<QuotationTypeSelectPage />)],
     ['/sales/quotation', page(<QuotationDashboardPage />)],
     ['/sales/quotations/new/:type', page(<QuotationFormPage />)],
-    ['/sales/quotations/view/:id', page(<QuotationViewPage />)],
+    ['/sales/quotations/view/:id', <SalesLayout fullScreen><QuotationViewPage /></SalesLayout>],
     ['/sales/quotations/edit/:id', page(<QuotationEditPage />)],
     ['/sales/quotations/:type', page(<QuotationDashboardPage />)],
     ['/sales/reports', page(<SalesPlaceholderPage module="Reports" />)],

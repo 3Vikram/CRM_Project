@@ -46,6 +46,7 @@ export interface LeadRecord {
     productName?: string;
     sbu?: string;
     productDescription?: string;
+    partNo?: string;
     hsnSac?: string;
     uom?: string;
     quantity?: string | number;
@@ -280,4 +281,20 @@ export async function sendQuotationPdf(id: string, pdfData: string, recipientEma
     headers: getAuthHeaders(),
   });
   return response.data;
+}
+
+export async function sendQuotationEmail(id: string, formData: FormData) {
+  try {
+    const response = await axios.post<{ success: boolean; message?: string }>(
+      `${API_BASE_URL}/leads/${encodeURIComponent(id)}/send-email`,
+      formData,
+      { headers: getAuthHeaders() },
+    );
+    return response.data;
+  } catch (error) {
+    if (axios.isAxiosError<{ message?: string; error?: string }>(error)) {
+      throw new Error(error.response?.data?.message || error.response?.data?.error || 'Failed to send quotation email.');
+    }
+    throw error;
+  }
 }

@@ -7,7 +7,7 @@ import { Toast } from '@/sales/components/toast'
 import { fetchCompanyProfiles, type CompanyProfileRecord } from '@/sales/lib/companyProfileApi'
 import { fetchCustomerById, type CustomerApiRecord } from '@/sales/lib/customerApi'
 import { fetchLeads, type LeadRecord } from '@/sales/lib/leadApi'
-import { fetchOPFById, sendOPFPdf, type OPFRecord } from '@/sales/lib/opfApi'
+import { fetchOPFById, sendOPFPdf, type OPFProductRecord, type OPFRecord } from '@/sales/lib/opfApi'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
 const formatDate = (value?: string | null) => {
@@ -34,13 +34,82 @@ const pdfOptions = opfPdfOptions
 const taxDetails = (tax?: string) => {
   const match = tax?.match(/(\d+(?:\.\d+)?)%/)
   const percentage = match ? Number(match[1]) : 0
-  return { percentage, isCGST: tax?.includes('CGST + SGST') ?? false }
+  const isCGST = tax?.includes('CGST + SGST') ?? false
+  const taxLabel = tax?.startsWith('EGST') ? 'EGST' : tax?.startsWith('IGST') ? 'IGST' : 'GST'
+  return { percentage, isCGST, taxLabel }
 }
 
 const calculateGST = (subtotal: number, tax?: string) => {
   const { percentage, isCGST } = taxDetails(tax)
   const totalGST = subtotal * percentage / 100
   return { cgst: isCGST ? totalGST / 2 : 0, sgst: isCGST ? totalGST / 2 : 0, igst: isCGST ? 0 : totalGST, totalGST }
+}
+
+type OPFDocumentLine = {
+  supplierName: string
+  supplierContactPerson: string
+  product: string
+  description: string
+  partNo: string
+  quantity: number | string | undefined
+  unitPrice: number | string | undefined
+  vendorPrice: number | string | undefined
+  tax?: string
+  startDate?: string
+  endDate?: string
+  customerSubtotal: number
+  customerGST: ReturnType<typeof calculateGST>
+  vendorSubtotal: number
+  vendorGST: ReturnType<typeof calculateGST>
+}
+
+const buildOPFDocumentLines = (opf: OPFRecord, quotationProducts: NonNullable<LeadRecord['products']> = []): OPFDocumentLine[] => {
+  const hasSavedProducts = Boolean(opf.products?.length)
+  const products: OPFProductRecord[] = hasSavedProducts
+    ? opf.products || []
+    : [{
+        supplierName: opf.supplierName,
+        supplierContactPerson: opf.supplierContactPerson,
+        product: opf.product,
+        description: opf.description,
+        partNo: opf.partNo,
+        quantity: opf.quantity,
+        unitPrice: opf.unitPrice,
+        vendorPrice: opf.vendorPrice,
+        tax: opf.tax,
+        startDate: opf.startDate,
+        endDate: opf.endDate,
+      }]
+
+  return products.map((item, index) => {
+    const legacyFallback = !hasSavedProducts
+    const quotationProduct = quotationProducts[index]
+    const quantity = item.quantity ?? (legacyFallback ? opf.quantity : undefined)
+    const unitPrice = item.unitPrice ?? (legacyFallback ? opf.unitPrice : undefined)
+    const vendorPrice = item.vendorPrice ?? (legacyFallback ? opf.vendorPrice : undefined)
+    const tax = item.tax || (legacyFallback ? opf.tax : undefined)
+    const quantityValue = Number(quantity) || 0
+    const customerSubtotal = quantityValue * (Number(unitPrice) || 0)
+    const vendorSubtotal = quantityValue * (Number(vendorPrice) || 0)
+
+    return {
+      supplierName: item.supplierName || (legacyFallback ? opf.supplierName : '') || '',
+      supplierContactPerson: item.supplierContactPerson || (legacyFallback ? opf.supplierContactPerson : '') || '',
+      product: item.product || quotationProduct?.productName || (legacyFallback ? opf.product : '') || '',
+      description: item.description || quotationProduct?.productDescription || (legacyFallback ? opf.description : '') || '',
+      partNo: item.partNo || (legacyFallback ? opf.partNo : '') || '',
+      quantity,
+      unitPrice,
+      vendorPrice,
+      tax,
+      startDate: item.startDate || (legacyFallback ? opf.startDate : undefined),
+      endDate: item.endDate || (legacyFallback ? opf.endDate : undefined),
+      customerSubtotal,
+      customerGST: calculateGST(customerSubtotal, tax),
+      vendorSubtotal,
+      vendorGST: calculateGST(vendorSubtotal, tax),
+    }
+  })
 }
 
 const numberToWords = (value: number): string => {
@@ -204,22 +273,13 @@ export default function OPFViewPage() {
     )
   }
 
-  const quantity = Number(opf.quantity) || 0
-  const customerSubtotal = quantity * (Number(opf.unitPrice) || 0)
-  const vendorSubtotal = quantity * (Number(opf.vendorPrice) || 0)
-  const customerGST = calculateGST(customerSubtotal, opf.tax)
-  const vendorGST = calculateGST(vendorSubtotal, opf.tax)
-  const customerTotal = customerSubtotal + customerGST.totalGST
-  const vendorTotal = vendorSubtotal + vendorGST.totalGST
+  const productRows = buildOPFDocumentLines(opf, quotation?.products)
+  const customerSubtotal = productRows.reduce((sum, item) => sum + item.customerSubtotal, 0)
+  const vendorSubtotal = productRows.reduce((sum, item) => sum + item.vendorSubtotal, 0)
   const gp = customerSubtotal - vendorSubtotal
   const logoUrl = resolveImageUrl(company?.companyLogo?.filePath)
-  const quotationProduct = quotation?.products?.[0]
   const customerName = quotation?.companyName || opf.customerName
-  const product = quotationProduct?.productName || opf.product
-  const description = quotationProduct?.productDescription || opf.description
-
   const gpPercentage = vendorSubtotal ? (gp / vendorSubtotal) * 100 : 0
-  const quantityDisplay = opf.quantity === undefined || opf.quantity === null || opf.quantity === '' ? '' : quantity
   const detailRows: Array<[string, string | number | null | undefined]> = [
     ['GP in Words', `${numberToWords(Math.abs(Math.round(gp)))} rupee Only.`], ['PO No', opf.customerPONo], ['PO Date', formatDate(opf.customerPODate)], ['ETA', formatDate(opf.eta)], ['Enduser Name', opf.enduserName], ['Enduser Email', opf.enduserEmail], ['Enduser Contact', opf.enduserContact], ['Enduser Address', opf.enduserAddress], ['Customer GST No.', customer?.gstNumber], ['Customer Payment Terms', opf.customerPaymentTerms], ['Supplier Payment Terms', opf.supplierPaymentTerms], ['Bill To Address', opf.billToAddress], ['Ship To Address', opf.shipToAddress],
   ]
@@ -244,34 +304,14 @@ export default function OPFViewPage() {
           title="Customer Details"
           nameLabel="Customer Name"
           name={customerName || ''}
-          product={product || ''}
-          description={description || ''}
-          partNo={opf.partNo || ''}
-          quantity={quantityDisplay}
-          unitPrice={opf.unitPrice}
-          tax={opf.tax}
-          subtotal={customerSubtotal}
-          gst={customerGST}
-          total={customerTotal}
+          items={productRows}
         />
 
         <OPFTable
           title="Vendor/Supplier Details"
           nameLabel="Vendor Name"
-          name={opf.supplierName || ''}
-          supplierContactPerson={opf.supplierContactPerson}
-          product={product || ''}
-          description={description || ''}
-          partNo={opf.partNo || ''}
-          quantity={quantityDisplay}
-          unitPrice={opf.vendorPrice}
-          tax={opf.tax}
-          subtotal={vendorSubtotal}
-          gst={vendorGST}
-          total={vendorTotal}
+          items={productRows}
           vendor
-          startDate={opf.startDate}
-          endDate={opf.endDate}
           gp={gp}
           gpPercentage={gpPercentage}
         />
@@ -328,6 +368,9 @@ export default function OPFViewPage() {
         .opf-doc-shell .opf-table th, .opf-doc-shell .opf-table td { border:none; border-right:1px solid #000; border-bottom:1px solid #000; padding:5px 3px 5px 5px; text-align:left; vertical-align:top; }
         .opf-doc-shell .opf-table td { overflow-wrap:anywhere; }
         .opf-doc-shell .opf-table th { font-weight:bold; }
+        .opf-doc-shell .opf-table thead { display:table-header-group; }
+        .opf-doc-shell .opf-table tr { break-inside:avoid; page-break-inside:avoid; }
+        .opf-doc-shell .opf-title { break-after:avoid; page-break-after:avoid; }
         .opf-doc-shell .opf-table tr > *:last-child { border-right:none; }
         .opf-doc-shell .opf-table .opf-total td { font-weight:bold; vertical-align:middle; }
         .opf-doc-shell .opf-table .opf-total td * { font-weight:bold; }
@@ -391,8 +434,8 @@ export default function OPFViewPage() {
           <div>Date: {formatDate(opf.createdDate)}</div>
           <div>Created By Sales Rep: {opf.createdBy || ''}</div>
         </div></div>
-        <OPFTable web title="Customer Details" nameLabel="Customer Name" name={customerName || ''} product={product || ''} description={description || ''} partNo={opf.partNo || ''} quantity={quantityDisplay} unitPrice={opf.unitPrice} tax={opf.tax} subtotal={customerSubtotal} gst={customerGST} total={customerTotal} />
-        <OPFTable web title="Vendor/Supplier Details" nameLabel="Vendor Name" name={opf.supplierName || ''} supplierContactPerson={opf.supplierContactPerson} product={product || ''} description={description || ''} partNo={opf.partNo || ''} quantity={quantityDisplay} unitPrice={opf.vendorPrice} tax={opf.tax} subtotal={vendorSubtotal} gst={vendorGST} total={vendorTotal} vendor startDate={opf.startDate} endDate={opf.endDate} gp={gp} gpPercentage={gpPercentage} />
+        <OPFTable web title="Customer Details" nameLabel="Customer Name" name={customerName || ''} items={productRows} />
+        <OPFTable web title="Vendor/Supplier Details" nameLabel="Vendor Name" items={productRows} vendor gp={gp} gpPercentage={gpPercentage} />
         <div className="opf-web-details">{detailRows.map(([label, value]) => <div key={label}>{label}: {value || ''}</div>)}</div>
         <div className="opf-web-actions">
           <button type="button" className="opf-web-edit" onClick={() => navigate(`/sales/opf/edit/${id}`)}><Pencil size={12} /> EDIT</button>
@@ -437,27 +480,31 @@ export default function OPFViewPage() {
 type OPFTableProps = {
   title: string
   nameLabel: string
-  name: string
-  supplierContactPerson?: string
-  product: string
-  description: string
-  partNo: string
-  quantity: number | string
-  unitPrice?: number | string
-  tax?: string
-  subtotal: number
-  gst: ReturnType<typeof calculateGST>
-  total: number
+  name?: string
+  items: OPFDocumentLine[]
   vendor?: boolean
   web?: boolean
-  startDate?: string
-  endDate?: string
   gp?: number
   gpPercentage?: number
 }
 
-function OPFTable({ title, nameLabel, name, supplierContactPerson, product, description, partNo, quantity, unitPrice, tax, subtotal, gst, total, vendor, web, startDate, endDate, gp = 0, gpPercentage = 0 }: OPFTableProps) {
-  const halfTax = taxDetails(tax).percentage / 2
+function OPFTable({ title, nameLabel, name, items, vendor, web, gp = 0, gpPercentage = 0 }: OPFTableProps) {
+  const rows = items.map((item) => {
+    const subtotal = vendor ? item.vendorSubtotal : item.customerSubtotal
+    const gst = vendor ? item.vendorGST : item.customerGST
+    return { item, subtotal, gst, total: subtotal + gst.totalGST }
+  })
+  const subtotal = rows.reduce((sum, row) => sum + row.subtotal, 0)
+  const gst = rows.reduce(
+    (sum, row) => ({
+      cgst: sum.cgst + row.gst.cgst,
+      sgst: sum.sgst + row.gst.sgst,
+      igst: sum.igst + row.gst.igst,
+      totalGST: sum.totalGST + row.gst.totalGST,
+    }),
+    { cgst: 0, sgst: 0, igst: 0, totalGST: 0 },
+  )
+  const total = subtotal + gst.totalGST
   return (
     <>
       <div className={web ? 'opf-web-title' : 'opf-title'}>{title}</div>
@@ -492,33 +539,44 @@ function OPFTable({ title, nameLabel, name, supplierContactPerson, product, desc
         </tr>
         </thead>
         <tbody>
-        <tr>
-          <td>1</td>
-          <td>
-            {name}
-            {vendor && supplierContactPerson && <><br /><b>Contact :</b><br />{supplierContactPerson}</>}
-          </td>
-          <td>{product}</td>
-          <td>
-            {description}
-            {vendor && startDate && <><br /><b>Start :</b><br />{startDate.slice(0, 10)} to {endDate?.slice(0, 10) || ''}</>}
-          </td>
-          <td>{partNo}</td>
-          <td>{quantity}</td>
-          <td>{formatAmount(unitPrice)}</td>
-          <td>{formatAmount(subtotal)}</td>
-          <td>
-            <div>CGST {halfTax}%</div>
-            <div className="opf-dash">-----------</div>
-            <div>{formatAmount(gst.cgst)}</div>
-          </td>
-          <td>
-            <div>SGST {halfTax}%</div>
-            <div className="opf-dash">-----------</div>
-            <div>{formatAmount(gst.sgst)}</div>
-          </td>
-          <td>{formatAmount(total)}</td>
-        </tr>
+        {rows.map(({ item, subtotal: rowSubtotal, gst: rowGST, total: rowTotal }, index) => {
+          const { percentage, isCGST, taxLabel } = taxDetails(item.tax)
+          const primaryTaxLabel = isCGST ? `CGST ${percentage / 2}%` : `${taxLabel} ${percentage}%`
+          const primaryTaxAmount = isCGST ? rowGST.cgst : rowGST.igst
+          return (
+            <tr key={index}>
+              <td>{index + 1}</td>
+              <td>
+                {vendor ? item.supplierName : name}
+                {vendor && item.supplierContactPerson && <><br /><b>Contact :</b><br />{item.supplierContactPerson}</>}
+              </td>
+              <td>{item.product}</td>
+              <td>
+                {item.description}
+                {vendor && item.startDate && <><br /><b>Start :</b><br />{item.startDate.slice(0, 10)} to {item.endDate?.slice(0, 10) || ''}</>}
+              </td>
+              <td>{item.partNo}</td>
+              <td>{item.quantity}</td>
+              <td>{formatAmount(vendor ? item.vendorPrice : item.unitPrice)}</td>
+              <td>{formatAmount(rowSubtotal)}</td>
+              <td>
+                <div>{primaryTaxLabel}</div>
+                <div className="opf-dash">-----------</div>
+                <div>{formatAmount(primaryTaxAmount)}</div>
+              </td>
+              <td>
+                {isCGST && (
+                  <>
+                    <div>SGST {percentage / 2}%</div>
+                    <div className="opf-dash">-----------</div>
+                    <div>{formatAmount(rowGST.sgst)}</div>
+                  </>
+                )}
+              </td>
+              <td>{formatAmount(rowTotal)}</td>
+            </tr>
+          )
+        })}
         <tr className="opf-total">
           <td></td>
           <td></td>
@@ -542,7 +600,7 @@ function OPFTable({ title, nameLabel, name, supplierContactPerson, product, desc
               <td></td><td></td><td></td><td></td><td></td>
               <td colSpan={3}></td>
               <td colSpan={2}>GP %</td>
-              <td>{gpPercentage.toFixed(2)}</td>
+              <td>{gpPercentage.toFixed(2)}%</td>
             </tr>
           </>
         )}

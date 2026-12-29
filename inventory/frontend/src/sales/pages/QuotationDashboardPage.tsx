@@ -435,11 +435,12 @@ export default function QuotationDashboardPage({
 
       {quotationPendingDeletion ? (
         <div
-          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4"
+          className={`fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4 ${isDeletingQuotation ? '' : 'cursor-pointer'}`}
+          aria-disabled={isDeletingQuotation || undefined}
           onClick={() => !isDeletingQuotation && setQuotationPendingDeletion(null)}
         >
           <div
-            className="w-full max-w-[420px] rounded-xl border border-[#EFECE5] bg-white p-6 shadow-2xl"
+            className="w-full max-w-[420px] rounded-xl border border-[#EFECE5] bg-white p-6 shadow-2xl cursor-default"
             onClick={(event) => event.stopPropagation()}
             role="dialog"
             aria-modal="true"

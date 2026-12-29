@@ -15,7 +15,6 @@ import {
   Pencil,
   X,
   FileText,
-  Plus,
   RefreshCw,
   Search,
   Users,
@@ -584,9 +583,6 @@ export default function FunnelPage() {
               Show all funnels
             </button>
           ) : null}
-          <button type="button" onClick={() => navigate('/sales/funnels/new')} className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-[#172B4D] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#243D66]">
-            <Plus className="h-4 w-4" /> New Funnel
-          </button>
         </div>
       </div>
 
@@ -761,13 +757,14 @@ export default function FunnelPage() {
 
       {pendingDeleteId ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 ${isDeleting ? '' : 'cursor-pointer'}`}
           role="dialog"
           aria-modal="true"
           aria-label="Delete funnel"
+          aria-disabled={isDeleting || undefined}
           onClick={() => { if (!isDeleting) setPendingDeleteId(null) }}
         >
-          <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl cursor-default" onClick={(event) => event.stopPropagation()}>
             <h2 className="text-lg font-semibold text-gray-900">Delete Funnel</h2>
             <p className="mt-2 text-sm text-gray-600">Are you sure you want to delete this funnel?</p>
             <div className="mt-6 flex justify-end gap-3">

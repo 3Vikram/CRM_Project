@@ -412,3 +412,37 @@ html, body, #root, #root *, body *, *::before, *::after {
   box-shadow: none !important;
   outline: none !important;
 }
+
+button:not(:disabled),
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[role="option"],
+a[href],
+summary,
+select,
+input[type="checkbox"],
+input[type="radio"],
+input[type="file"],
+label[for],
+.cursor-pointer {
+  cursor: pointer;
+}
+
+input[type="text"],
+input[type="email"],
+input[type="number"],
+input[type="search"],
+input[type="password"],
+input[type="tel"],
+input[type="url"],
+textarea {
+  cursor: text;
+}
+
+button:disabled,
+[aria-disabled="true"],
+input:disabled,
+select:disabled {
+  cursor: not-allowed;
+}

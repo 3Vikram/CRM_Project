@@ -60,12 +60,12 @@ export function Modal({ isOpen, onClose, title, children, footer }: ModalProps) 
   return (
     <>
       <div
-        className={`fixed inset-0 z-50 bg-black/50 transition-opacity duration-300 ${isClosing ? 'opacity-0' : 'opacity-100'}`}
+        className={`fixed inset-0 z-50 bg-black/50 transition-opacity duration-300 cursor-pointer ${isClosing ? 'opacity-0' : 'opacity-100'}`}
         onClick={handleClose}
       />
       <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center px-4 py-6">
         <div
-          className={`pointer-events-auto w-full max-w-md overflow-hidden rounded-xl border border-[#EFECE5] bg-white shadow-2xl transition-all duration-300 ease-out ${
+          className={`pointer-events-auto w-full max-w-md overflow-hidden rounded-xl border border-[#EFECE5] bg-white shadow-2xl transition-all duration-300 ease-out cursor-default ${
             isClosing ? '-translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
           }`}
           style={{

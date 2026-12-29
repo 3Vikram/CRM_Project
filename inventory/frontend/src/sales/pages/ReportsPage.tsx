@@ -42,6 +42,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import type { LabelProps, LegendPayload, XAxisTickContentProps, YAxisTickContentProps } from 'recharts'
 import {
   AnalyticsFilters,
   AnalyticsPeriod,
@@ -76,6 +77,20 @@ const periods: { value: AnalyticsPeriod; label: string }[] = [
 ]
 
 const palette = ['#2563eb', '#0d9488', '#f59e0b', '#8b5cf6', '#ec4899', '#64748b']
+const reportTooltipProps = {
+  contentStyle: {
+    backgroundColor: '#fff',
+    border: '1px solid #cbd5e1',
+    borderRadius: 8,
+    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.12)',
+    fontSize: 12,
+    maxWidth: 240,
+    padding: '8px 10px',
+  },
+  itemStyle: { color: '#334155', whiteSpace: 'normal' as const, overflowWrap: 'anywhere' as const },
+  labelStyle: { color: '#0f172a', fontWeight: 600, whiteSpace: 'normal' as const, overflowWrap: 'anywhere' as const },
+  wrapperStyle: { left: 'auto', right: 0, transform: 'none', zIndex: 20 },
+}
 const money = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
@@ -131,6 +146,79 @@ const isReportRangeAligned = (
 
 const isNonEmpty = (value: string) => value.length > 0
 
+function CategoryAxisTick({
+  x,
+  y,
+  payload,
+  textAnchor,
+  maxCharacters = 22,
+}: YAxisTickContentProps & { maxCharacters?: number }) {
+  const label = String(payload?.value ?? '')
+  const truncated = label.length > maxCharacters
+    ? `${label.slice(0, maxCharacters - 1)}…`
+    : label
+
+  return (
+    <g transform={`translate(${Number(x)}, ${Number(y)})`}>
+      <text textAnchor={textAnchor} dominantBaseline="central" fill="#64748b" fontSize={10}>
+        {truncated}
+        {truncated !== label && <title>{label}</title>}
+      </text>
+    </g>
+  )
+}
+
+function EmployeeAxisTick({
+  angle,
+  x,
+  y,
+  payload,
+  textAnchor,
+  maxCharacters = 12,
+}: XAxisTickContentProps & { maxCharacters?: number }) {
+  const label = String(payload?.value ?? '')
+  const truncated = label.length > maxCharacters
+    ? `${label.slice(0, maxCharacters - 1)}…`
+    : label
+
+  return (
+    <g transform={`translate(${Number(x)}, ${Number(y)}) rotate(${angle})`}>
+      <text textAnchor={textAnchor} dominantBaseline="central" fill="#64748b" fontSize={9}>
+        {truncated}
+        {truncated !== label && <title>{label}</title>}
+      </text>
+    </g>
+  )
+}
+
+function FunnelStageLabel({ value, x, y, textAnchor }: LabelProps) {
+  const label = String(value ?? '')
+  const truncated = label.length > 18 ? `${label.slice(0, 17)}…` : label
+
+  return (
+    <text x={Number(x)} y={Number(y)} textAnchor={textAnchor || 'start'} dominantBaseline="central" fill="#475569" fontSize={10}>
+      {truncated}
+      {truncated !== label && <title>{label}</title>}
+    </text>
+  )
+}
+
+function WrappedLegend({ payload }: { payload?: ReadonlyArray<LegendPayload> }) {
+  return (
+    <div className="flex w-full flex-wrap justify-center gap-x-3 gap-y-1 px-2 text-[10px] leading-4 text-slate-600">
+      {payload?.map((entry, index) => (
+        <span key={`${String(entry.dataKey ?? entry.value ?? 'legend')}-${index}`} className="inline-flex max-w-full items-center gap-1">
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: entry.color || '#64748b' }} />
+          <span className="max-w-40 truncate" title={String(entry.value ?? '')}>{String(entry.value ?? '')}</span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+const getHorizontalChartHeight = (rows?: readonly unknown[]) =>
+  Math.max(280, Math.min(480, (rows?.length ?? 0) * 36 + 80))
+
 function ChartCard({
   title,
   subtitle,
@@ -138,6 +226,7 @@ function ChartCard({
   emptyMessage = 'No records are available for this report in the selected period.',
   children,
   className = '',
+  chartHeight = 280,
 }: {
   title: string
   subtitle?: string
@@ -145,16 +234,17 @@ function ChartCard({
   emptyMessage?: string
   children: ReactNode
   className?: string
+  chartHeight?: number
 }) {
   return (
-    <section className={`min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${className}`}>
-      <div className="mb-3">
-        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-        {subtitle && <p className="mt-1 text-xs text-slate-500">{subtitle}</p>}
+    <section className={`h-full min-w-0 overflow-visible rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${className}`}>
+      <div className="mb-3 min-w-0">
+        <h2 className="break-words text-base font-semibold leading-5 text-slate-900">{title}</h2>
+        {subtitle && <p className="mt-1 break-words text-xs leading-4 text-slate-500">{subtitle}</p>}
       </div>
       {empty
         ? <div className="flex min-h-[88px] items-center justify-center rounded-lg bg-slate-50 px-5 text-center text-sm text-slate-500">{emptyMessage}</div>
-        : <div className="w-full" style={{ height: 260, minWidth: 0 }}>{children}</div>}
+        : <div className="relative w-full overflow-visible" style={{ height: chartHeight, minWidth: 0 }}>{children}</div>}
     </section>
   )
 }
@@ -228,16 +318,27 @@ function PiePanel({
   })).filter((row) => row.value > 0)
 
   return (
-    <ChartCard title={title} subtitle={subtitle} empty={!data.length} emptyMessage={emptyMessage}>
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie data={data} dataKey="value" nameKey="name" cx="50%" cy="48%" outerRadius={78} innerRadius={42} paddingAngle={2}>
-            {data.map((row, index) => <Cell key={`${row.name}-${index}`} fill={palette[index % palette.length]} />)}
-          </Pie>
-          <Tooltip formatter={(value) => countValue(Number(value))} />
-          <Legend verticalAlign="bottom" height={32} />
-        </PieChart>
-      </ResponsiveContainer>
+    <ChartCard title={title} subtitle={subtitle} empty={!data.length} emptyMessage={emptyMessage} chartHeight={320}>
+      <div className="flex h-full min-w-0 flex-col">
+        <div className="min-h-0 min-w-0 flex-1">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie data={data} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius="72%" innerRadius="40%" paddingAngle={2}>
+                {data.map((row, index) => <Cell key={`${row.name}-${index}`} fill={palette[index % palette.length]} />)}
+              </Pie>
+              <Tooltip {...reportTooltipProps} formatter={(value) => countValue(Number(value))} />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+        <div aria-label={`${title} legend`} className="mt-1 flex max-h-[76px] shrink-0 flex-wrap justify-center gap-x-3 gap-y-1 overflow-y-auto px-1 text-[10px] leading-4 text-slate-600">
+          {data.map((row, index) => (
+            <span key={`${row.name}-${index}`} className="inline-flex max-w-full items-start gap-1" title={row.name}>
+              <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: palette[index % palette.length] }} />
+              <span className="max-w-40 break-words">{row.name}</span>
+            </span>
+          ))}
+        </div>
+      </div>
     </ChartCard>
   )
 }
@@ -639,18 +740,6 @@ export default function ReportsPage() {
 
   return (
     <div className="reports-analytics mx-auto max-w-[1500px] space-y-5 pb-8">
-      <style>{`
-        #root .reports-analytics,
-        #root .reports-analytics * {
-          font-family: "Times New Roman", Times, serif !important;
-        }
-        #root .reports-analytics {
-          font-size: 14px !important;
-        }
-        #root .reports-analytics :where(p, span, label, td, th, button, a, input, textarea, select, option, li, dt, dd, small) {
-          font-size: inherit !important;
-        }
-      `}</style>
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight text-slate-900">Sales Reports &amp; Analytics</h1>
         <select value={period} onChange={(event) => updatePeriod(event.target.value as AnalyticsPeriod)} className="h-10 min-w-48 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
@@ -714,7 +803,7 @@ export default function ReportsPage() {
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={24} />
                       <YAxis tickFormatter={compactMoney} tick={{ fontSize: 11 }} width={68} />
-                      <Tooltip formatter={(value) => money.format(Number(value || 0))} />
+                      <Tooltip {...reportTooltipProps} formatter={(value) => money.format(Number(value || 0))} />
                       <Line type="monotone" dataKey="revenue" name="Revenue" stroke="#2563eb" strokeWidth={2.5} dot={{ r: 4, fill: '#2563eb', strokeWidth: 2 }} activeDot={{ r: 6 }} />
                     </LineChart>
                   </ResponsiveContainer>
@@ -725,8 +814,8 @@ export default function ReportsPage() {
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                       <YAxis tickFormatter={compactMoney} tick={{ fontSize: 11 }} width={68} />
-                      <Tooltip formatter={(value) => money.format(Number(value || 0))} />
-                      <Legend />
+                      <Tooltip {...reportTooltipProps} formatter={(value) => money.format(Number(value || 0))} />
+                      <Legend content={<WrappedLegend />} />
                       <Bar dataKey="revenue" name="Revenue" fill="#2563eb" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="margin" name="Margin" fill="#0d9488" radius={[4, 4, 0, 0]} />
                     </BarChart>
@@ -740,7 +829,7 @@ export default function ReportsPage() {
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={24} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={32} />
-                      <Tooltip />
+                      <Tooltip {...reportTooltipProps} />
                       <Line type="monotone" dataKey="count" name="New customers" stroke="#06b6d4" strokeWidth={2.5} dot={{ r: 4, fill: '#06b6d4', strokeWidth: 2 }} activeDot={{ r: 6 }} />
                     </LineChart>
                   </ResponsiveContainer>
@@ -748,15 +837,15 @@ export default function ReportsPage() {
               </section>
 
               <section aria-label="Lead and funnel reports" className="contents">
-                <ChartCard title="Lead Conversion Funnel" subtitle="Authorized lead pipeline created through the selected period end" empty={EmptyChart(chartData?.funnel, 'count')} emptyMessage="No authorized leads are on record through this period end.">
+                <ChartCard title="Lead Conversion Funnel" subtitle="Authorized lead pipeline created through the selected period end" empty={EmptyChart(chartData?.funnel, 'count')} emptyMessage="No authorized leads are on record through this period end." chartHeight={getHorizontalChartHeight(chartData?.funnel)}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <FunnelChart margin={{ top: 12, right: 84, bottom: 12, left: 84 }}>
-                      <Tooltip />
+                    <FunnelChart margin={{ top: 12, right: 100, bottom: 12, left: 24 }}>
+                      <Tooltip {...reportTooltipProps} />
                       <Funnel data={chartData?.funnel} dataKey="count" nameKey="stage" isAnimationActive>
                         {(chartData?.funnel || []).map((row, index) => (
                           <Cell key={row.stage || index} fill={palette[index % palette.length]} />
                         ))}
-                        <LabelList dataKey="stage" position="right" fill="#475569" stroke="none" fontSize={11} />
+                        <LabelList dataKey="stage" position="right" content={(props) => <FunnelStageLabel {...props} />} />
                       </Funnel>
                     </FunnelChart>
                   </ResponsiveContainer>
@@ -766,25 +855,25 @@ export default function ReportsPage() {
               </section>
 
               <section aria-label="Customer reports" className="contents">
-                <ChartCard title="Top 10 Customers by Revenue" subtitle="Revenue from order forms" empty={EmptyChart(chartData?.customerRevenue, 'revenue')} emptyMessage="Customer revenue is unavailable because no financial order forms match this period. Customer and quotation reports remain available.">
+                <ChartCard title="Top 10 Customers by Revenue" subtitle="Revenue from order forms" empty={EmptyChart(chartData?.customerRevenue, 'revenue')} emptyMessage="Customer revenue is unavailable because no financial order forms match this period. Customer and quotation reports remain available." chartHeight={getHorizontalChartHeight(chartData?.customerRevenue)}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartData?.customerRevenue} layout="vertical" margin={{ top: 2, right: 18, bottom: 2, left: 10 }}>
+                    <BarChart data={chartData?.customerRevenue} layout="vertical" margin={{ top: 4, right: 20, bottom: 4, left: 4 }} barCategoryGap={8}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                       <XAxis type="number" tickFormatter={compactMoney} tick={{ fontSize: 10 }} />
-                      <YAxis type="category" dataKey="customer" width={120} tick={{ fontSize: 10 }} />
-                      <Tooltip formatter={(value) => money.format(Number(value || 0))} />
+                      <YAxis type="category" dataKey="customer" width={150} tick={(props) => <CategoryAxisTick {...props} />} tickLine={false} interval={0} />
+                      <Tooltip {...reportTooltipProps} formatter={(value) => money.format(Number(value || 0))} />
                       <Bar dataKey="revenue" name="Revenue" fill="#0d9488" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </ChartCard>
                 <PiePanel title="Customer Distribution" subtitle="Customer account type as of period end" rows={chartData?.customerDistribution} nameKey="accountType" valueKey="count" emptyMessage="No authorized customer records are available as of the selected period." />
-                <ChartCard title="Customers with Most Quotations" subtitle="Quotation records grouped by customer" empty={EmptyChart(chartData?.quotationsByCustomer, 'quotations')} emptyMessage="No quotation records were created in the selected period.">
+                <ChartCard title="Customers with Most Quotations" subtitle="Quotation records grouped by customer" empty={EmptyChart(chartData?.quotationsByCustomer, 'quotations')} emptyMessage="No quotation records were created in the selected period." chartHeight={getHorizontalChartHeight(chartData?.quotationsByCustomer)}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartData?.quotationsByCustomer} layout="vertical" margin={{ top: 4, right: 14, bottom: 4, left: 12 }}>
+                    <BarChart data={chartData?.quotationsByCustomer} layout="vertical" margin={{ top: 4, right: 20, bottom: 4, left: 4 }} barCategoryGap={8}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                       <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
-                      <YAxis type="category" dataKey="customer" width={112} tick={{ fontSize: 10 }} />
-                      <Tooltip />
+                      <YAxis type="category" dataKey="customer" width={150} tick={(props) => <CategoryAxisTick {...props} />} tickLine={false} interval={0} />
+                      <Tooltip {...reportTooltipProps} />
                       <Bar dataKey="quotations" name="Quotations" fill="#0891b2" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -796,9 +885,9 @@ export default function ReportsPage() {
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartData?.employeeRevenue} margin={{ top: 8, right: 12, bottom: 22, left: 4 }}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                      <XAxis dataKey="employee" angle={-18} textAnchor="end" interval={0} height={48} tick={{ fontSize: 10 }} />
+                      <XAxis dataKey="employee" angle={-35} textAnchor="end" interval={0} height={68} tick={(props) => <EmployeeAxisTick {...props} maxCharacters={9} />} />
                       <YAxis tickFormatter={compactMoney} tick={{ fontSize: 10 }} width={66} />
-                      <Tooltip formatter={(value) => money.format(Number(value || 0))} />
+                      <Tooltip {...reportTooltipProps} formatter={(value) => money.format(Number(value || 0))} />
                       <Bar dataKey="revenue" name="Revenue" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -807,22 +896,22 @@ export default function ReportsPage() {
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartData?.employeePerformance} margin={{ top: 8, right: 12, bottom: 22, left: 4 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="employee" angle={-18} textAnchor="end" interval={0} height={48} tick={{ fontSize: 10 }} />
+                      <XAxis dataKey="employee" angle={-35} textAnchor="end" interval={0} height={68} tick={(props) => <EmployeeAxisTick {...props} maxCharacters={9} />} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 10 }} width={32} />
-                      <Tooltip />
-                      <Legend />
+                      <Tooltip {...reportTooltipProps} />
+                      <Legend content={<WrappedLegend />} />
                       <Bar dataKey="leadsAssigned" name="Assigned leads" fill="#2563eb" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="leadsConverted" name="Converted leads" fill="#10b981" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </ChartCard>
-                <ChartCard title="Activities Completed by Employee" subtitle="Completed activities assigned to each employee" empty={EmptyChart(chartData?.completedActivitiesByEmployee, 'count')} emptyMessage="No activities were completed in this period.">
+                <ChartCard title="Activities Completed by Employee" subtitle="Completed activities assigned to each employee" empty={EmptyChart(chartData?.completedActivitiesByEmployee, 'count')} emptyMessage="No activities were completed in this period." chartHeight={getHorizontalChartHeight(chartData?.completedActivitiesByEmployee)}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartData?.completedActivitiesByEmployee} layout="vertical" margin={{ top: 4, right: 14, bottom: 4, left: 10 }}>
+                    <BarChart data={chartData?.completedActivitiesByEmployee} layout="vertical" margin={{ top: 4, right: 20, bottom: 4, left: 4 }} barCategoryGap={8}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                       <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
-                      <YAxis type="category" dataKey="employee" width={112} tick={{ fontSize: 10 }} />
-                      <Tooltip />
+                      <YAxis type="category" dataKey="employee" width={150} tick={(props) => <CategoryAxisTick {...props} maxCharacters={22} />} tickLine={false} interval={0} />
+                      <Tooltip {...reportTooltipProps} />
                       <Bar dataKey="count" name="Completed activities" fill="#0d9488" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -830,26 +919,28 @@ export default function ReportsPage() {
               </section>
 
               <section aria-label="Product reports" className="contents">
-                <ChartCard title="Product-wise Revenue" subtitle="Top products with financial order form records" empty={EmptyChart(chartData?.productRevenue, 'revenue')} emptyMessage="Product revenue is unavailable because no financial order forms match this period.">
+                <ChartCard title="Product-wise Revenue" subtitle="Top products with financial order form records" empty={EmptyChart(chartData?.productRevenue, 'revenue')} emptyMessage="Product revenue is unavailable because no financial order forms match this period." chartHeight={getHorizontalChartHeight(chartData?.productRevenue)}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartData?.productRevenue} layout="vertical" margin={{ top: 2, right: 12, bottom: 2, left: 10 }}>
+                    <BarChart data={chartData?.productRevenue} layout="vertical" margin={{ top: 4, right: 20, bottom: 4, left: 4 }} barCategoryGap={8}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                       <XAxis type="number" tickFormatter={compactMoney} tick={{ fontSize: 10 }} />
-                      <YAxis type="category" dataKey="product" width={105} tick={{ fontSize: 10 }} />
-                      <Tooltip formatter={(value) => money.format(Number(value || 0))} />
+                      <YAxis type="category" dataKey="product" width={150} tick={(props) => <CategoryAxisTick {...props} maxCharacters={22} />} tickLine={false} interval={0} />
+                      <Tooltip {...reportTooltipProps} formatter={(value) => money.format(Number(value || 0))} />
                       <Bar dataKey="revenue" name="Revenue" fill="#f59e0b" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </ChartCard>
                 <PiePanel title="Product Performance Distribution" subtitle="Units sold in financial order forms" rows={chartData?.productQuantities} nameKey="product" valueKey="quantity" emptyMessage="Units sold are unavailable because no financial order forms match this period." />
-                <ChartCard title="Products in Quotations" subtitle="Requested quantities from quotation product records" empty={EmptyChart(chartData?.productQuotationCounts, 'quantity')} emptyMessage="No quotation product details are available for this period.">
+                <ChartCard title="Products in Quotations" subtitle="Requested quantities from quotation product records" empty={EmptyChart(chartData?.productQuotationCounts, 'quantity')} emptyMessage="No quotation product details are available for this period." chartHeight={getHorizontalChartHeight(chartData?.productQuotationCounts)}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartData?.productQuotationCounts} layout="vertical" margin={{ top: 2, right: 12, bottom: 2, left: 10 }}>
+                    <BarChart data={chartData?.productQuotationCounts} layout="vertical" margin={{ top: 4, right: 36, bottom: 4, left: 4 }} barCategoryGap={8}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                      <XAxis type="number" tick={{ fontSize: 10 }} />
-                      <YAxis type="category" dataKey="product" width={105} tick={{ fontSize: 10 }} />
-                      <Tooltip />
-                      <Bar dataKey="quantity" name="Quoted quantity" fill="#f97316" radius={[0, 4, 4, 0]} />
+                      <XAxis type="number" allowDecimals={false} domain={[0, 'dataMax + 1']} tick={{ fontSize: 10 }} />
+                      <YAxis type="category" dataKey="product" width={150} tick={(props) => <CategoryAxisTick {...props} maxCharacters={22} />} tickLine={false} interval={0} />
+                      <Tooltip {...reportTooltipProps} formatter={(value) => countValue(Number(value || 0))} />
+                      <Bar dataKey="quantity" name="Quoted quantity" fill="#f97316" radius={[0, 4, 4, 0]}>
+                        <LabelList dataKey="quantity" position="right" fill="#9a3412" fontSize={10} formatter={(value) => countValue(Number(value || 0))} />
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </ChartCard>
@@ -862,7 +953,7 @@ export default function ReportsPage() {
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="label" tick={{ fontSize: 10 }} minTickGap={24} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 10 }} width={30} />
-                      <Tooltip />
+                      <Tooltip {...reportTooltipProps} />
                       <Line type="monotone" dataKey="count" name="Activities" stroke="#ec4899" strokeWidth={2.5} dot={{ r: 4, fill: '#ec4899', strokeWidth: 2 }} activeDot={{ r: 6 }} />
                     </LineChart>
                   </ResponsiveContainer>
@@ -875,7 +966,7 @@ export default function ReportsPage() {
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={32} />
-                      <Tooltip />
+                      <Tooltip {...reportTooltipProps} />
                       <Bar dataKey="count" name="Activities" fill="#f97316" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -978,7 +1069,7 @@ export default function ReportsPage() {
                         <CartesianGrid strokeDasharray="3 3" vertical={false} />
                         <XAxis dataKey={assistantChart.category} tick={{ fontSize: 10 }} />
                         <YAxis tickFormatter={assistantChart.currency ? compactMoney : undefined} tick={{ fontSize: 10 }} width={52} />
-                        <Tooltip formatter={(value) => assistantChart.currency ? money.format(Number(value || 0)) : countValue(Number(value || 0))} />
+                        <Tooltip {...reportTooltipProps} formatter={(value) => assistantChart.currency ? money.format(Number(value || 0)) : countValue(Number(value || 0))} />
                         <Bar dataKey={assistantChart.metric} fill="#2563eb" radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>

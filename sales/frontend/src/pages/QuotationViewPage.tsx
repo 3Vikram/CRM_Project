@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Download, Edit2, Loader, Mail, Printer } from 'lucide-react'
+import { ArrowLeft, Edit2, Loader, Mail } from 'lucide-react'
 import html2pdf from 'html2pdf.js'
 import { fetchLeadById, type LeadRecord } from '@/lib/leadApi'
 import { fetchCompanyProfiles, type CompanyProfileRecord } from '@/lib/companyProfileApi'
-import { fetchCustomers, type CustomerApiRecord } from '@/lib/customerApi'
+import { fetchCustomerById, fetchCustomers, type CustomerApiRecord } from '@/lib/customerApi'
 import { fetchEmployees, type EmployeeRecord } from '@/lib/employeeApi'
-import { getStoredAuth } from '@/lib/auth'
 import { Toast } from '@/components/toast'
+import { QuotationEmailPreview } from '@/components/QuotationEmailPreview'
 import { groupQuotationProducts } from '@/lib/quotationProductGroups'
 
 const safeNumber = (value: unknown): number => {
@@ -199,11 +199,11 @@ function QuotationFullPage({
           width: 100%;
           min-height: 100%;
           box-sizing: border-box;
-          padding: 25px;
+          padding: 16px;
           background: #ffffff;
           color: #000000;
           font-family: Arial, Helvetica, sans-serif;
-          font-size: 13px;
+          font-size: 15px;
           line-height: 1.45;
         }
         .quotation-full-page * {
@@ -216,7 +216,7 @@ function QuotationFullPage({
           gap: 24px;
         }
         .quotation-full-page .full-page-meta {
-          font-size: 11px;
+          font-size: 13px;
           font-weight: bold;
           line-height: 1.5;
         }
@@ -231,7 +231,7 @@ function QuotationFullPage({
         .quotation-full-page .full-page-title {
           margin: 18px 0;
           color: #000000;
-          font-size: 20px;
+          font-size: 22px;
           font-weight: bold;
           line-height: 1.3;
           text-align: center;
@@ -317,7 +317,7 @@ function QuotationFullPage({
         .quotation-full-page .full-page-footer {
           margin-top: 22px;
           text-align: left;
-          font-size: 11px;
+          font-size: 13px;
         }
         .quotation-full-page .full-page-partner-logo {
           display: block;
@@ -333,13 +333,13 @@ function QuotationFullPage({
         }
         @media (max-width: 720px) {
           .quotation-full-page {
-            padding: 18px;
+            padding: 16px;
           }
           .quotation-full-page .full-page-table-wrap {
-            overflow-x: auto;
+            overflow-x: visible;
           }
           .quotation-full-page table {
-            min-width: 820px;
+            min-width: 0;
           }
         }
       `}</style>
@@ -475,7 +475,8 @@ export default function QuotationViewPage() {
   const [returnType, setReturnType] = useState<'rent' | 'sold'>('rent')
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const [isSendingEmail, setIsSendingEmail] = useState(false)
+  const [isGeneratingEmailPdf, setIsGeneratingEmailPdf] = useState(false)
+  const [emailPdfBlob, setEmailPdfBlob] = useState<Blob | null>(null)
   const [isGeneratingBrowserPdf, setIsGeneratingBrowserPdf] = useState(isPdfTab)
   const printRef = useRef<HTMLDivElement | null>(null)
   const hasStartedPdfTab = useRef(false)
@@ -521,8 +522,14 @@ export default function QuotationViewPage() {
           }
         }
 
-        // Fetch customer data by company name
-        if (quotationData.companyName) {
+        if (quotationData.customerId) {
+          try {
+            const customerResponse = await fetchCustomerById(quotationData.customerId)
+            setCustomer(customerResponse.data || customerResponse)
+          } catch (customerErr) {
+            console.warn('Failed to fetch quotation customer details:', customerErr)
+          }
+        } else if (quotationData.companyName) {
           try {
             const customerResponse = await fetchCustomers({ search: quotationData.companyName, limit: 1 })
             if (customerResponse.data && customerResponse.data.length > 0) {
@@ -622,15 +629,10 @@ export default function QuotationViewPage() {
   const groupsToRender: Array<typeof products> = productGroups.length > 0 ? productGroups : [[]]
   const firstProductGroup = productGroups[0] || []
   const referenceNo = quotation.quotationId || '—'
-  const subject = quotation.quotationDetails?.subject || '—'
   const location = quotation.quotationDetails?.delivery || companyProfile?.city || ''
 
   const handleBack = () => {
     navigate(`/sales/quotations/${returnType}`)
-  }
-
-  const handlePrint = () => {
-    window.print()
   }
 
   const handleDownloadPdf = async () => {
@@ -670,22 +672,7 @@ export default function QuotationViewPage() {
       return
     }
 
-    const senderEmail = getStoredAuth()?.user?.email?.trim()
-    if (!senderEmail) {
-      setToast('Your signed-in account does not have an email address. Please update your CRM profile and try again.')
-      return
-    }
-
-    const matchingContact = customer?.contacts?.find(
-      (contact) => contact.name?.trim().toLowerCase() === quotation.contactPerson?.trim().toLowerCase()
-    )
-    const recipientEmail = quotation.email?.trim() || matchingContact?.email?.trim() || customer?.email?.trim()
-    if (!recipientEmail) {
-      setToast('The customer recipient email is missing. Add an email to the quotation customer before composing the message.')
-      return
-    }
-
-    setIsSendingEmail(true)
+    setIsGeneratingEmailPdf(true)
     try {
       const pdfBlob = await new Promise<Blob>((resolve, reject) => {
         html2pdf()
@@ -720,32 +707,13 @@ export default function QuotationViewPage() {
           })
       })
 
-      const fileName = `quotation-${referenceNo || 'document'}.pdf`
-      const pdfUrl = URL.createObjectURL(pdfBlob)
-      const downloadLink = document.createElement('a')
-      downloadLink.href = pdfUrl
-      downloadLink.download = fileName
-      document.body.appendChild(downloadLink)
-      downloadLink.click()
-      downloadLink.remove()
-      window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 60_000)
-
-      const subjectLine = `Quotation ${referenceNo}${subject !== '—' ? ` - ${subject}` : ''}`
-      const body = [
-        `Dear ${quotation.contactPerson || 'Sir/Madam'},`,
-        '',
-        `Please find attached quotation ${referenceNo} for ${quotation.companyName || 'your company'}.`,
-        '',
-        'Best regards,',
-      ].join('\n')
-      window.location.href = `mailto:${encodeURIComponent(recipientEmail)}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(body)}`
-      setToast(`Email draft opened for ${recipientEmail}. Attach the downloaded PDF and select ${senderEmail} as the sending account.`)
+      setEmailPdfBlob(pdfBlob)
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to generate the quotation PDF.'
       setToast(errorMessage)
       console.error('Quotation PDF composition error:', err)
     } finally {
-      setIsSendingEmail(false)
+      setIsGeneratingEmailPdf(false)
     }
   }
 
@@ -856,7 +824,7 @@ export default function QuotationViewPage() {
   })
 
   return (
-    <div className="quotation-preview-page min-h-full bg-white text-black">
+    <div className="quotation-preview-page min-h-screen bg-white text-black">
       {isGeneratingBrowserPdf && (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-white text-sm text-slate-700" role="status">
           Preparing quotation PDF...
@@ -1351,7 +1319,7 @@ export default function QuotationViewPage() {
         }
       `}</style>
 
-      <div className={`w-full ${isPdfTab ? 'px-4 py-4 sm:px-6 lg:px-8' : 'p-0'}`}>
+      <div className={`min-h-screen w-full bg-white ${isPdfTab ? 'px-4 py-4 sm:px-6 lg:px-8' : ''}`}>
         {toast && (
           <Toast
             message={toast}
@@ -1359,8 +1327,60 @@ export default function QuotationViewPage() {
             type={toast.includes('successfully') ? 'success' : 'error'}
           />
         )}
+        {emailPdfBlob && id && (
+          <QuotationEmailPreview
+            quotationId={id}
+            referenceNo={referenceNo}
+            contactPerson={quotation.contactPerson}
+            quotationEmail={quotation.email}
+            customer={customer}
+            pdfBlob={emailPdfBlob}
+            onClose={() => setEmailPdfBlob(null)}
+          />
+        )}
 
         {!isPdfTab && (
+          <div className="quotation-actions sticky top-0 z-30 flex flex-wrap items-center justify-end gap-2 border-b border-slate-200 bg-white/95 px-4 py-2 shadow-sm backdrop-blur print:hidden sm:gap-3 sm:px-6">
+            <button
+              type="button"
+              onClick={handleBack}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={handleEdit}
+              disabled={isGeneratingEmailPdf}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Edit2 className="h-4 w-4" />
+              EDIT
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleViewAndSendPdf()}
+              disabled={isGeneratingEmailPdf}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              {isGeneratingEmailPdf ? (
+                <>
+                  <Loader className="h-4 w-4 animate-spin" />
+                  Preparing PDF...
+                </>
+              ) : (
+                <>
+                  <Mail className="h-4 w-4" />
+                  View & Send PDF
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
+        {!isPdfTab && (
+        <div className="w-full">
           <QuotationFullPage
             quotation={quotation}
             companyProfile={companyProfile}
@@ -1376,6 +1396,7 @@ export default function QuotationViewPage() {
             companyLogoUrl={companyLogoUrl}
             partnerLogoUrl={partnerLogoUrl}
           />
+        </div>
         )}
 
         <div className={`quotation-pdf-source${isPdfTab ? ' quotation-pdf-source-active' : ''}`}>
@@ -1502,52 +1523,6 @@ export default function QuotationViewPage() {
         </div>
         </div>
 
-        <div className="quotation-actions mt-4 flex flex-wrap items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back
-          </button>
-          <button
-            type="button"
-            onClick={handleEdit}
-            disabled={isSendingEmail}
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            <Edit2 className="h-4 w-4" />
-            EDIT
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleViewAndSendPdf()}
-            disabled={isSendingEmail}
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            {isSendingEmail ? (
-              <>
-                <Loader className="h-4 w-4 animate-spin" />
-                Sending...
-              </>
-            ) : (
-              <>
-                <Mail className="h-4 w-4" />
-                View & Send PDF
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={handlePrint}
-            disabled={isSendingEmail}
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            <Printer className="h-4 w-4" />
-            Print
-          </button>
-        </div>
       </div>
     </div>
   )

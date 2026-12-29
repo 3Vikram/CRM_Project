@@ -536,7 +536,8 @@ export default function LeadsPage({
 
       {followUpTarget ? createPortal(
         <div
-          className="fixed inset-0 z-[10002] flex items-center justify-center bg-black/40 p-4"
+          className={`fixed inset-0 z-[10002] flex items-center justify-center bg-black/40 p-4 ${isSchedulingFollowUp ? '' : 'cursor-pointer'}`}
+          aria-disabled={isSchedulingFollowUp || undefined}
           onClick={(event) => {
             if (event.target === event.currentTarget && !isSchedulingFollowUp) {
               setFollowUpTarget(null)
@@ -546,7 +547,7 @@ export default function LeadsPage({
         >
           <form
             onSubmit={handleScheduleFollowUp}
-            className="w-full max-w-md rounded-xl border border-[#EFECE5] bg-white p-6 shadow-2xl sm:p-7"
+            className="w-full max-w-md rounded-xl border border-[#EFECE5] bg-white p-6 shadow-2xl sm:p-7 cursor-default"
             onClick={(event) => event.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -598,8 +599,8 @@ export default function LeadsPage({
       ) : null}
 
       {deleteTarget ? createPortal(
-        <div className="fixed inset-0 z-[10001] flex items-center justify-center bg-black/30 p-4" onClick={() => !isDeleting && setDeleteTarget(null)}>
-          <div className="w-full max-w-[420px] rounded-xl border border-[#EFECE5] bg-white p-6 shadow-2xl" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="delete-lead-title">
+        <div className={`fixed inset-0 z-[10001] flex items-center justify-center bg-black/30 p-4 ${isDeleting ? '' : 'cursor-pointer'}`} aria-disabled={isDeleting || undefined} onClick={() => !isDeleting && setDeleteTarget(null)}>
+          <div className="w-full max-w-[420px] rounded-xl border border-[#EFECE5] bg-white p-6 shadow-2xl cursor-default" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="delete-lead-title">
             <h2 id="delete-lead-title" className="text-lg font-semibold text-gray-900">Are you sure to delete this lead?</h2>
             <div className="mt-6 flex justify-end gap-3">
               <button type="button" onClick={() => setDeleteTarget(null)} disabled={isDeleting} className="rounded-lg border border-[#EFECE5] bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-[#F2EFE8] disabled:opacity-60">Cancel</button>

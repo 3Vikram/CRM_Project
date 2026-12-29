@@ -24,8 +24,8 @@ export default function MailCampaignReportPage() {
   return (
     <div className="space-y-6">
       <button type="button" onClick={() => navigate('/sales/mail-campaign')} className="inline-flex items-center gap-2 text-sm font-semibold text-[#111827]"><ArrowLeft className="h-4 w-4" /> Back to Mail Campaigns</button>
+      <h1 className="crm-page-heading">Mail Campaign Report</h1>
       <div className="rounded-xl border border-[#EFECE5] bg-white p-6 shadow-sm">
-        <h1 className="crm-page-heading">Mail Campaign Report</h1>
         {error ? <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div> : null}
         {summary ? (
           <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">

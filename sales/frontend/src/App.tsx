@@ -78,7 +78,7 @@ function AccessDeniedPage() {
   return <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center"><div className="rounded-lg border border-[#E7E3DA] bg-white px-8 py-10 text-center shadow-sm"><PageTitle>Access denied</PageTitle><p className="mt-2 text-sm text-[#6B6657]">You do not have permission to view this module.</p></div></div>
 }
 
-function SalesLayout({ children }: { children: React.ReactNode }) {
+function SalesLayout({ children, fullScreen = false }: { children: React.ReactNode; fullScreen?: boolean }) {
   const location = useLocation()
   const session = getStoredAuth()
   const loggedIn = typeof window !== 'undefined' && Boolean(session?.token)
@@ -89,6 +89,14 @@ function SalesLayout({ children }: { children: React.ReactNode }) {
 
   const requiredPermission = getRoutePermission(location.pathname)
   const canView = !requiredPermission || hasPermission(requiredPermission)
+
+  if (fullScreen) {
+    return (
+      <div className="sales-module-typography min-h-screen bg-white">
+        {canView ? children : <AccessDeniedPage />}
+      </div>
+    )
+  }
 
   return (
     <div className="sales-module-typography h-screen overflow-hidden bg-[#F8F7F3]">
@@ -440,11 +448,7 @@ export default function App() {
         />
         <Route
           path="/sales/quotations/view/:id"
-          element={
-            <SalesLayout>
-              <QuotationViewPage />
-            </SalesLayout>
-          }
+          element={<SalesLayout fullScreen><QuotationViewPage /></SalesLayout>}
         />
         <Route
           path="/sales/quotations/edit/:id"

@@ -52,9 +52,9 @@ export function LeadDetailsDrawer({ lead, isOpen, onClose }: LeadDetailsDrawerPr
   if (!isOpen && !visible) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/30 p-4 cursor-pointer" onClick={onClose}>
       <aside
-        className={`max-h-[85vh] w-full max-w-[500px] overflow-y-auto rounded-xl bg-white shadow-2xl transition-all duration-200 ${isOpen ? 'scale-100 opacity-100' : 'scale-95 opacity-0'}`}
+        className={`max-h-[85vh] w-full max-w-[500px] overflow-y-auto rounded-xl bg-white shadow-2xl transition-all duration-200 cursor-default ${isOpen ? 'scale-100 opacity-100' : 'scale-95 opacity-0'}`}
         onClick={(event) => event.stopPropagation()}
         aria-label="Lead details"
       >
