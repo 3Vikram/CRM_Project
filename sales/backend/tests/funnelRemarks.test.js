@@ -27,6 +27,7 @@ test('funnel creation requires and persists a non-empty remark', async () => {
   try {
     const invalidResponse = makeResponse();
     await createLead({
+      user: { id: 'employee-funnel', name: 'Funnel Creator' },
       body: { companyName: 'Northstar Ltd', quotationDetails: { stage: 'Qualified' }, remarks: '  ' },
     }, invalidResponse);
     assert.equal(invalidResponse.statusCode, 400);
@@ -34,6 +35,7 @@ test('funnel creation requires and persists a non-empty remark', async () => {
 
     const validResponse = makeResponse();
     await createLead({
+      user: { id: 'employee-funnel', name: 'Funnel Creator' },
       body: { companyName: 'Northstar Ltd', quotationDetails: { stage: 'Qualified' }, remarks: 'Initial customer discussion' },
     }, validResponse);
     assert.equal(validResponse.statusCode, 201);

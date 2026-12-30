@@ -3,6 +3,7 @@ const Lead = require('../models/Lead');
 const { DEFAULT_PAGE_SIZE, parsePagination, normalizeSort, regexFromSearch, escapeRegex } = require('../utils/queryUtils');
 const { sendQuotationEmail } = require('../services/emailService');
 const { createQuotationId } = require('../services/quotationIdService');
+const { creatorFields, resolveCreatorNames } = require('../utils/accessScope');
 
 const PRIORITY_BY_SCORE = (score) => {
   if (score > 80) return 'High';
@@ -147,6 +148,7 @@ exports.getLeads = async (req, res) => {
       leadStatus: 1,
       assignedTo: 1,
       createdBy: 1,
+      createdById: 1,
       createdDate: 1,
       followUpDate: 1,
       followUpTime: 1,
@@ -166,10 +168,17 @@ exports.getLeads = async (req, res) => {
       Lead.find(query, projection).sort(sortOptions).skip(skip).limit(limitNum).lean(),
       Lead.countDocuments(query),
     ]);
+    const leadsWithCreatorFallback = leads.map((lead) => {
+      const creatorName = String(lead.createdBy || '').trim();
+      return creatorName && creatorName.toLowerCase() !== 'system'
+        ? lead
+        : { ...lead, createdBy: '' };
+    });
+    const data = await resolveCreatorNames(leadsWithCreatorFallback);
 
     res.status(200).json({
       success: true,
-      data: leads,
+      data,
       pagination: {
         total,
         page: pageNum,
@@ -198,7 +207,7 @@ exports.createLead = async (req, res) => {
     if (isFunnelRecord(payload) && !String(payload.remarks || '').trim()) {
       return res.status(400).json({ success: false, message: 'Remarks is required.' });
     }
-    const leadPayload = setLeadMetadata({ ...payload, createdBy: payload.createdBy || 'System' });
+    const leadPayload = setLeadMetadata({ ...payload, ...creatorFields(req) });
     let lead;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
@@ -226,6 +235,8 @@ exports.createLead = async (req, res) => {
 exports.updateLead = async (req, res) => {
   try {
     const payload = normalizeLeadPayload(req.body);
+    delete payload.createdBy;
+    delete payload.createdById;
     const existing = await Lead.findById(req.params.id);
     if (!existing) return res.status(404).json({ success: false, message: 'Lead not found' });
     if (

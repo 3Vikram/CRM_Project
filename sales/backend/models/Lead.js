@@ -69,7 +69,7 @@ const LeadSchema = new mongoose.Schema(
     calendarStatus: { type: String, enum: ['Pending', 'Completed'], default: 'Pending' },
     assignedTo: { type: String, trim: true, default: 'Unassigned' },
     assignedToId: { type: String, trim: true, default: '' },
-    createdBy: { type: String, trim: true, default: 'System' },
+    createdBy: { type: String, trim: true, default: '' },
     createdById: { type: String, trim: true, default: '', index: true },
     createdDate: { type: Date, default: Date.now },
     followUpDate: { type: String, trim: true, default: '' },

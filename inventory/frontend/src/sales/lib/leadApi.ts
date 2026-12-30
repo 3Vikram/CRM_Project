@@ -30,6 +30,7 @@ export interface LeadRecord {
   leadStatus?: string;
   assignedTo?: string;
   createdBy?: string;
+  createdById?: string;
   createdDate?: string;
   followUpDate?: string;
   followUpTime?: string;

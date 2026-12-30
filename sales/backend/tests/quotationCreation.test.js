@@ -45,10 +45,13 @@ test('quotation creation uses independent Rent and Sold ID sequences', async () 
     const createQuotation = async (quotationType) => {
       const response = createResponse();
       await leadController.createLead({
+        user: { id: `employee-${quotationType}`, name: `Creator ${quotationType}` },
         body: {
           companyName: 'Test Company',
           quotationType,
           leadStatus: 'Proposal Sent',
+          createdBy: 'Forged creator',
+          createdById: 'forged-id',
           quotationDetails: { expectedClosure: '2030-01-01' },
         },
       }, response);
@@ -60,6 +63,14 @@ test('quotation creation uses independent Rent and Sold ID sequences', async () 
     assert.equal(await createQuotation('sold'), `SIS/Q/${financialYear}/S002`);
     assert.equal(await createQuotation('rent'), `SIS/Q/${financialYear}/R001`);
     assert.equal(createdLeads.length, 3);
+    assert.deepEqual(
+      createdLeads.map(({ createdBy, createdById }) => ({ createdBy, createdById })),
+      [
+        { createdBy: 'Creator sold', createdById: 'employee-sold' },
+        { createdBy: 'Creator sold', createdById: 'employee-sold' },
+        { createdBy: 'Creator rent', createdById: 'employee-rent' },
+      ]
+    );
   } finally {
     Counter.findOneAndUpdate = originalCounterUpdate;
     CompanyProfile.findOne = originalCompanyProfileFindOne;

@@ -88,3 +88,55 @@ test('Lead creation persists the authenticated creator and ignores spoofed reque
     Lead.create = originalCreate;
   }
 });
+
+test('Lead updates preserve the original creator despite submitted creator fields', async () => {
+  const originalFindById = Lead.findById;
+  const originalFindByIdAndUpdate = Lead.findByIdAndUpdate;
+  const existingLead = {
+    _id: 'lead-1',
+    companyName: 'Original Company',
+    leadStatus: 'Proposal Sent',
+    quotationId: 'SIS/Q/2026-27/R001',
+    createdBy: 'Bhavya',
+    createdById: 'employee-original',
+    timeline: [],
+    toObject() {
+      return { ...this };
+    },
+  };
+  let savedLead;
+  Lead.findById = async () => existingLead;
+  Lead.findByIdAndUpdate = async (_id, lead) => {
+    savedLead = lead;
+    return lead;
+  };
+  const response = {
+    statusCode: 200,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+
+  try {
+    await leadController.updateLead({
+      params: { id: 'lead-1' },
+      body: {
+        companyName: 'Updated Company',
+        createdBy: 'Forged creator',
+        createdById: 'forged-id',
+      },
+    }, response);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(savedLead.createdBy, 'Bhavya');
+    assert.equal(savedLead.createdById, 'employee-original');
+  } finally {
+    Lead.findById = originalFindById;
+    Lead.findByIdAndUpdate = originalFindByIdAndUpdate;
+  }
+});

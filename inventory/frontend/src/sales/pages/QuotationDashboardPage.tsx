@@ -57,6 +57,11 @@ const calculateGrandTotal = (products?: any[]) => {
 const getUniqueValues = (items: Array<string | undefined>) =>
   Array.from(new Set(items.filter(Boolean) as string[])).sort()
 
+const getCreatorDisplayName = (quote: Pick<LeadRecord, 'createdBy'>) => {
+  const creatorName = quote.createdBy?.trim()
+  return creatorName && creatorName.toLowerCase() !== 'system' ? creatorName : '—'
+}
+
 const fetchAllQuotations = async (quotationType: 'rent' | 'sold' | 'all') => {
   const firstPage = await fetchLeads({ status: 'Proposal Sent', ...(quotationType === 'all' ? {} : { quotationType }), page: 1, limit: 1000 })
   const records = [...firstPage.data]
@@ -121,7 +126,7 @@ export default function QuotationDashboardPage({
   }, [quotationType])
 
   const filterOptions = useMemo(() => {
-    const createdByOptions = getUniqueValues(quotations.map((quote) => quote.createdBy || 'System'))
+    const createdByOptions = getUniqueValues(quotations.map(getCreatorDisplayName))
     const customerNameOptions = getUniqueValues(quotations.map((quote) => quote.companyName))
     return {
       createdByOptions,
@@ -141,7 +146,7 @@ export default function QuotationDashboardPage({
       if (selectedRecordId) {
         return quote._id === selectedRecordId || quote.quotationId === selectedRecordId || quote.leadId === selectedRecordId
       }
-      if (filters.createdBy && (quote.createdBy || 'System') !== filters.createdBy) return false
+      if (filters.createdBy && getCreatorDisplayName(quote) !== filters.createdBy) return false
       if (filters.createdDate && getDateFilterValue(quote.createdDate) !== filters.createdDate) return false
       if (filters.expectedClosure) {
         const quoteDateClosure = quote.quotationDetails?.expectedClosure
@@ -207,7 +212,7 @@ export default function QuotationDashboardPage({
     const rows = filteredQuotations.map((quote, index) => [
       index + 1,
       String(quote.quotationId || quote.leadId || ''),
-      quote.createdBy || '',
+      getCreatorDisplayName(quote),
       quote.companyName || '',
       quote.contactPerson || '',
       quote.products?.map((product) => product.productName || '').filter(Boolean).join(', ') || '',
@@ -394,7 +399,7 @@ export default function QuotationDashboardPage({
               pageData.map((quote) => (
                 <tr key={quote._id} className="border-t border-[#EFECE5] bg-white">
                   <td className="border-r border-[#D1D5DB] px-4 py-3 font-medium text-gray-900">{quote.quotationId || quote.leadId || quote._id}</td>
-                  <td className="border-r border-[#D1D5DB] px-4 py-3 text-gray-700">{quote.createdBy || 'System'}</td>
+                  <td className="border-r border-[#D1D5DB] px-4 py-3 text-gray-700">{getCreatorDisplayName(quote)}</td>
                   <td className="border-r border-[#D1D5DB] px-4 py-3 text-gray-700">{quote.companyName || '-'}</td>
                   <td className="border-r border-[#D1D5DB] px-4 py-3 text-gray-700">{quote.contactPerson || '-'}</td>
                   <td className="border-r border-[#D1D5DB] px-4 py-3 text-gray-700">{getProductNames(quote.products)}</td>
